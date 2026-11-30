@@ -212,7 +212,7 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 // ===================== 設定 =====================
 const CLIENT_ID = "751643991085-c1pqpijii6r6lf5pmvkdvttu4s6r8ek5.apps.googleusercontent.com";
 const API_URL   = "https://script.google.com/macros/s/AKfycbyXCcTBZP_GIiD8mxNKBJIEVyTvVke02gAmV82b6vr5dke1s0ZIK0fHdbGXMeq1rY1H/exec";
-const MAX_FILES = 5, MAX_BYTES = 5 * 1024 * 1024;
+const MAX_FILES = 5, MAX_BYTES = 100 * 1024 * 1024;
 // ================================================
 
 const $app = document.getElementById("app");
@@ -238,10 +238,19 @@ function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split
 
 // ---------- 通信 ----------
 let busyEl = null;
+function busy(msg) {
+  if (!busyEl) { busyEl = document.createElement("div"); busyEl.className = "busy"; document.body.appendChild(busyEl); }
+  busyEl.textContent = msg || "処理中…";
+}
+function unbusy() { busyEl?.remove(); busyEl = null; }
+let inFlight = false;
 async function api(action, payload = {}) {
-  if (busyEl) throw null;
-  busyEl = document.createElement("div"); busyEl.className = "busy"; busyEl.textContent = "処理中…"; document.body.appendChild(busyEl);
-  try {
+  if (inFlight) throw null;
+  inFlight = true; const own = !busyEl; if (own) busy();
+  try { return await call(action, payload); } finally { inFlight = false; if (own) unbusy(); }
+}
+async function call(action, payload = {}) {
+  {
     const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, action, payload }) });
     const j = await res.json();
     if (!j.ok) {
@@ -256,21 +265,34 @@ async function api(action, payload = {}) {
       S.reqs = j.data.requests.sort((a, b) => b.createdAt - a.createdAt);
     }
     return j.data;
-  } finally { busyEl.remove(); busyEl = null; }
+  }
 }
 const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e) { console.error(e); toast(e.message || String(e)); } } };
 
-async function readFiles(inputId) {
+const b64 = blob => new Promise((ok, ng) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1] || ""); fr.onerror = () => ng(new Error("ファイルを読み込めませんでした")); fr.readAsDataURL(blob); });
+/** 選択されたファイルを小分けにしてアップロードし、{fileId} の配列を返す */
+async function uploadFiles(inputId) {
   const el = document.getElementById(inputId);
   const list = el ? [...el.files] : [];
   if (list.length > MAX_FILES) throw new Error(`添付は一度に${MAX_FILES}件までです`);
-  for (const f of list) if (f.size > MAX_BYTES) throw new Error(`ファイルは1件5MBまでです（${f.name}）`);
-  return Promise.all(list.map(f => new Promise((ok, ng) => {
-    const fr = new FileReader();
-    fr.onload = () => ok({ name: f.name, mime: f.type || "application/octet-stream", data: String(fr.result).split(",")[1] || "" });
-    fr.onerror = () => ng(new Error("ファイルを読み込めませんでした"));
-    fr.readAsDataURL(f);
-  })));
+  for (const f of list) {
+    if (!f.size) throw new Error(`空のファイルは添付できません（${f.name}）`);
+    if (f.size > MAX_BYTES) throw new Error(`ファイルは1件100MBまでです（${f.name}）`);
+  }
+  const total = list.reduce((s, f) => s + f.size, 0); let sent = 0;
+  const out = [];
+  for (const [i, f] of list.entries()) {
+    const show = () => busy(`添付ファイルを送信中…（${i + 1}/${list.length}件目　${Math.floor(sent / total * 100)}%）`);
+    show();
+    const st = await call("uploadStart", { name: f.name, mime: f.type || "application/octet-stream", size: f.size });
+    for (let off = 0; off < f.size; off += st.chunk) {
+      const part = f.slice(off, Math.min(off + st.chunk, f.size));
+      const r = await call("uploadChunk", { uploadId: st.uploadId, offset: off, data: await b64(part) });
+      sent += part.size; show();
+      if (r.done) { out.push({ fileId: r.file.fileId }); break; }
+    }
+  }
+  return out;
 }
 
 // ---------- ログイン ----------
@@ -440,7 +462,7 @@ function formView() {
     </div>
     <label>購入先（店名・業者名など）</label><input id="f-vendor" maxlength="100" value="${esc(p.vendor)}" placeholder="例：〇〇レンタル名古屋店／Amazon">
     <label>内容・理由</label><textarea id="f-reason" maxlength="5000">${esc(p.reason)}</textarea>
-    <label>添付ファイル（任意・見積書など／1件5MBまで・最大${MAX_FILES}件）</label><input id="f-files" type="file" multiple>
+    <label>添付ファイル（任意・見積書など／1件100MBまで・最大${MAX_FILES}件）</label><input id="f-files" type="file" multiple>
     ${editing?.attachments?.length ? `<div class="muted" style="font-size:12px">既存の添付 ${editing.attachments.length}件はそのまま残ります。</div>` : ""}
     ${editing ? `<label>再申請コメント（任意）</label><textarea id="f-comment" style="min-height:60px" placeholder="修正した点など"></textarea>` : ""}
     <div class="actions"><button class="btn primary" onclick="App.submit()">${editing ? "再申請する" : "申請する"}</button>
@@ -452,6 +474,7 @@ function keepForm() {
 }
 
 // ---------- 予算 ----------
+const man = n => (n === null || n === undefined) ? "—" : (Math.round(n / 1000) / 10).toLocaleString("ja-JP", { maximumFractionDigits: 1 }) + "万円";
 function budgetView() {
   const y = S.byear || fyOf();
   const ys = [...new Set([...years(), ...S.budgets.map(b => b.year), fyOf() + 1])].sort((a, b) => b - a);
@@ -463,9 +486,9 @@ function budgetView() {
     const pct = b.budget ? Math.min(100, Math.round(b.used / b.budget * 100)) : 0;
     const over = b.budget != null && b.used > b.budget;
     return `<tr><td>${esc(c)}</td>
-      <td class="num">${edit ? `<input type="number" min="0" id="bg-${i}" value="${b.budget ?? ""}" style="width:120px;text-align:right">` : yen(b.budget)}</td>
-      <td class="num">${yen(b.used)}</td><td class="num">${yen(b.pending)}</td>
-      <td class="num ${over ? "over-t" : ""}">${b.budget == null ? "—" : yen(b.remain)}</td>
+      <td class="num">${edit ? `<span class="inline" style="justify-content:flex-end"><input type="number" min="0" step="0.1" id="bg-${i}" value="${b.budget == null ? "" : b.budget / 10000}" style="width:96px;text-align:right" title="万円単位で入力（例：15 → 15万円、2.5 → 2万5千円）"><span class="sub">万円</span></span>` : man(b.budget)}</td>
+      <td class="num" title="${yen(b.used)}">${man(b.used)}</td><td class="num" title="${yen(b.pending)}">${man(b.pending)}</td>
+      <td class="num ${over ? "over-t" : ""}" title="${b.budget == null ? "" : yen(b.remain)}">${b.budget == null ? "—" : man(b.remain)}</td>
       <td><div class="bar ${over ? "over" : ""}"><div style="width:${pct}%"></div></div></td>
       ${edit ? `<td><button class="btn sm" onclick="App.saveBudget(${y},${i})">保存</button></td>` : ""}</tr>`;
   }).join("");
@@ -476,8 +499,8 @@ function budgetView() {
     <div class="inline">${closeBtn}
     <select onchange="App.byear(this.value)" style="max-width:140px">${ys.map(v => `<option value="${v}" ${v === y ? "selected" : ""}>${v}年度</option>`).join("")}</select></div></div>
     <table class="wide"><thead><tr><th>費目</th><th class="num">予算</th><th class="num">執行済</th><th class="num">申請中</th><th class="num">残額</th><th>執行率</th>${edit ? "<th></th>" : ""}</tr></thead>
-    <tbody>${rows}<tr style="font-weight:600"><td>合計</td><td class="num">${yen(tb)}</td><td class="num">${yen(tu)}</td><td class="num">${yen(tp)}</td><td class="num">${yen(tb - tu)}</td><td></td>${edit ? "<td></td>" : ""}</tr></tbody></table>
-    <p class="muted" style="font-size:12px">執行済＝承認済・購入済・精算済の合計（購入済以降は実際の金額）。申請中は承認前の申請金額。${isClosed(y) ? "締め済みの年度は申請・承認・予算の変更ができません。" : (edit ? "" : "予算の設定は会計担当・管理者が行います。")}</p></div>`;
+    <tbody>${rows}<tr style="font-weight:700"><td>合計</td><td class="num">${man(tb)}</td><td class="num">${man(tu)}</td><td class="num">${man(tp)}</td><td class="num">${man(tb - tu)}</td><td></td>${edit ? "<td></td>" : ""}</tr></tbody></table>
+    <p class="muted" style="font-size:12px">金額は万円単位です（数字にマウスを乗せると円単位で表示）。予算は「15」で15万円、「2.5」で2万5千円です。執行済＝承認済・購入済・精算済の合計（購入済以降は実際の金額）。申請中は承認前の申請金額。${isClosed(y) ? "締め済みの年度は申請・承認・予算の変更ができません。" : (edit ? "" : "予算の設定は会計担当・管理者が行います。")}</p></div>`;
 }
 
 // ---------- ユーザー管理 ----------
@@ -514,7 +537,7 @@ function dashView() {
   const counts = Object.keys(STATUS).map(k => [k, rs.filter(r => r.status === k).length]).filter(x => x[1]);
   const ys = [...new Set([...years(), ...S.budgets.map(b => b.year)])].sort((a, b) => b - a);
   return `<div class="toolbar"><h2 style="margin:0;font-size:16px">${y}年度の集計${isClosed(y) ? `<span class="lock">締め済</span>` : ""}</h2>
-    <div class="inline"><button class="btn sm primary" onclick="App.report(${y})">会計報告書を作成</button>
+    <div class="inline"><button class="btn sm primary" onclick="App.report(${y})">会計報告書をPDFで保存</button>
     <select onchange="App.dyear(this.value)" style="max-width:140px">${ys.map(v => `<option value="${v}" ${v === y ? "selected" : ""}>${v}年度</option>`).join("")}</select></div></div>
     <div class="tiles">
       <div class="tile"><div class="k">申請件数</div><div class="v">${rs.length}件</div></div>
@@ -572,7 +595,7 @@ function openDetail(id, fresh) {
     <button class="btn ng" onclick="App.act('${rid}','rejected')">却下</button></div></div>`;
   if (!locked && r.status === "approved" && (mine || me.role === "accountant")) acts += `<div class="section"><h3 style="font-size:14px;margin:8px 0 0">購入済みの報告</h3>
     <div class="grid2"><div><label>実際の金額（円） *</label><input id="p-amount" type="number" min="0" value="${r.amount ?? ""}"></div>
-    <div><label>領収書 *（1件5MBまで）</label><input id="p-files" type="file" multiple accept="image/*,application/pdf"></div></div>
+    <div><label>領収書 *（1件100MBまで）</label><input id="p-files" type="file" multiple accept="image/*,application/pdf"></div></div>
     <label>コメント（任意）</label><textarea id="p-comment" style="min-height:50px"></textarea>
     <div class="actions"><button class="btn primary" onclick="App.purchase('${rid}')">購入済みにする</button></div></div>`;
   if (needsSettle(r)) acts += `<div class="section"><label>精算コメント（任意）</label><textarea id="s-comment" style="min-height:50px"></textarea>
@@ -583,7 +606,7 @@ function openDetail(id, fresh) {
   const btns = [];
   if (!locked && mine && r.status === "returned") btns.push(`<button class="btn primary" onclick="App.edit('${rid}')">修正して再申請</button>`);
   if (!locked && mine && (r.status === "pending" || r.status === "returned")) btns.push(`<button class="btn" onclick="App.act('${rid}','withdrawn')">取下げ</button>`);
-  btns.push(`<button class="btn" onclick="App.print('${rid}')">印刷 / PDF</button>`);
+  btns.push(`<button class="btn" onclick="App.print('${rid}')">稟議書をPDFで保存</button>`);
   if (me.isAdmin && !locked) btns.push(`<button class="btn ng" onclick="App.del('${rid}')">削除（管理者）</button>`);
 
   closeModal();
@@ -608,66 +631,132 @@ function openDetail(id, fresh) {
 }
 function closeModal() { document.getElementById("modal")?.remove(); }
 
-// ---------- 印刷 / PDF ----------
-function printReq(id) {
-  const r = S.reqs.find(x => x.id === id); if (!r) return;
+// ---------- 書類（印刷 / PDF） ----------
+const DOC_CSS = `@import url("https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&display=swap");
+@page{size:A4;margin:14mm 14mm 16mm}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font-family:"Zen Kaku Gothic New","Hiragino Sans",sans-serif;color:#1B2540;font-size:10.5pt;line-height:1.65;background:#E9ECF1}
+.page{width:210mm;min-height:297mm;margin:18mm auto 10mm;background:#fff;padding:14mm 14mm 16mm;box-shadow:0 4px 24px rgba(0,0,0,.12);position:relative}
+@media print{body{background:#fff}.page{margin:0;width:auto;min-height:auto;padding:0;box-shadow:none}.noprint{display:none}}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12mm}
+.docno{font-size:9pt;color:#4A5470;line-height:1.8}
+.docno b{color:#1B2540;font-weight:500}
+h1{font-family:"Zen Old Mincho",serif;font-weight:900;font-size:24pt;letter-spacing:.5em;margin:4mm 0 2mm;padding-left:.5em}
+.rule{height:3px;border-top:1.2pt solid #1B2540;border-bottom:.4pt solid #1B2540;margin:0 0 7mm}
+.kessai{display:flex;border:.8pt solid #1B2540}
+.kessai .k{width:25mm;text-align:center;border-left:.8pt solid #1B2540}
+.kessai .k:first-child{border-left:0}
+.kessai .k .h{font-size:8.5pt;padding:1mm 0;background:#EEF1F5;border-bottom:.8pt solid #1B2540}
+.kessai .k .b{height:25mm;display:grid;place-items:center}
+.kessai .lab{writing-mode:vertical-rl;font-size:9pt;letter-spacing:.3em;padding:2mm 1.5mm;background:#1B2540;color:#fff;display:grid;place-items:center}
+.hanko{width:19mm;height:19mm;border-radius:50%;border:1.6pt double #C7302B;color:#C7302B;display:flex;flex-direction:column;align-items:center;justify-content:center;transform:rotate(-8deg);line-height:1.15}
+.hanko .r{font-size:5.5pt}.hanko .n{font-family:"Zen Old Mincho",serif;font-weight:900;font-size:10pt;margin:.4mm 0}.hanko .d{font-size:5.5pt}
+.empty-k{font-size:8pt;color:#A0A7B8}
+table{width:100%;border-collapse:collapse}
+.form th,.form td{border:.6pt solid #9AA3B5;padding:2.6mm 3.2mm;vertical-align:top;text-align:left}
+.form th{width:30mm;background:#F2F4F8;font-weight:500;font-size:9.5pt;color:#2A3555;white-space:nowrap}
+.amount{font-size:16pt;font-weight:700;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.amount small{font-size:9pt;font-weight:400;color:#4A5470;margin-left:5mm}
+.reason{min-height:38mm;white-space:pre-wrap}
+h2{font-size:11pt;font-weight:700;margin:8mm 0 2.5mm;padding-left:3mm;border-left:3pt solid #25408F}
+.log th,.log td{border-bottom:.5pt solid #C9CFDB;padding:1.8mm 2mm;text-align:left;font-size:9pt;vertical-align:top}
+.log th{color:#4A5470;font-weight:500;border-bottom:.8pt solid #1B2540}
+.log .c{white-space:pre-wrap;color:#2A3555}
+.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.foot{margin-top:9mm;padding-top:3mm;border-top:.5pt solid #C9CFDB;font-size:8pt;color:#7A8297;display:flex;justify-content:space-between}
+.status{display:inline-block;font-size:9pt;font-weight:700;padding:.5mm 3mm;border:.8pt solid currentColor;border-radius:1mm}
+.bar{display:inline-block;height:2.2mm;background:#25408F;border-radius:1mm;vertical-align:middle}
+.sum{display:grid;grid-template-columns:repeat(4,1fr);gap:3mm;margin-top:2mm}
+.sum>div{border:.6pt solid #C9CFDB;border-radius:1.5mm;padding:2.5mm 3mm}
+.sum .k{font-size:8pt;color:#4A5470}.sum .v{font-size:14pt;font-weight:700;font-variant-numeric:tabular-nums}
+.grid th,.grid td{border:.6pt solid #9AA3B5;padding:2mm 2.6mm;font-size:9.5pt}
+.grid th{background:#F2F4F8;font-weight:500;text-align:left;white-space:nowrap}
+.grid th.n{text-align:right}
+.nw{white-space:nowrap}
+.grid tfoot td{font-weight:700;background:#F7F8FB}
+.noprint{position:fixed;top:12px;right:12px;display:flex;gap:8px}
+.noprint button{font:inherit;font-size:13px;padding:8px 14px;border-radius:6px;border:1px solid #CDD3DE;background:#fff;cursor:pointer}
+.noprint button.p{background:#25408F;color:#fff;border-color:#25408F}`;
+const STATUS_COLOR = { pending: "#25408F", returned: "#A8620B", approved: "#1F7A4D", purchased: "#1C6E8C", settled: "#4A5A6A", rejected: "#A8243B", withdrawn: "#7A8297" };
+function openDoc(title, body) {
   const w = window.open("", "_blank");
   if (!w) return toast("ポップアップがブロックされました。許可してから再度お試しください");
-  const ap = k => r.approvals?.[k] ? `${esc(r.approvals[k].byName)}<br><small>${fmtD(r.approvals[k].at)}</small>` : "";
-  w.document.write(`<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>稟議書_${esc(r.no)}</title>
-  <style>body{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;margin:40px;color:#111}h1{text-align:center;letter-spacing:.5em;font-size:24px}
-  table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #333;padding:8px 10px;text-align:left;vertical-align:top;font-size:14px}
-  th{background:#f3f3f3;width:22%}.stamps{display:flex;justify-content:flex-end;margin-top:10px}.stamp{border:1px solid #333;width:110px;text-align:center;font-size:13px}
-  .stamp div:first-child{border-bottom:1px solid #333;background:#f3f3f3;padding:4px}.stamp div:last-child{height:60px;padding:6px 4px}
-  .pre{white-space:pre-wrap}.meta{display:flex;justify-content:space-between;font-size:13px}@media print{body{margin:15mm}}</style></head><body>
-  <div class="meta"><span>申請番号：${esc(r.no)}</span><span>出力日：${fmtD(Date.now())}</span></div>
-  <h1>稟議書</h1>
-  <div class="stamps"><div class="stamp"><div>会計担当</div><div>${ap("accountant")}</div></div><div class="stamp"><div>委員長</div><div>${ap("chair")}</div></div></div>
-  <table><tr><th>件名</th><td>${esc(r.title)}</td></tr><tr><th>申請者</th><td>${esc(r.applicantName)}</td></tr>
-  <tr><th>申請日</th><td>${fmtD(r.createdAt)}（${r.fiscalYear}年度）</td></tr><tr><th>区分</th><td>${esc(r.category)}</td></tr>
-  <tr><th>申請金額</th><td>${yen(r.amount)}</td></tr><tr><th>希望日</th><td>${esc(r.neededBy || "—")}</td></tr><tr><th>支払方法</th><td>${esc(r.payMethod || "—")}</td></tr><tr><th>購入先</th><td>${esc(r.vendor || "—")}</td></tr>${r.actualAmount != null ? `<tr><th>実際の金額</th><td>${yen(r.actualAmount)}</td></tr>` : ""}
-  <tr><th>状態</th><td>${STATUS[r.status]}</td></tr><tr><th>内容・理由</th><td class="pre">${esc(r.reason) || "—"}</td></tr>
-  <tr><th>添付</th><td>${(r.attachments || []).map(a => esc(a.name) + (a.kind === "receipt" ? "（領収書）" : "")).join("<br>") || "なし"}</td></tr></table>
-  <h3 style="font-size:15px;margin-top:20px">経過</h3>
-  <table>${r.history.map(h => `<tr><td style="width:24%">${fmt(h.at)}</td><td style="width:22%">${esc(h.action)}</td><td>${esc(h.byName)}${h.comment ? `<div class="pre">${esc(h.comment)}</div>` : ""}</td></tr>`).join("")}</table>
-  <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
+  w.document.write(`<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>${esc(title)}</title><style>${DOC_CSS}</style></head><body>
+  <div class="noprint"><button class="p" onclick="print()">PDFで保存 / 印刷</button><button onclick="close()">閉じる</button></div>
+  ${body}
+  <script>document.fonts.ready.then(()=>setTimeout(()=>print(),250))<\/script></body></html>`);
   w.document.close();
+}
+function hanko(a, role) {
+  if (!a) return `<span class="empty-k">未承認</span>`;
+  const d = new Date(a.at);
+  return `<div class="hanko"><span class="r">${ROLES[role]}</span><span class="n">${esc(String(a.byName || "").split(/[\s　]/)[0].slice(0, 4))}</span><span class="d">${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}</span></div>`;
+}
+function kessai(cells) {
+  return `<div class="kessai"><div class="lab">決裁</div>${cells.map(([h, b]) => `<div class="k"><div class="h">${h}</div><div class="b">${b}</div></div>`).join("")}</div>`;
+}
+function printReq(id) {
+  const r = S.reqs.find(x => x.id === id); if (!r) return;
+  const fd = d => d ? `${d.slice(0, 4)}年${Number(d.slice(5, 7))}月${Number(d.slice(8, 10))}日` : "—";
+  const jd = ms => { const d = new Date(ms); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`; };
+  const files = (r.attachments || []).map(a => `${esc(a.name)}${a.kind === "receipt" ? "（領収書）" : ""}`);
+  openDoc(`稟議書_${r.no}_${r.title}`, `<div class="page">
+    <div class="top"><div class="docno">申請番号　<b>${esc(r.no)}</b><br>申 請 日　<b>${jd(r.createdAt)}</b><br>年　　度　<b>${r.fiscalYear}年度</b></div>
+      ${kessai([["会計担当", hanko(r.approvals?.accountant, "accountant")], ["委員長", hanko(r.approvals?.chair, "chair")]])}</div>
+    <h1>稟議書</h1><div class="rule"></div>
+    <p style="margin:0 0 4mm">下記のとおり稟議いたします。<span style="float:right">申請者　<b style="font-size:11.5pt">${esc(r.applicantName)}</b></span></p>
+    <table class="form">
+      <tr><th>件名</th><td style="font-size:12pt;font-weight:700">${esc(r.title)}</td></tr>
+      <tr><th>金額</th><td><span class="amount">${yen(r.amount)}</span>${r.actualAmount != null ? `<small>実際の金額 ${yen(r.actualAmount)}</small>` : ""}</td></tr>
+      <tr><th>区分</th><td>${esc(r.category)}</td></tr>
+      <tr><th>希望日</th><td>${fd(r.neededBy)}</td></tr>
+      <tr><th>支払方法</th><td>${esc(r.payMethod || "—")}</td></tr>
+      <tr><th>購入先</th><td>${esc(r.vendor || "—")}</td></tr>
+      <tr><th>内容・理由</th><td class="reason">${esc(r.reason) || "—"}</td></tr>
+      <tr><th>添付書類</th><td>${files.length ? files.join("<br>") : "なし"}</td></tr>
+      <tr><th>状態</th><td><span class="status" style="color:${STATUS_COLOR[r.status] || "#1B2540"}">${STATUS[r.status]}</span></td></tr>
+    </table>
+    <h2>経過</h2>
+    <table class="log"><thead><tr><th style="width:34mm">日時</th><th style="width:34mm">内容</th><th style="width:28mm">担当</th><th>コメント</th></tr></thead><tbody>
+    ${r.history.map(h => `<tr><td>${fmt(h.at)}</td><td>${esc(h.action)}</td><td>${esc(h.byName)}</td><td class="c">${esc(h.comment || "")}</td></tr>`).join("")}</tbody></table>
+    <div class="foot"><span>稟議承認システムより出力</span><span>出力日時 ${fmt(Date.now())}</span></div></div>`);
 }
 
 // ---------- 年度の会計報告書 ----------
 function annualReport(y) {
-  const w = window.open("", "_blank");
-  if (!w) return toast("ポップアップがブロックされました。許可してから再度お試しください");
   const rs = S.reqs.filter(r => r.fiscalYear === y);
   const used = rs.filter(r => USED.includes(r.status)).sort((a, b) => a.createdAt - b.createdAt);
   let tb = 0, tu = 0;
-  const rows = S.categories.map(c => {
-    const b = budgetOf(y, c); tb += b.budget || 0; tu += b.used;
-    return `<tr><td>${esc(c)}</td><td class="n">${b.budget == null ? "—" : yen(b.budget)}</td><td class="n">${yen(b.used)}</td><td class="n">${b.budget == null ? "—" : yen(b.remain)}</td><td class="n">${b.budget ? Math.round(b.used / b.budget * 100) + "%" : "—"}</td></tr>`;
-  }).join("");
+  const lines = S.categories.map(c => { const b = budgetOf(y, c); tb += b.budget || 0; tu += b.used; return [c, b]; });
+  const maxv = Math.max(1, ...lines.map(([, b]) => Math.max(b.budget || 0, b.used)));
   const cnt = k => rs.filter(r => r.status === k).length;
-  w.document.write(`<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>${y}年度 会計報告書</title>
-  <style>body{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;margin:40px;color:#111;font-size:13px}h1{text-align:center;font-size:22px;letter-spacing:.2em;margin:0 0 4px}
-  .sub{text-align:center;margin-bottom:24px}h2{font-size:15px;border-bottom:2px solid #333;padding-bottom:4px;margin-top:28px}
-  table{width:100%;border-collapse:collapse;margin-top:8px}th,td{border:1px solid #444;padding:6px 8px;text-align:left}th{background:#f1f1f1}
-  .n{text-align:right;white-space:nowrap}tfoot td{font-weight:bold;background:#fafafa}.sign{display:flex;justify-content:flex-end;gap:0;margin-top:36px}
-  .sign div{border:1px solid #444;width:120px;text-align:center}.sign div span{display:block;border-bottom:1px solid #444;background:#f1f1f1;padding:3px}.sign div i{display:block;height:64px}
-  @media print{body{margin:14mm}h2{break-after:avoid}tr{break-inside:avoid}}</style></head><body>
-  <h1>${y}年度 会計報告書</h1><div class="sub">対象期間：${y}年4月1日〜${y + 1}年3月31日　／　作成日：${fmtD(Date.now())}</div>
-  <h2>1. 予算と執行の状況</h2>
-  <table><thead><tr><th>費目</th><th class="n">予算額</th><th class="n">執行額</th><th class="n">残額</th><th class="n">執行率</th></tr></thead><tbody>${rows}</tbody>
-  <tfoot><tr><td>合計</td><td class="n">${yen(tb)}</td><td class="n">${yen(tu)}</td><td class="n">${yen(tb - tu)}</td><td class="n">${tb ? Math.round(tu / tb * 100) + "%" : "—"}</td></tr></tfoot></table>
-  <p>※執行額は承認済・購入済・精算済の申請の合計（購入済以降は実際の金額）。</p>
-  <h2>2. 申請の件数</h2>
-  <table><tbody><tr><th>申請総数</th><td class="n">${rs.length}件</td><th>精算済</th><td class="n">${cnt("settled")}件</td><th>購入済（未精算）</th><td class="n">${cnt("purchased")}件</td></tr>
-  <tr><th>承認済（未購入）</th><td class="n">${cnt("approved")}件</td><th>却下</th><td class="n">${cnt("rejected")}件</td><th>取下げ</th><td class="n">${cnt("withdrawn")}件</td></tr></tbody></table>
-  <h2>3. 執行明細</h2>
-  ${used.length ? `<table><thead><tr><th>申請番号</th><th>申請日</th><th>件名</th><th>費目</th><th>購入先</th><th>支払方法</th><th class="n">金額</th><th>状態</th></tr></thead><tbody>
-  ${used.map(r => `<tr><td>${esc(r.no)}</td><td>${fmtD(r.createdAt)}</td><td>${esc(r.title)}</td><td>${esc(r.category)}</td><td>${esc(r.vendor || "")}</td><td>${esc(r.payMethod || "")}</td><td class="n">${yen(cost(r))}</td><td>${STATUS[r.status]}</td></tr>`).join("")}</tbody>
-  <tfoot><tr><td colspan="6">合計</td><td class="n">${yen(tu)}</td><td></td></tr></tfoot></table>` : "<p>執行明細はありません。</p>"}
-  <div class="sign"><div><span>会計担当</span><i></i></div><div><span>委員長</span><i></i></div><div><span>監査</span><i></i></div></div>
-  <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
-  w.document.close();
+  const rows = lines.map(([c, b]) => `<tr><td>${esc(c)}</td><td class="n">${b.budget == null ? "—" : yen(b.budget)}</td><td class="n">${yen(b.used)}</td>
+    <td class="n" style="${b.budget != null && b.remain < 0 ? "color:#A8243B;font-weight:700" : ""}">${b.budget == null ? "—" : yen(b.remain)}</td>
+    <td class="n">${b.budget ? Math.round(b.used / b.budget * 100) + "%" : "—"}</td>
+    <td style="width:32mm"><span class="bar" style="width:${b.used / maxv * 30}mm;${b.budget != null && b.used > b.budget ? "background:#A8243B" : ""}"></span></td></tr>`).join("");
+  openDoc(`${y}年度_会計報告書`, `<div class="page">
+    <div class="top"><div class="docno">対象期間　<b>${y}年4月1日〜${y + 1}年3月31日</b><br>作 成 日　<b>${fmtD(Date.now())}</b><br>状　　態　<b>${isClosed(y) ? "締め済み" : "集計中（年度未締め）"}</b></div>
+      ${kessai([["会計担当", ""], ["委員長", ""], ["監査", ""]])}</div>
+    <h1 style="letter-spacing:.3em">会計報告書</h1><div class="rule"></div>
+    <p style="margin:0 0 3mm">${y}年度の予算の執行状況について、下記のとおり報告いたします。</p>
+    <div class="sum">
+      <div><div class="k">予算総額</div><div class="v">${yen(tb)}</div></div>
+      <div><div class="k">執行額</div><div class="v">${yen(tu)}</div></div>
+      <div><div class="k">残額</div><div class="v" style="${tb - tu < 0 ? "color:#A8243B" : ""}">${yen(tb - tu)}</div></div>
+      <div><div class="k">執行率</div><div class="v">${tb ? Math.round(tu / tb * 100) + "%" : "—"}</div></div>
+    </div>
+    <h2>1　費目別の予算と執行</h2>
+    <table class="grid"><thead><tr><th>費目</th><th class="n">予算額</th><th class="n">執行額</th><th class="n">残額</th><th class="n">執行率</th><th></th></tr></thead><tbody>${rows}</tbody>
+    <tfoot><tr><td>合計</td><td class="n">${yen(tb)}</td><td class="n">${yen(tu)}</td><td class="n">${yen(tb - tu)}</td><td class="n">${tb ? Math.round(tu / tb * 100) + "%" : "—"}</td><td></td></tr></tfoot></table>
+    <p style="font-size:8.5pt;color:#4A5470;margin:1.5mm 0 0">執行額は承認済・購入済・精算済の申請の合計です（購入済以降は実際の金額）。</p>
+    <h2>2　申請の状況</h2>
+    <table class="grid"><tbody><tr><th>申請総数</th><td class="n">${rs.length}件</td><th>精算済</th><td class="n">${cnt("settled")}件</td><th>購入済（未精算）</th><td class="n">${cnt("purchased")}件</td></tr>
+    <tr><th>承認済（未購入）</th><td class="n">${cnt("approved")}件</td><th>却下</th><td class="n">${cnt("rejected")}件</td><th>取下げ</th><td class="n">${cnt("withdrawn")}件</td></tr></tbody></table>
+    <h2>3　執行明細</h2>
+    ${used.length ? `<table class="grid"><thead><tr><th>申請番号</th><th>申請日</th><th>件名</th><th>費目</th><th>購入先</th><th>支払方法</th><th class="n">金額</th><th>状態</th></tr></thead><tbody>
+    ${used.map(r => `<tr><td style="white-space:nowrap">${esc(r.no)}</td><td style="white-space:nowrap">${fmtD(r.createdAt)}</td><td>${esc(r.title)}</td><td class="nw">${esc(r.category)}</td><td>${esc(r.vendor || "")}</td><td class="nw">${esc(r.payMethod || "")}</td><td class="n">${yen(cost(r))}</td><td style="white-space:nowrap">${STATUS[r.status]}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td colspan="6">合計</td><td class="n">${yen(tu)}</td><td></td></tr></tfoot></table>` : "<p>執行明細はありません。</p>"}
+    <div class="foot"><span>稟議承認システムより出力</span><span>出力日時 ${fmt(Date.now())}</span></div></div>`);
 }
 
 // ---------- 操作 ----------
@@ -683,18 +772,24 @@ async function act(id, kind) {
 async function submit() {
   const p = { title: val("f-title").trim(), category: val("f-cat"), amount: val("f-amount").trim(), reason: val("f-reason").trim(), comment: val("f-comment").trim(), neededBy: val("f-due"), payMethod: val("f-pay"), vendor: val("f-vendor").trim() };
   if (!p.title) return toast("件名を入力してください");
-  p.files = await readFiles("f-files");
-  if (S.editId) await api("resubmit", { ...p, id: S.editId }); else await api("create", p);
+  try {
+    busy(); p.files = await uploadFiles("f-files");
+    busy("申請を送信中…");
+    if (S.editId) await api("resubmit", { ...p, id: S.editId }); else await api("create", p);
+  } finally { unbusy(); }
   toast(S.editId ? "再申請しました" : "申請しました");
   S.draft = null; S.editId = null; S.tab = "mine"; render();
 }
 async function purchase(id) {
   const amount = val("p-amount").trim();
   if (amount === "") return toast("実際の金額を入力してください");
-  const files = await readFiles("p-files");
-  if (!files.length) return toast("領収書を添付してください");
+  if (!document.getElementById("p-files")?.files.length) return toast("領収書を添付してください");
   if (!confirm("購入済みとして報告します。よろしいですか？")) return;
-  await api("purchase", { id, actualAmount: amount, files, comment: val("p-comment").trim() });
+  try {
+    busy(); const files = await uploadFiles("p-files");
+    busy("報告を送信中…");
+    await api("purchase", { id, actualAmount: amount, files, comment: val("p-comment").trim() });
+  } finally { unbusy(); }
   closeModal(); render(); toast("購入済みにしました");
 }
 async function settle(id) {
@@ -709,19 +804,28 @@ async function comment(id) {
   render(); openDetail(id); toast("コメントしました");
 }
 async function download(id, fileId) {
-  const d = await api("file", { id, fileId });
-  const bin = atob(d.data), buf = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
-  const url = URL.createObjectURL(new Blob([buf], { type: d.mime }));
+  const dec = b => { const bin = atob(b), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); return buf; };
+  let d, parts = [];
+  try {
+    busy("ファイルを準備中…");
+    d = await call("file", { id, fileId });
+    if (d.data) parts.push(dec(d.data));
+    else for (let st = 0; st < d.size; st += d.chunk) {
+      busy(`ファイルを受信中…（${Math.floor(st / d.size * 100)}%）`);
+      parts.push(dec((await call("fileChunk", { id, fileId, start: st })).data));
+    }
+  } finally { unbusy(); }
+  const url = URL.createObjectURL(new Blob(parts, { type: d.mime }));
   const a = document.createElement("a"); a.href = url; a.download = d.name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 async function saveBudget(year, i) {
   const cat = S.categories[i];
   const v = val("bg-" + i);
-  if (v === "") return toast("予算額を入力してください");
-  await api("setBudget", { year, category: cat, amount: v });
-  render(); toast(`${year}年度「${cat}」の予算を保存しました`);
+  if (v === "" || !(Number(v) >= 0)) return toast("予算額を万円単位で入力してください");
+  const yenAmount = Math.round(Number(v) * 10000);
+  await api("setBudget", { year, category: cat, amount: yenAmount });
+  render(); toast(`${year}年度「${cat}」の予算を${man(yenAmount)}にしました`);
 }
 async function addUser() {
   await api("addUser", { email: val("u-email"), role: val("u-role"), type: val("u-type") });
