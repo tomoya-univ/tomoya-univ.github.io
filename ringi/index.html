@@ -59,25 +59,49 @@ dt{color:var(--muted);font-size:12px;padding-top:2px}dd{margin:0;white-space:pre
 <body>
 <div id="app"><div class="center muted">読み込み中…</div></div>
 
+<style>
+.b-returned{background:#fef3c7;color:#92400e}.b-purchased{background:#e0f2fe;color:#075985}.b-settled{background:#ccfbf1;color:#115e59}
+.filters{display:grid;grid-template-columns:2fr repeat(4,1fr);gap:8px;margin-bottom:10px}
+.filters input,.filters select{padding:6px 8px;font-size:13px}
+.toolbar{display:flex;gap:8px;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+.files{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.file{display:flex;align-items:center;gap:8px;font-size:13px}
+.file .tag{font-size:11px;padding:1px 6px;border-radius:4px;background:#f3f4f6;color:#4b5563}
+.file .tag.receipt{background:#e0f2fe;color:#075985}
+.bar{height:8px;background:#e5e7eb;border-radius:4px;overflow:hidden;min-width:80px}
+.bar>div{height:100%;background:#2f5bd3}
+.bar.over>div{background:#dc2626}
+.num{text-align:right;white-space:nowrap}
+.over-t{color:#dc2626;font-weight:600}
+.section{border-top:1px solid #e5e7eb;margin-top:16px;padding-top:6px}
+.note{background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px;font-size:13px;margin-top:8px}
+@media(max-width:640px){.filters{grid-template-columns:1fr 1fr}}
+</style>
 <script>
 // ===================== 設定 =====================
 const CLIENT_ID = "751643991085-c1pqpijii6r6lf5pmvkdvttu4s6r8ek5.apps.googleusercontent.com";
 const API_URL   = "https://script.google.com/macros/s/AKfycbyXCcTBZP_GIiD8mxNKBJIEVyTvVke02gAmV82b6vr5dke1s0ZIK0fHdbGXMeq1rY1H/exec";
-const CATEGORIES = ["備品購入", "出張", "契約", "経費", "イベント", "その他"];
+const MAX_FILES = 5, MAX_BYTES = 5 * 1024 * 1024;
 // ================================================
 
 const $app = document.getElementById("app");
 const ROLES = { member: "一般", accountant: "会計担当", chair: "委員長" };
 const APPROVERS = ["accountant", "chair"];
-const STATUS = { pending: "申請中", approved: "承認済", rejected: "却下", withdrawn: "取下げ" };
-const S = { token: null, me: null, users: [], reqs: [], tab: "inbox", flt: "", draft: null };
+const STATUS = { pending: "申請中", returned: "差戻し", approved: "承認済", purchased: "購入済", settled: "精算済", rejected: "却下", withdrawn: "取下げ" };
+const USED = ["approved", "purchased", "settled"];
+const S = { token: null, me: null, users: [], reqs: [], budgets: [], categories: [], tab: "inbox", draft: null, editId: null, f: {}, byear: null };
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const yen = n => (n === null || n === undefined || n === "") ? "—" : "¥" + Number(n).toLocaleString("ja-JP");
 const fmt = ms => ms ? new Date(ms).toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+const fmtD = ms => ms ? new Date(ms).toLocaleDateString("ja-JP") : "";
 const val = id => document.getElementById(id)?.value ?? "";
+const fyOf = ms => { const d = new Date(ms || Date.now()); return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; };
 const isApprover = () => APPROVERS.includes(S.me.role);
-function toast(m) { const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3000); }
+const canManage = () => S.me.isAdmin || isApprover();
+const cost = r => (r.actualAmount ?? r.amount) || 0;
+const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + "MB" : Math.ceil(n / 1024) + "KB";
+function toast(m) { const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3200); }
 function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch { return null; } }
 
 // ---------- 通信 ----------
@@ -93,11 +117,27 @@ async function api(action, payload = {}) {
       if (j.error === "NOT_MEMBER") { renderDenied(jwt(S.token)?.email); throw null; }
       throw new Error(j.error);
     }
-    if (j.data?.me) { S.me = j.data.me; S.users = j.data.users; S.reqs = j.data.requests.sort((a, b) => b.createdAt - a.createdAt); }
+    if (j.data?.me) {
+      S.me = j.data.me; S.users = j.data.users; S.budgets = j.data.budgets || []; S.categories = j.data.categories || [];
+      S.reqs = j.data.requests.sort((a, b) => b.createdAt - a.createdAt);
+    }
     return j.data;
   } finally { busyEl.remove(); busyEl = null; }
 }
 const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e) { console.error(e); toast(e.message || String(e)); } } };
+
+async function readFiles(inputId) {
+  const el = document.getElementById(inputId);
+  const list = el ? [...el.files] : [];
+  if (list.length > MAX_FILES) throw new Error(`添付は一度に${MAX_FILES}件までです`);
+  for (const f of list) if (f.size > MAX_BYTES) throw new Error(`ファイルは1件5MBまでです（${f.name}）`);
+  return Promise.all(list.map(f => new Promise((ok, ng) => {
+    const fr = new FileReader();
+    fr.onload = () => ok({ name: f.name, mime: f.type || "application/octet-stream", data: String(fr.result).split(",")[1] || "" });
+    fr.onerror = () => ng(new Error("ファイルを読み込めませんでした"));
+    fr.readAsDataURL(f);
+  })));
+}
 
 // ---------- ログイン ----------
 function waitGis() { return new Promise(r => { const t = setInterval(() => { if (window.google?.accounts?.id) { clearInterval(t); r(); } }, 50); }); }
@@ -134,27 +174,39 @@ function renderDenied(email) {
   S.token = null; sessionStorage.removeItem("idt");
 }
 
-// ---------- 画面 ----------
-const needsMe = r => r.status === "pending" && isApprover() && !r.approvals?.[S.me.role];
+// ---------- 判定 ----------
+const needsApproval = r => r.status === "pending" && isApprover() && !r.approvals?.[S.me.role];
+const needsSettle = r => r.status === "purchased" && S.me.role === "accountant";
+const myTodo = r => r.applicantEmail === S.me.email && (r.status === "returned" || r.status === "approved");
+function budgetOf(year, cat) {
+  const b = S.budgets.find(x => x.year === year && x.category === cat);
+  const used = S.reqs.filter(r => r.fiscalYear === year && r.category === cat && USED.includes(r.status)).reduce((s, r) => s + cost(r), 0);
+  const pending = S.reqs.filter(r => r.fiscalYear === year && r.category === cat && r.status === "pending").reduce((s, r) => s + (r.amount || 0), 0);
+  return { budget: b ? b.amount : null, used, pending, remain: b ? b.amount - used : null };
+}
 
+// ---------- 画面 ----------
 function render() {
   const me = S.me;
-  const inbox = S.reqs.filter(needsMe);
+  const inbox = S.reqs.filter(needsApproval), settle = S.reqs.filter(needsSettle);
+  const todo = S.reqs.filter(myTodo).length;
+  const cnt = n => n ? `<span class="count">${n}</span>` : "";
   const tabs = [];
-  if (isApprover()) tabs.push(["inbox", `承認待ち${inbox.length ? `<span class="count">${inbox.length}</span>` : ""}`]);
-  tabs.push(["mine", "自分の申請"], ["new", "新規申請"]);
-  if (isApprover() || me.isAdmin) tabs.push(["all", "全件"]);
+  if (isApprover()) tabs.push(["inbox", "承認待ち" + cnt(inbox.length + settle.length)]);
+  tabs.push(["mine", "自分の申請" + cnt(todo)], ["new", S.editId ? "再申請" : "新規申請"]);
+  if (canManage()) tabs.push(["all", "全件"], ["budget", "予算"]);
   if (me.isAdmin) tabs.push(["users", "ユーザー管理"]);
   if (!tabs.some(t => t[0] === S.tab)) S.tab = tabs[0][0];
 
   let body = "";
-  if (S.tab === "inbox") body = `<div class="card"><h2>あなた（${ROLES[me.role]}）の承認待ち</h2>${table(inbox)}</div>`;
-  else if (S.tab === "mine") body = `<div class="card"><h2>自分の申請</h2>${table(S.reqs.filter(r => r.applicantEmail === me.email))}</div>`;
+  if (S.tab === "inbox") {
+    body = `<div class="card"><h2>あなた（${ROLES[me.role]}）の承認待ち</h2>${table(inbox)}</div>`;
+    if (me.role === "accountant") body += `<div class="card"><h2>精算待ち（購入済み）</h2>${table(settle)}</div>`;
+  }
+  else if (S.tab === "mine") body = listView(S.reqs.filter(r => r.applicantEmail === me.email), "自分の申請", false);
   else if (S.tab === "new") body = formView();
-  else if (S.tab === "all") body = `<div class="card"><h2>全件</h2>
-      <div class="inline" style="margin-bottom:8px"><select onchange="App.filter(this.value)" style="max-width:180px">
-      <option value="">すべての状態</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${S.flt === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
-      ${table(S.reqs.filter(r => !S.flt || r.status === S.flt))}</div>`;
+  else if (S.tab === "all") body = listView(S.reqs, "全件", true);
+  else if (S.tab === "budget") body = budgetView();
   else if (S.tab === "users") body = usersView();
 
   $app.innerHTML = `<header><h1>稟議承認システム</h1><div class="sp"></div>
@@ -171,30 +223,107 @@ function badge(r) {
 }
 function table(list) {
   if (!list.length) return `<div class="empty">該当する申請はありません</div>`;
-  return `<table><thead><tr><th>申請番号</th><th>件名</th><th class="hide-sm">申請者</th><th>金額</th><th>状態</th><th class="hide-sm">申請日</th></tr></thead><tbody>
+  return `<table><thead><tr><th>申請番号</th><th>件名</th><th class="hide-sm">申請者</th><th class="num">金額</th><th>状態</th><th class="hide-sm">申請日</th></tr></thead><tbody>
   ${list.map(r => `<tr class="row" onclick="App.open('${esc(r.id)}')"><td>${esc(r.no)}</td>
-    <td>${esc(r.title)}<div class="muted" style="font-size:12px">${esc(r.category)}</div></td>
-    <td class="hide-sm">${esc(r.applicantName)}</td><td>${yen(r.amount)}</td><td>${badge(r)}</td>
-    <td class="hide-sm">${fmt(r.createdAt)}</td></tr>`).join("")}</tbody></table>`;
+    <td>${esc(r.title)}${r.attachments?.length ? " 📎" : ""}<div class="muted" style="font-size:12px">${esc(r.category)}・${r.fiscalYear}年度</div></td>
+    <td class="hide-sm">${esc(r.applicantName)}</td><td class="num">${yen(r.amount)}${r.actualAmount != null ? `<div class="muted" style="font-size:12px">実 ${yen(r.actualAmount)}</div>` : ""}</td><td>${badge(r)}</td>
+    <td class="hide-sm">${fmtD(r.createdAt)}</td></tr>`).join("")}</tbody></table>`;
 }
 
+// ---------- 検索・絞り込み ----------
+function years() { const ys = new Set(S.reqs.map(r => r.fiscalYear)); ys.add(fyOf()); return [...ys].sort((a, b) => b - a); }
+function applyFilter(list, withApplicant) {
+  const f = S.f, q = (f.q || "").trim().toLowerCase();
+  return list.filter(r =>
+    (!q || [r.no, r.title, r.reason, r.applicantName].some(x => String(x).toLowerCase().includes(q))) &&
+    (!f.status || r.status === f.status) && (!f.cat || r.category === f.cat) &&
+    (!f.year || r.fiscalYear === Number(f.year)) &&
+    (!withApplicant || !f.app || r.applicantEmail === f.app) &&
+    (f.min === undefined || f.min === "" || (r.amount ?? 0) >= Number(f.min)) &&
+    (f.max === undefined || f.max === "" || (r.amount ?? 0) <= Number(f.max)));
+}
+function listView(base, title, withApplicant) {
+  const f = S.f, opt = (v, sel, label) => `<option value="${esc(v)}" ${String(sel ?? "") === String(v) ? "selected" : ""}>${esc(label)}</option>`;
+  const list = applyFilter(base, withApplicant);
+  const apps = [...new Map(S.reqs.map(r => [r.applicantEmail, r.applicantName])).entries()];
+  S.lastList = list;
+  return `<div class="card"><div class="toolbar"><h2 style="margin:0">${title}（${list.length}件）</h2>
+    <div class="inline"><button class="btn sm" onclick="App.csv()">CSV出力</button><button class="btn sm" onclick="App.clearF()">条件クリア</button></div></div>
+    <div class="filters">
+      <input placeholder="キーワード（件名・内容・番号・申請者）" value="${esc(f.q)}" onchange="App.setF('q',this.value)">
+      <select onchange="App.setF('status',this.value)">${opt("", f.status, "すべての状態")}${Object.entries(STATUS).map(([k, v]) => opt(k, f.status, v)).join("")}</select>
+      <select onchange="App.setF('cat',this.value)">${opt("", f.cat, "すべての区分")}${S.categories.map(c => opt(c, f.cat, c)).join("")}</select>
+      <select onchange="App.setF('year',this.value)">${opt("", f.year, "すべての年度")}${years().map(y => opt(y, f.year, y + "年度")).join("")}</select>
+      ${withApplicant ? `<select onchange="App.setF('app',this.value)">${opt("", f.app, "すべての申請者")}${apps.map(([e, n]) => opt(e, f.app, n)).join("")}</select>` : `<span></span>`}
+      <input type="number" min="0" placeholder="金額 下限" value="${esc(f.min)}" onchange="App.setF('min',this.value)">
+      <input type="number" min="0" placeholder="金額 上限" value="${esc(f.max)}" onchange="App.setF('max',this.value)">
+    </div>${table(list)}</div>`;
+}
+
+function exportCsv() {
+  const list = S.lastList || [];
+  const cols = ["申請番号", "年度", "申請日", "件名", "区分", "申請金額", "実際の金額", "状態", "申請者", "申請者メール", "会計担当承認", "委員長承認", "内容・理由", "最終更新"];
+  const ap = (r, k) => r.approvals?.[k] ? `${r.approvals[k].byName}（${fmtD(r.approvals[k].at)}）` : "";
+  const rows = list.map(r => [r.no, r.fiscalYear, fmtD(r.createdAt), r.title, r.category, r.amount ?? "", r.actualAmount ?? "", STATUS[r.status], r.applicantName, r.applicantEmail, ap(r, "accountant"), ap(r, "chair"), r.reason, fmt(r.updatedAt)]);
+  const csv = [cols, ...rows].map(row => row.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
+  a.download = `稟議一覧_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ---------- 申請フォーム ----------
 function formView() {
   const p = S.draft || {};
-  return `<div class="card"><h2>新規申請</h2>
+  const editing = S.editId && S.reqs.find(r => r.id === S.editId);
+  const cat = p.category || S.categories[0];
+  const fy = fyOf(), bi = canManage() ? budgetOf(fy, cat) : null;
+  return `<div class="card"><h2>${editing ? "修正して再申請" : "新規申請"}</h2>
     <p class="muted" style="margin:0">提出後、会計担当と委員長の両方が承認すると「承認済」になります。</p>
     <label>件名 *</label><input id="f-title" maxlength="100" value="${esc(p.title)}">
     <div class="grid2">
-      <div><label>区分</label><select id="f-cat">${CATEGORIES.map(c => `<option ${p.category === c ? "selected" : ""}>${c}</option>`).join("")}</select></div>
-      <div><label>金額（円・任意）</label><input id="f-amount" type="number" min="0" step="1" value="${esc(p.amount ?? "")}"></div>
+      <div><label>区分</label><select id="f-cat" onchange="App.keep()">${S.categories.map(c => `<option ${cat === c ? "selected" : ""}>${c}</option>`).join("")}</select></div>
+      <div><label>金額（円）</label><input id="f-amount" type="number" min="0" step="1" value="${esc(p.amount ?? "")}"></div>
     </div>
+    ${bi && bi.budget != null ? `<div class="muted" style="font-size:12px;margin-top:4px">${fy}年度「${esc(cat)}」予算残：${yen(bi.remain)}（申請中 ${yen(bi.pending)}）</div>` : ""}
     <label>内容・理由</label><textarea id="f-reason" maxlength="5000">${esc(p.reason)}</textarea>
-    <div class="actions"><button class="btn primary" onclick="App.submit()">申請する</button></div></div>`;
+    <label>添付ファイル（任意・見積書など／1件5MBまで・最大${MAX_FILES}件）</label><input id="f-files" type="file" multiple>
+    ${editing?.attachments?.length ? `<div class="muted" style="font-size:12px">既存の添付 ${editing.attachments.length}件はそのまま残ります。</div>` : ""}
+    ${editing ? `<label>再申請コメント（任意）</label><textarea id="f-comment" style="min-height:60px" placeholder="修正した点など"></textarea>` : ""}
+    <div class="actions"><button class="btn primary" onclick="App.submit()">${editing ? "再申請する" : "申請する"}</button>
+    ${editing ? `<button class="btn" onclick="App.cancelEdit()">キャンセル</button>` : ""}</div></div>`;
 }
 function keepForm() {
   if (!document.getElementById("f-title")) return;
   S.draft = { title: val("f-title"), category: val("f-cat"), amount: val("f-amount"), reason: val("f-reason") };
 }
 
+// ---------- 予算 ----------
+function budgetView() {
+  const y = S.byear || fyOf();
+  const ys = [...new Set([...years(), ...S.budgets.map(b => b.year), fyOf() + 1])].sort((a, b) => b - a);
+  const edit = S.me.isAdmin || S.me.role === "accountant";
+  let tb = 0, tu = 0, tp = 0;
+  const rows = S.categories.map((c, i) => {
+    const b = budgetOf(y, c);
+    tb += b.budget || 0; tu += b.used; tp += b.pending;
+    const pct = b.budget ? Math.min(100, Math.round(b.used / b.budget * 100)) : 0;
+    const over = b.budget != null && b.used > b.budget;
+    return `<tr><td>${esc(c)}</td>
+      <td class="num">${edit ? `<input type="number" min="0" id="bg-${i}" value="${b.budget ?? ""}" style="width:120px;text-align:right">` : yen(b.budget)}</td>
+      <td class="num">${yen(b.used)}</td><td class="num">${yen(b.pending)}</td>
+      <td class="num ${over ? "over-t" : ""}">${b.budget == null ? "—" : yen(b.remain)}</td>
+      <td><div class="bar ${over ? "over" : ""}"><div style="width:${pct}%"></div></div></td>
+      ${edit ? `<td><button class="btn sm" onclick="App.saveBudget(${y},${i})">保存</button></td>` : ""}</tr>`;
+  }).join("");
+  return `<div class="card"><div class="toolbar"><h2 style="margin:0">予算（${y}年度：${y}年4月〜${y + 1}年3月）</h2>
+    <select onchange="App.byear(this.value)" style="max-width:140px">${ys.map(v => `<option value="${v}" ${v === y ? "selected" : ""}>${v}年度</option>`).join("")}</select></div>
+    <table><thead><tr><th>費目</th><th class="num">予算</th><th class="num">執行済</th><th class="num">申請中</th><th class="num">残額</th><th>執行率</th>${edit ? "<th></th>" : ""}</tr></thead>
+    <tbody>${rows}<tr style="font-weight:600"><td>合計</td><td class="num">${yen(tb)}</td><td class="num">${yen(tu)}</td><td class="num">${yen(tp)}</td><td class="num">${yen(tb - tu)}</td><td></td>${edit ? "<td></td>" : ""}</tr></tbody></table>
+    <p class="muted" style="font-size:12px">執行済＝承認済・購入済・精算済の合計（購入済以降は実際の金額）。申請中は承認前の申請金額。${edit ? "" : "予算の設定は会計担当・管理者が行います。"}</p></div>`;
+}
+
+// ---------- ユーザー管理 ----------
 function usersView() {
   const opts = sel => Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${sel === k ? "selected" : ""}>${v}</option>`).join("");
   return `<div class="card"><h2>ユーザーを追加</h2>
@@ -204,7 +333,7 @@ function usersView() {
     <label>メールアドレス</label><input id="u-email" placeholder="example@gmail.com ／ group-name@googlegroups.com">
     <div class="actions"><button class="btn primary" onclick="App.addUser()">追加</button></div></div>
     <div class="card"><h2>登録ユーザー（${S.users.length}）</h2>
-    <p class="muted" style="margin-top:0;font-size:12px">一般：申請・取下げ　／　会計担当・委員長：申請・取下げ・承認・却下　／　個人登録の役職はグループより優先されます</p>
+    <p class="muted" style="margin-top:0;font-size:12px">一般：申請・取下げ　／　会計担当・委員長：申請・取下げ・承認・差戻し・却下（会計担当は精算も）　／　個人登録の役職はグループより優先されます</p>
     <table><thead><tr><th>表示名</th><th>メール</th><th>役職</th><th></th></tr></thead><tbody>
     ${S.users.map(u => `<tr><td>${u.type === "group" ? `<span class="badge b-withdrawn">グループ</span>` : (u.name ? esc(u.name) : `<span class="muted">未ログイン</span>`)}</td><td>${esc(u.email)}</td>
     <td><select onchange="App.setRole('${esc(u.email)}',this.value)" style="max-width:130px">${opts(u.role)}</select></td>
@@ -212,23 +341,46 @@ function usersView() {
     </tbody></table></div>`;
 }
 
+// ---------- 詳細 ----------
 function openDetail(id) {
   const r = S.reqs.find(x => x.id === id); if (!r) return;
-  const me = S.me;
-  const canDecide = needsMe(r);
-  const canWithdraw = r.status === "pending" && r.applicantEmail === me.email;
+  const me = S.me, mine = r.applicantEmail === me.email, rid = esc(r.id);
   const appr = APPROVERS.map(k => {
     const a = r.approvals?.[k];
     return `<span class="chip ${a ? "done" : (r.status === "pending" ? "cur" : "")}">${ROLES[k]}：${a ? `承認済（${esc(a.byName)}）` : "未承認"}</span>`;
   }).join("");
+  const files = (r.attachments || []).map(a => `<div class="file"><span class="tag ${a.kind === "receipt" ? "receipt" : ""}">${a.kind === "receipt" ? "領収書" : "添付"}</span>
+    <a href="#" onclick="App.dl('${rid}','${esc(a.id)}');return false">${esc(a.name)}</a><span class="muted">${kb(a.size)}・${esc(a.by)}</span></div>`).join("");
+
+  let budgetNote = "";
+  if (canManage() && r.status === "pending") {
+    const b = budgetOf(r.fiscalYear, r.category);
+    if (b.budget != null) {
+      const after = b.remain - (r.amount || 0);
+      budgetNote = `<div class="note">${r.fiscalYear}年度「${esc(r.category)}」予算 ${yen(b.budget)}／執行済 ${yen(b.used)}／残 ${yen(b.remain)}<br>この申請が承認されると残 <b class="${after < 0 ? "over-t" : ""}">${yen(after)}</b>${after < 0 ? "（予算超過）" : ""}</div>`;
+    } else budgetNote = `<div class="note muted">${r.fiscalYear}年度「${esc(r.category)}」の予算は未設定です。</div>`;
+  }
 
   let acts = "";
-  if (canDecide) acts = `<label>コメント（却下時は必須）</label><textarea id="d-comment"></textarea>
-    <div class="actions"><button class="btn ok" onclick="App.act('${esc(r.id)}','approve')">${ROLES[me.role]}として承認</button>
-    <button class="btn ng" onclick="App.act('${esc(r.id)}','rejected')">却下</button></div>`;
+  if (needsApproval(r)) acts += `<div class="section"><label>コメント（差戻し・却下は必須）</label><textarea id="d-comment"></textarea>
+    <div class="actions"><button class="btn ok" onclick="App.act('${rid}','approve')">${ROLES[me.role]}として承認</button>
+    <button class="btn warn" onclick="App.act('${rid}','returned')">差戻し</button>
+    <button class="btn ng" onclick="App.act('${rid}','rejected')">却下</button></div></div>`;
+  if (r.status === "approved" && (mine || me.role === "accountant")) acts += `<div class="section"><h3 style="font-size:14px;margin:8px 0 0">購入済みの報告</h3>
+    <div class="grid2"><div><label>実際の金額（円） *</label><input id="p-amount" type="number" min="0" value="${r.amount ?? ""}"></div>
+    <div><label>領収書 *（1件5MBまで）</label><input id="p-files" type="file" multiple accept="image/*,application/pdf"></div></div>
+    <label>コメント（任意）</label><textarea id="p-comment" style="min-height:50px"></textarea>
+    <div class="actions"><button class="btn primary" onclick="App.purchase('${rid}')">購入済みにする</button></div></div>`;
+  if (needsSettle(r)) acts += `<div class="section"><label>精算コメント（任意）</label><textarea id="s-comment" style="min-height:50px"></textarea>
+    <div class="actions"><button class="btn ok" onclick="App.settle('${rid}')">精算済みにする</button></div></div>`;
+  acts += `<div class="section"><label>コメントを追加</label><textarea id="c-text" style="min-height:50px" placeholder="質問・補足など（関係者にメールで通知されます）"></textarea>
+    <div class="actions"><button class="btn" onclick="App.comment('${rid}')">コメントする</button></div></div>`;
+
   const btns = [];
-  if (canWithdraw) btns.push(`<button class="btn" onclick="App.act('${esc(r.id)}','withdrawn')">取下げ</button>`);
-  if (me.isAdmin) btns.push(`<button class="btn ng" onclick="App.del('${esc(r.id)}')">削除（管理者）</button>`);
+  if (mine && r.status === "returned") btns.push(`<button class="btn primary" onclick="App.edit('${rid}')">修正して再申請</button>`);
+  if (mine && (r.status === "pending" || r.status === "returned")) btns.push(`<button class="btn" onclick="App.act('${rid}','withdrawn')">取下げ</button>`);
+  btns.push(`<button class="btn" onclick="App.print('${rid}')">印刷 / PDF</button>`);
+  if (me.isAdmin) btns.push(`<button class="btn ng" onclick="App.del('${rid}')">削除（管理者）</button>`);
   btns.push(`<button class="btn" onclick="App.close()">閉じる</button>`);
 
   closeModal();
@@ -236,56 +388,126 @@ function openDetail(id) {
   m.className = "modal-bg"; m.id = "modal";
   m.onclick = e => { if (e.target === m) m.remove(); };
   m.innerHTML = `<div class="modal">
-    <div class="inline" style="justify-content:space-between;align-items:center"><span class="muted">${esc(r.no)}</span>${badge(r)}</div>
+    <div class="inline" style="justify-content:space-between;align-items:center"><span class="muted">${esc(r.no)}・${r.fiscalYear}年度</span>${badge(r)}</div>
     <h2 style="font-size:18px;margin:6px 0 14px">${esc(r.title)}</h2>
     <dl><dt>申請者</dt><dd>${esc(r.applicantName)}（${esc(r.applicantEmail)}）</dd>
-    <dt>区分</dt><dd>${esc(r.category)}</dd><dt>金額</dt><dd>${yen(r.amount)}</dd>
+    <dt>区分</dt><dd>${esc(r.category)}</dd><dt>申請金額</dt><dd>${yen(r.amount)}</dd>
+    ${r.actualAmount != null ? `<dt>実際の金額</dt><dd>${yen(r.actualAmount)}</dd>` : ""}
     <dt>申請日</dt><dd>${fmt(r.createdAt)}</dd><dt>内容・理由</dt><dd>${esc(r.reason) || "—"}</dd></dl>
-    <label>承認状況</label><div class="route">${appr}</div>
-    <label>履歴</label><div class="hist">${r.history.map(h => `<div><b>${esc(h.action)}</b>　${esc(h.byName)}　<span class="muted">${fmt(h.at)}</span>${h.comment ? `<div style="white-space:pre-wrap">${esc(h.comment)}</div>` : ""}</div>`).join("")}</div>
+    <label>承認状況</label><div class="route">${appr}</div>${budgetNote}
+    <label>添付ファイル</label>${files ? `<div class="files">${files}</div>` : `<div class="muted" style="font-size:13px">なし</div>`}
+    <label>履歴・コメント</label><div class="hist">${r.history.map(h => `<div><b>${esc(h.action)}</b>　${esc(h.byName)}　<span class="muted">${fmt(h.at)}</span>${h.comment ? `<div style="white-space:pre-wrap">${esc(h.comment)}</div>` : ""}</div>`).join("")}</div>
     ${acts}<div class="actions">${btns.join("")}</div></div>`;
   document.body.appendChild(m);
 }
 function closeModal() { document.getElementById("modal")?.remove(); }
 
+// ---------- 印刷 / PDF ----------
+function printReq(id) {
+  const r = S.reqs.find(x => x.id === id); if (!r) return;
+  const w = window.open("", "_blank");
+  if (!w) return toast("ポップアップがブロックされました。許可してから再度お試しください");
+  const ap = k => r.approvals?.[k] ? `${esc(r.approvals[k].byName)}<br><small>${fmtD(r.approvals[k].at)}</small>` : "";
+  w.document.write(`<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>稟議書_${esc(r.no)}</title>
+  <style>body{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;margin:40px;color:#111}h1{text-align:center;letter-spacing:.5em;font-size:24px}
+  table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #333;padding:8px 10px;text-align:left;vertical-align:top;font-size:14px}
+  th{background:#f3f3f3;width:22%}.stamps{display:flex;justify-content:flex-end;margin-top:10px}.stamp{border:1px solid #333;width:110px;text-align:center;font-size:13px}
+  .stamp div:first-child{border-bottom:1px solid #333;background:#f3f3f3;padding:4px}.stamp div:last-child{height:60px;padding:6px 4px}
+  .pre{white-space:pre-wrap}.meta{display:flex;justify-content:space-between;font-size:13px}@media print{body{margin:15mm}}</style></head><body>
+  <div class="meta"><span>申請番号：${esc(r.no)}</span><span>出力日：${fmtD(Date.now())}</span></div>
+  <h1>稟議書</h1>
+  <div class="stamps"><div class="stamp"><div>会計担当</div><div>${ap("accountant")}</div></div><div class="stamp"><div>委員長</div><div>${ap("chair")}</div></div></div>
+  <table><tr><th>件名</th><td>${esc(r.title)}</td></tr><tr><th>申請者</th><td>${esc(r.applicantName)}</td></tr>
+  <tr><th>申請日</th><td>${fmtD(r.createdAt)}（${r.fiscalYear}年度）</td></tr><tr><th>区分</th><td>${esc(r.category)}</td></tr>
+  <tr><th>申請金額</th><td>${yen(r.amount)}</td></tr>${r.actualAmount != null ? `<tr><th>実際の金額</th><td>${yen(r.actualAmount)}</td></tr>` : ""}
+  <tr><th>状態</th><td>${STATUS[r.status]}</td></tr><tr><th>内容・理由</th><td class="pre">${esc(r.reason) || "—"}</td></tr>
+  <tr><th>添付</th><td>${(r.attachments || []).map(a => esc(a.name) + (a.kind === "receipt" ? "（領収書）" : "")).join("<br>") || "なし"}</td></tr></table>
+  <h3 style="font-size:15px;margin-top:20px">経過</h3>
+  <table>${r.history.map(h => `<tr><td style="width:24%">${fmt(h.at)}</td><td style="width:22%">${esc(h.action)}</td><td>${esc(h.byName)}${h.comment ? `<div class="pre">${esc(h.comment)}</div>` : ""}</td></tr>`).join("")}</table>
+  <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
+  w.document.close();
+}
+
 // ---------- 操作 ----------
 async function act(id, kind) {
-  const label = { approve: "承認", rejected: "却下", withdrawn: "取下げ" }[kind];
+  const label = { approve: "承認", rejected: "却下", returned: "差戻し", withdrawn: "取下げ" }[kind];
   const comment = val("d-comment").trim();
-  if (kind === "rejected" && !comment) return toast("却下の場合はコメントを入力してください");
+  if ((kind === "rejected" || kind === "returned") && !comment) return toast(`${label}の場合はコメントを入力してください`);
   if (!confirm(`${label}します。よろしいですか？`)) return;
   await api("act", { id, kind, comment });
   closeModal(); render(); toast(label + "しました");
 }
 async function submit() {
-  const p = { title: val("f-title").trim(), category: val("f-cat"), amount: val("f-amount").trim(), reason: val("f-reason").trim() };
+  const p = { title: val("f-title").trim(), category: val("f-cat"), amount: val("f-amount").trim(), reason: val("f-reason").trim(), comment: val("f-comment").trim() };
   if (!p.title) return toast("件名を入力してください");
-  await api("create", p);
-  toast("申請しました"); S.draft = null; S.tab = "mine"; render();
+  p.files = await readFiles("f-files");
+  if (S.editId) await api("resubmit", { ...p, id: S.editId }); else await api("create", p);
+  toast(S.editId ? "再申請しました" : "申請しました");
+  S.draft = null; S.editId = null; S.tab = "mine"; render();
+}
+async function purchase(id) {
+  const amount = val("p-amount").trim();
+  if (amount === "") return toast("実際の金額を入力してください");
+  const files = await readFiles("p-files");
+  if (!files.length) return toast("領収書を添付してください");
+  if (!confirm("購入済みとして報告します。よろしいですか？")) return;
+  await api("purchase", { id, actualAmount: amount, files, comment: val("p-comment").trim() });
+  closeModal(); render(); toast("購入済みにしました");
+}
+async function settle(id) {
+  if (!confirm("精算済みにします。よろしいですか？")) return;
+  await api("settle", { id, comment: val("s-comment").trim() });
+  closeModal(); render(); toast("精算済みにしました");
+}
+async function comment(id) {
+  const text = val("c-text").trim();
+  if (!text) return toast("コメントを入力してください");
+  await api("comment", { id, text });
+  render(); openDetail(id); toast("コメントしました");
+}
+async function download(id, fileId) {
+  const d = await api("file", { id, fileId });
+  const bin = atob(d.data), buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([buf], { type: d.mime }));
+  const a = document.createElement("a"); a.href = url; a.download = d.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+async function saveBudget(year, i) {
+  const cat = S.categories[i];
+  const v = val("bg-" + i);
+  if (v === "") return toast("予算額を入力してください");
+  await api("setBudget", { year, category: cat, amount: v });
+  render(); toast(`${year}年度「${cat}」の予算を保存しました`);
 }
 async function addUser() {
   await api("addUser", { email: val("u-email"), role: val("u-role"), type: val("u-type") });
   render(); toast("追加しました");
 }
-async function setRole(email, role) {
-  await api("setRole", { email, role }); render(); toast(`${email} を${ROLES[role]}に変更しました`);
-}
+async function setRole(email, role) { await api("setRole", { email, role }); render(); toast(`${email} を${ROLES[role]}に変更しました`); }
 async function delUser(email) {
   if (!confirm(`${email} を削除します。ログインできなくなります。よろしいですか？`)) return;
   await api("delUser", { email }); render(); toast("削除しました");
 }
 async function del(id) {
-  if (!confirm("この申請を完全に削除します。元に戻せません。よろしいですか？")) return;
+  if (!confirm("この申請と添付ファイルを完全に削除します。元に戻せません。よろしいですか？")) return;
   await api("delete", { id }); closeModal(); render(); toast("削除しました");
 }
 
 window.App = {
-  logout, open: openDetail, close: closeModal,
+  logout, open: openDetail, close: closeModal, print: printReq, csv: exportCsv,
   reload: safe(async () => { await api("list"); render(); }),
   go: t => { keepForm(); closeModal(); S.tab = t; render(); },
-  filter: v => { S.flt = v; render(); },
-  act: safe(act), submit: safe(submit), addUser: safe(addUser), delUser: safe(delUser), del: safe(del),
-  setRole: safe(async (e, r) => { try { await setRole(e, r); } catch (x) { render(); throw x; } })
+  keep: () => { keepForm(); render(); },
+  setF: (k, v) => { S.f[k] = v; render(); },
+  clearF: () => { S.f = {}; render(); },
+  byear: v => { S.byear = Number(v); render(); },
+  act: safe(act), submit: safe(submit), purchase: safe(purchase), settle: safe(settle), comment: safe(comment),
+  dl: safe(download), saveBudget: safe(saveBudget),
+  addUser: safe(addUser), delUser: safe(delUser), del: safe(del),
+  setRole: safe(async (e, r) => { try { await setRole(e, r); } catch (x) { render(); throw x; } }),
+  edit: id => { const r = S.reqs.find(x => x.id === id); closeModal(); S.editId = id; S.draft = { title: r.title, category: r.category, amount: r.amount, reason: r.reason }; S.tab = "new"; render(); },
+  cancelEdit: () => { S.editId = null; S.draft = null; S.tab = "mine"; render(); }
 };
 boot();
 </script>
