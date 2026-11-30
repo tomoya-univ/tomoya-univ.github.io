@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#2f5bd3">
+<meta name="theme-color" content="#1B2540">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="稟議">
@@ -13,90 +13,199 @@
 <link rel="icon" href="icon-192.png">
 <title>稟議承認システム</title>
 <script src="https://accounts.google.com/gsi/client" async></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#f5f6f8;--card:#fff;--text:#1f2933;--muted:#6b7280;--line:#e5e7eb;--primary:#2f5bd3;--ok:#16a34a;--ng:#dc2626;--warn:#d97706}
+/* ===== 稟議：紙・藍・朱 ===== */
+:root{
+  --paper:#F4F6F9; --surface:#FFFFFF; --sunken:#EEF1F5;
+  --ink:#1B2540; --ink-2:#4A5470; --muted:#7A8297; --line:#E1E5EC; --line-2:#CDD3DE;
+  --ai:#25408F; --ai-2:#1B3175; --ai-soft:#E8EDF8;
+  --shu:#C7302B; --shu-soft:#FBEDEC;
+  --ok:#1F7A4D; --warn:#A8620B; --ng:#A8243B;
+  --r-s:6px; --r:10px; --r-l:16px;
+  --sans:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic UI",sans-serif;
+  --mincho:"Zen Old Mincho","Hiragino Mincho ProN","Yu Mincho",serif;
+}
 *{box-sizing:border-box}
-body{margin:0;font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;background:var(--bg);color:var(--text);font-size:14px}
-header{background:#fff;border-bottom:1px solid var(--line);padding:12px 20px;display:flex;align-items:center;gap:12px}
-header h1{font-size:17px;margin:0}
-header .sp{flex:1}
-nav{display:flex;gap:4px;padding:0 20px;background:#fff;border-bottom:1px solid var(--line);overflow-x:auto}
-nav button{border:0;background:none;padding:12px 14px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;font-size:14px;white-space:nowrap}
-nav button.active{color:var(--primary);border-color:var(--primary);font-weight:600}
-main{max-width:1000px;margin:20px auto;padding:0 16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:16px}
-.card h2{font-size:15px;margin:0 0 8px}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:var(--sans);font-size:14.5px;line-height:1.7;color:var(--ink);background:var(--paper);font-feature-settings:"palt"}
+:focus-visible{outline:2px solid var(--ai);outline-offset:2px;border-radius:4px}
+a{color:var(--ai)}
+.muted{color:var(--muted)}
+
+/* ---- レイアウト：左に藍の帯 ---- */
+.shell{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+.side{background:var(--ink);color:#C9D1E6;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;padding:22px 14px}
+.brand{display:flex;align-items:center;gap:10px;padding:0 8px 22px}
+.brand .seal{width:38px;height:38px;border-radius:50%;border:2px solid var(--shu);color:var(--shu);display:grid;place-items:center;font-family:var(--mincho);font-weight:900;font-size:18px;background:#fff;transform:rotate(-8deg)}
+.brand b{font-family:var(--mincho);font-weight:900;color:#fff;font-size:17px;letter-spacing:.08em}
+.brand small{display:block;font-size:11px;color:#8E98B5;letter-spacing:.02em;font-weight:400}
+.side nav{display:flex;flex-direction:column;gap:2px}
+.side nav button{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-radius:8px;color:#C9D1E6;font-size:14px}
+.side nav button:hover{background:rgba(255,255,255,.06);color:#fff}
+.side nav button.active{background:#fff;color:var(--ink);font-weight:700}
+.side nav button:focus-visible{outline:2px solid #fff}
+.side .me{margin-top:auto;padding:14px 10px 0;border-top:1px solid rgba(255,255,255,.1);font-size:13px}
+.side .me .n{color:#fff;font-weight:500}
+.side .me .r{font-size:12px;color:#8E98B5}
+.side .me button{all:unset;cursor:pointer;margin-top:8px;font-size:12px;color:#C9D1E6;text-decoration:underline;text-underline-offset:3px}
+.content{min-width:0;display:flex;flex-direction:column}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:26px 40px 6px}
+.topbar h1{margin:0;font-family:var(--mincho);font-weight:900;font-size:26px;letter-spacing:.04em}
+main{padding:14px 40px 60px;max-width:1080px;width:100%}
+
+/* ---- 面 ---- */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);padding:22px 24px;margin-bottom:18px}
+.card h2{font-size:15px;font-weight:700;margin:0 0 12px}
+.empty{color:var(--muted);text-align:center;padding:36px 0;font-size:14px}
+
+/* ---- 表 ---- */
 table{width:100%;border-collapse:collapse}
-th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:12px;color:var(--muted);font-weight:600}
-tr.row{cursor:pointer}tr.row:hover{background:#f9fafb}
-.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
-.b-pending{background:#e0e7ff;color:#3730a3}.b-approved{background:#dcfce7;color:#166534}.b-rejected{background:#fee2e2;color:#991b1b}.b-returned{background:#fef3c7;color:#92400e}.b-withdrawn{background:#f3f4f6;color:#4b5563}
-label{display:block;font-size:12px;color:var(--muted);margin:12px 0 4px;font-weight:600}
-input,select,textarea{width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font:inherit;background:#fff}
-textarea{min-height:90px;resize:vertical}
-.btn{border:1px solid #d1d5db;background:#fff;padding:8px 14px;border-radius:6px;cursor:pointer;font:inherit;white-space:nowrap}
-.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
-.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
-.btn.ng{background:var(--ng);border-color:var(--ng);color:#fff}
-.btn.warn{background:var(--warn);border-color:var(--warn);color:#fff}
-.btn.sm{padding:4px 10px;font-size:12px}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.inline{display:flex;gap:8px}
-.muted{color:var(--muted)}.empty{color:var(--muted);text-align:center;padding:30px}
-.route{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
-.chip{background:#eef2ff;border-radius:999px;padding:4px 10px;font-size:13px}
-.chip.done{background:#dcfce7}.chip.cur{background:var(--primary);color:#fff}
-.chip button{border:0;background:none;cursor:pointer;margin-left:4px;color:inherit}
-.center{min-height:80vh;display:flex;align-items:center;justify-content:center}
-.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto;z-index:10}
-.modal{background:#fff;border-radius:10px;max-width:720px;width:100%;padding:22px}
-dl{display:grid;grid-template-columns:110px 1fr;gap:8px 12px;margin:0}
-dt{color:var(--muted);font-size:12px;padding-top:2px}dd{margin:0;white-space:pre-wrap;word-break:break-word}
-.hist{border-left:2px solid var(--line);padding-left:12px;margin-top:8px}
-.hist div{margin-bottom:10px}
-.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
-.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:8px;z-index:30}
-.busy{position:fixed;inset:0;background:rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;z-index:25;font-weight:600}
-.count{background:var(--ng);color:#fff;border-radius:999px;padding:0 6px;font-size:11px;margin-left:4px}
-#gbtn{display:flex;justify-content:center;margin-top:12px}
-@media(max-width:640px){.grid2{grid-template-columns:1fr}dl{grid-template-columns:1fr}.hide-sm{display:none}}
+th{font-size:12px;font-weight:500;color:var(--muted);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:13px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr:last-child td{border-bottom:0}
+tr.row{cursor:pointer}
+tr.row:hover td{background:#F8F9FC}
+tr.row td:first-child{font-variant-numeric:tabular-nums;color:var(--ink-2);font-size:13px;white-space:nowrap}
+.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sub{font-size:12px;color:var(--muted)}
+
+/* ---- 状態 ---- */
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;white-space:nowrap;color:var(--ink-2)}
+.badge::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.b-pending{color:var(--ai)}.b-returned{color:var(--warn)}.b-approved{color:var(--ok)}
+.b-purchased{color:#1C6E8C}.b-settled{color:#4A5A6A}.b-rejected{color:var(--ng)}.b-withdrawn{color:var(--muted)}
+.count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--shu);color:#fff;font-size:11px;font-weight:700}
+.side nav button.active .count{background:var(--shu)}
+.lock{display:inline-block;font-size:11px;padding:0 7px;border-radius:4px;border:1px solid var(--line-2);color:var(--ink-2);margin-left:6px;vertical-align:1px}
+.clip{font-size:11px;color:var(--ink-2);border:1px solid var(--line-2);border-radius:4px;padding:0 5px;margin-left:6px;vertical-align:1px}
+
+/* ---- 入力 ---- */
+label{display:block;font-size:12.5px;color:var(--ink-2);margin:16px 0 6px;font-weight:500}
+input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line-2);border-radius:var(--r-s);font:inherit;font-size:14px;color:var(--ink);background:#fff;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--ai);box-shadow:0 0 0 3px var(--ai-soft)}
+input[type=file]{padding:8px;background:var(--sunken);border-style:dashed}
+textarea{min-height:96px;resize:vertical}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.inline{display:flex;gap:8px;align-items:center}
+
+/* ---- ボタン ---- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line-2);background:#fff;color:var(--ink);padding:9px 16px;border-radius:var(--r-s);cursor:pointer;font:inherit;font-size:14px;font-weight:500;white-space:nowrap;transition:background .15s,border-color .15s}
+.btn:hover{background:var(--sunken)}
+.btn.primary{background:var(--ai);border-color:var(--ai);color:#fff}.btn.primary:hover{background:var(--ai-2)}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}.btn.ok:hover{filter:brightness(.93)}
+.btn.warn{background:#fff;border-color:#E3C9A0;color:var(--warn)}.btn.warn:hover{background:#FDF6EA}
+.btn.ng{background:#fff;border-color:#E8BEC6;color:var(--ng)}.btn.ng:hover{background:#FCF1F3}
+.btn.sm{padding:5px 11px;font-size:13px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+
+/* ---- 判子（承認の印） ---- */
+.stamps{display:flex;gap:18px;margin:6px 0 4px;flex-wrap:wrap}
+.stamp{width:92px;height:92px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.25}
+.stamp .role{font-size:11px}
+.stamp .who{font-family:var(--mincho);font-weight:900;font-size:17px;margin:2px 0}
+.stamp .when{font-size:10px}
+.stamp.done{border:3px double var(--shu);color:var(--shu);background:var(--shu-soft);transform:rotate(-7deg)}
+.stamp.done:nth-child(2){transform:rotate(5deg)}
+.stamp.wait{border:2px dashed var(--line-2);color:var(--muted)}
+.stamp.wait .who{font-family:var(--sans);font-weight:500;font-size:13px}
+@media (prefers-reduced-motion:no-preference){.stamp.done.fresh{animation:press .45s cubic-bezier(.2,1.6,.4,1)}}
+@keyframes press{0%{transform:scale(1.5) rotate(-18deg);opacity:0}100%{transform:scale(1) rotate(-7deg);opacity:1}}
+
+/* ---- 詳細：右から出るシート ---- */
+.modal-bg{position:fixed;inset:0;background:rgba(19,26,46,.38);display:flex;justify-content:flex-end;z-index:10}
+.modal{background:var(--surface);width:min(680px,100%);height:100%;overflow:auto;padding:30px 34px 40px;box-shadow:-20px 0 50px rgba(19,26,46,.18)}
+@media (prefers-reduced-motion:no-preference){.modal{animation:slide .22s ease-out}.modal-bg{animation:fade .2s}}
+@keyframes slide{from{transform:translateX(40px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes fade{from{opacity:0}}
+.modal h2.title{font-family:var(--mincho);font-weight:900;font-size:24px;line-height:1.4;margin:8px 0 18px}
+dl{display:grid;grid-template-columns:96px 1fr;gap:10px 16px;margin:0;font-size:14px}
+dt{color:var(--muted);font-size:12.5px;padding-top:2px}dd{margin:0;white-space:pre-wrap;word-break:break-word}
+dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.hist{position:relative;margin-top:6px;padding-left:18px}
+.hist::before{content:"";position:absolute;left:4px;top:6px;bottom:6px;width:1px;background:var(--line-2)}
+.hist>div{position:relative;margin-bottom:12px;font-size:13.5px}
+.hist>div::before{content:"";position:absolute;left:-18px;top:8px;width:9px;height:9px;border-radius:50%;background:#fff;border:2px solid var(--ai)}
+.hist .c{margin-top:2px;padding:8px 12px;background:var(--sunken);border-radius:var(--r-s);white-space:pre-wrap}
+.section{border-top:1px solid var(--line);margin-top:22px;padding-top:6px}
+.section h3{font-size:14px;margin:12px 0 0}
+.note{background:var(--sunken);border-radius:var(--r);padding:12px 14px;font-size:13px;margin-top:12px}
+.files{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.file{display:flex;align-items:center;gap:8px;font-size:13.5px}
+.file .tag{font-size:11px;padding:0 6px;border-radius:4px;border:1px solid var(--line-2);color:var(--ink-2)}
+.file .tag.receipt{border-color:#B9D6E2;color:#1C6E8C}
+.route{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+
+/* ---- 一覧の上 ---- */
+.toolbar{display:flex;gap:10px;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+.toolbar h2{margin:0}
+.filters{display:grid;grid-template-columns:2fr repeat(4,1fr);gap:8px;margin-bottom:8px;padding:12px;background:var(--sunken);border-radius:var(--r)}
+.filters input,.filters select{padding:7px 10px;font-size:13px}
+
+/* ---- 予算・集計 ---- */
+.bar{height:6px;background:var(--sunken);border-radius:3px;overflow:hidden;min-width:80px}
+.bar>div{height:100%;background:var(--ai);border-radius:3px}
+.bar.over>div{background:var(--ng)}
+.over-t{color:var(--ng);font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);padding:16px 18px}
+.tile .k{font-size:12.5px;color:var(--muted)}
+.tile .v{font-size:26px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.vchart{display:flex;align-items:flex-end;gap:2px;height:190px;border-bottom:1px solid var(--line-2);padding-top:8px}
+.vchart .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
+.vchart .col .b{width:62%;max-width:34px;background:var(--ai);border-radius:4px 4px 0 0}
+.vchart .col:hover .b{background:var(--ai-2)}
+.vlabels{display:flex;gap:2px}.vlabels span{flex:1;text-align:center;font-size:11px;color:var(--muted);padding-top:6px}
+.hrow{display:grid;grid-template-columns:96px 1fr 110px;gap:10px;align-items:center;margin:8px 0;font-size:13.5px}
+.hrow .t{background:var(--sunken);border-radius:4px;height:12px;overflow:hidden}
+.hrow .t>div{height:100%;background:var(--ai);border-radius:0 4px 4px 0}
+.hrow:hover .t>div{background:var(--ai-2)}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:#fff;font-size:12px;padding:6px 9px;border-radius:6px;z-index:40;display:none;white-space:nowrap}
+
+/* ---- ログイン ---- */
+.center{min-height:100vh;display:grid;place-items:center;padding:24px}
+.login{width:100%;max-width:400px;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:44px 32px 36px}
+.login .seal{width:84px;height:84px;margin:0 auto 18px;border-radius:50%;border:3px double var(--shu);color:var(--shu);display:grid;place-items:center;font-family:var(--mincho);font-weight:900;font-size:34px;background:var(--shu-soft);transform:rotate(-8deg)}
+.login h2{font-family:var(--mincho);font-weight:900;font-size:24px;margin:0 0 6px;letter-spacing:.06em}
+.login p{color:var(--muted);font-size:13.5px;margin:0 0 22px}
+#gbtn{display:flex;justify-content:center}
+
+/* ---- 通知・処理中 ---- */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:999px;z-index:30;font-size:13.5px;box-shadow:0 8px 24px rgba(19,26,46,.25)}
+.busy{position:fixed;inset:0;background:rgba(244,246,249,.6);display:grid;place-items:center;z-index:25;font-weight:500;color:var(--ink-2);backdrop-filter:blur(1px)}
+
+/* ---- スマホ ---- */
+@media(max-width:860px){
+  .shell{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .side{position:sticky;top:0;height:auto;z-index:5;padding:10px 12px;flex-direction:row;align-items:center;gap:10px;overflow-x:auto}
+  .brand{padding:0}.brand div{display:none}
+  .side nav{flex-direction:row}
+  .side nav button{white-space:nowrap;padding:7px 10px;gap:6px}
+  .side .me{display:none}
+  .topbar{padding:18px 16px 4px}.topbar h1{font-size:21px}
+  main{padding:10px 16px 40px}
+  .card{padding:16px;border-radius:var(--r)}
+  .grid2,.tiles{grid-template-columns:1fr 1fr}
+  .filters{grid-template-columns:1fr 1fr}
+  .hide-sm{display:none}
+  .card{overflow-x:auto}
+  table.wide{min-width:640px}
+  table.wide td:first-child{white-space:nowrap}
+  td,th{padding-left:6px;padding-right:6px}
+  tr.row td:nth-child(2){min-width:150px}
+  dl{grid-template-columns:1fr;gap:2px}dt{margin-top:8px}
+  .modal{padding:22px 18px 32px}
+}
+.only-sm{display:none}
+@media(max-width:860px){.only-sm{display:inline-flex}}
+@media(max-width:520px){.grid2{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <div id="app"><div class="center muted">読み込み中…</div></div>
 
-<style>
-.b-returned{background:#fef3c7;color:#92400e}.b-purchased{background:#e0f2fe;color:#075985}.b-settled{background:#ccfbf1;color:#115e59}
-.filters{display:grid;grid-template-columns:2fr repeat(4,1fr);gap:8px;margin-bottom:10px}
-.filters input,.filters select{padding:6px 8px;font-size:13px}
-.toolbar{display:flex;gap:8px;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap}
-.files{display:flex;flex-direction:column;gap:6px;margin-top:6px}
-.file{display:flex;align-items:center;gap:8px;font-size:13px}
-.file .tag{font-size:11px;padding:1px 6px;border-radius:4px;background:#f3f4f6;color:#4b5563}
-.file .tag.receipt{background:#e0f2fe;color:#075985}
-.bar{height:8px;background:#e5e7eb;border-radius:4px;overflow:hidden;min-width:80px}
-.bar>div{height:100%;background:#2f5bd3}
-.bar.over>div{background:#dc2626}
-.num{text-align:right;white-space:nowrap}
-.over-t{color:#dc2626;font-weight:600}
-.section{border-top:1px solid #e5e7eb;margin-top:16px;padding-top:6px}
-.note{background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px;font-size:13px;margin-top:8px}
-.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
-.tile{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:14px}
-.tile .k{font-size:12px;color:#6b7280}.tile .v{font-size:22px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
-.vchart{display:flex;align-items:flex-end;gap:2px;height:180px;border-bottom:1px solid #d1d5db;padding-top:8px}
-.vchart .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;cursor:default}
-.vchart .col .b{width:70%;max-width:36px;background:#2f5bd3;border-radius:4px 4px 0 0;min-height:0}
-.vchart .col:hover .b{background:#1e40af}
-.vlabels{display:flex;gap:2px}.vlabels span{flex:1;text-align:center;font-size:11px;color:#6b7280;padding-top:4px}
-.hrow{display:grid;grid-template-columns:90px 1fr 110px;gap:8px;align-items:center;margin:6px 0;font-size:13px}
-.hrow .t{background:#f3f4f6;border-radius:4px;height:14px;overflow:hidden}.hrow .t>div{height:100%;background:#2f5bd3;border-radius:0 4px 4px 0}
-.hrow:hover .t>div{background:#1e40af}
-#tip{position:fixed;pointer-events:none;background:#111827;color:#fff;font-size:12px;padding:6px 8px;border-radius:6px;z-index:40;display:none;white-space:nowrap}
-.lock{display:inline-block;font-size:11px;padding:1px 6px;border-radius:4px;background:#374151;color:#fff;margin-left:6px}
-@media(max-width:640px){.filters{grid-template-columns:1fr 1fr}.tiles{grid-template-columns:1fr 1fr}}
-</style>
 <script>
 // ===================== 設定 =====================
 const CLIENT_ID = "751643991085-c1pqpijii6r6lf5pmvkdvttu4s6r8ek5.apps.googleusercontent.com";
@@ -182,16 +291,16 @@ function logout() {
   google.accounts.id.disableAutoSelect(); closeModal(); renderLogin();
 }
 function renderLogin() {
-  $app.innerHTML = `<div class="center"><div class="card" style="text-align:center;max-width:380px;width:100%">
-    <h2 style="font-size:18px">稟議承認システム</h2>
-    <p class="muted">登録済みのGoogleアカウントでログインしてください</p><div id="gbtn"></div></div></div>`;
+  $app.innerHTML = `<div class="center"><div class="login"><div class="seal">稟</div>
+    <h2>稟議承認システム</h2>
+    <p>登録されたGoogleアカウントでログインしてください</p><div id="gbtn"></div></div></div>`;
   google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
   google.accounts.id.prompt();
 }
 function renderDenied(email) {
-  $app.innerHTML = `<div class="center"><div class="card" style="text-align:center;max-width:420px;width:100%">
-    <h2>アクセス権がありません</h2>
-    <p class="muted">${esc(email)} は登録されていません。<br>管理者に追加を依頼してください。</p>
+  $app.innerHTML = `<div class="center"><div class="login"><div class="seal">稟</div>
+    <h2>まだ登録されていません</h2>
+    <p>${esc(email)} はこのシステムに登録されていません。管理者に登録を依頼してください。</p>
     <button class="btn" onclick="App.logout()">別のアカウントでログイン</button></div></div>`;
   S.token = null; sessionStorage.removeItem("idt");
 }
@@ -222,21 +331,24 @@ function render() {
 
   let body = "";
   if (S.tab === "inbox") {
-    body = `<div class="card"><h2>あなた（${ROLES[me.role]}）の承認待ち</h2>${table(inbox)}</div>`;
+    body = `<div class="card"><h2>${ROLES[me.role]}として承認する申請</h2>${table(inbox)}</div>`;
     if (me.role === "accountant") body += `<div class="card"><h2>精算待ち（購入済み）</h2>${table(settle)}</div>`;
   }
   else if (S.tab === "mine") body = listView(S.reqs.filter(r => r.applicantEmail === me.email), "自分の申請", false);
   else if (S.tab === "new") body = formView();
-  else if (S.tab === "all") body = listView(S.reqs, "全件", true);
+  else if (S.tab === "all") body = listView(S.reqs, "すべての申請", true);
   else if (S.tab === "budget") body = budgetView();
   else if (S.tab === "dash") body = dashView();
   else if (S.tab === "users") body = usersView() + dataView();
 
-  $app.innerHTML = `<header><h1>稟議承認システム</h1><div class="sp"></div>
-    <span class="muted hide-sm">${esc(me.name)}（${ROLES[me.role]}${me.isAdmin ? "・管理者" : ""}）</span>
-    <button class="btn sm" onclick="App.reload()">更新</button><button class="btn sm" onclick="App.logout()">ログアウト</button></header>
-    <nav>${tabs.map(([k, l]) => `<button class="${S.tab === k ? "active" : ""}" onclick="App.go('${k}')">${l}</button>`).join("")}</nav>
-    <main>${body}</main>`;
+  const titles = { inbox: "承認待ち", mine: "自分の申請", new: S.editId ? "修正して再申請" : "新規申請", all: "すべての申請", dash: "集計", budget: "予算", users: "ユーザー管理" };
+  $app.innerHTML = `<div class="shell"><aside class="side">
+      <div class="brand"><span class="seal">稟</span><div><b>稟議</b><small>承認システム</small></div></div>
+      <nav>${tabs.map(([k, l]) => `<button class="${S.tab === k ? "active" : ""}" onclick="App.go('${k}')">${l}</button>`).join("")}</nav>
+      <div class="me"><div class="n">${esc(me.name)}</div><div class="r">${ROLES[me.role]}${me.isAdmin ? "・管理者" : ""}</div><button onclick="App.logout()">ログアウト</button></div>
+    </aside><div class="content">
+      <div class="topbar"><h1>${titles[S.tab]}</h1><div class="inline"><button class="btn sm" onclick="App.reload()">最新にする</button><button class="btn sm only-sm" onclick="App.logout()">ログアウト</button></div></div>
+      <main>${body}</main></div></div>`;
 }
 
 function badge(r) {
@@ -246,10 +358,10 @@ function badge(r) {
 }
 function table(list) {
   if (!list.length) return `<div class="empty">該当する申請はありません</div>`;
-  return `<table><thead><tr><th>申請番号</th><th>件名</th><th class="hide-sm">申請者</th><th class="num">金額</th><th>状態</th><th class="hide-sm">申請日</th></tr></thead><tbody>
-  ${list.map(r => `<tr class="row" onclick="App.open('${esc(r.id)}')"><td>${esc(r.no)}</td>
-    <td>${esc(r.title)}${r.attachments?.length ? " 📎" : ""}<div class="muted" style="font-size:12px">${esc(r.category)}・${r.fiscalYear}年度${isClosed(r.fiscalYear) ? `<span class="lock">締め済</span>` : ""}</div></td>
-    <td class="hide-sm">${esc(r.applicantName)}</td><td class="num">${yen(r.amount)}${r.actualAmount != null ? `<div class="muted" style="font-size:12px">実 ${yen(r.actualAmount)}</div>` : ""}</td><td>${badge(r)}</td>
+  return `<table><thead><tr><th class="hide-sm">申請番号</th><th>件名</th><th class="hide-sm">申請者</th><th class="num">金額</th><th>状態</th><th class="hide-sm">申請日</th></tr></thead><tbody>
+  ${list.map(r => `<tr class="row" onclick="App.open('${esc(r.id)}')"><td class="hide-sm">${esc(r.no)}</td>
+    <td><span style="font-weight:500">${esc(r.title)}</span>${r.attachments?.length ? `<span class="clip">添付${r.attachments.length}</span>` : ""}<div class="sub">${esc(r.category)}／${r.fiscalYear}年度${isClosed(r.fiscalYear) ? `<span class="lock">締め済</span>` : ""}</div></td>
+    <td class="hide-sm">${esc(r.applicantName)}</td><td class="num">${yen(r.amount)}${r.actualAmount != null ? `<div class="sub">実額 ${yen(r.actualAmount)}</div>` : ""}</td><td>${badge(r)}</td>
     <td class="hide-sm">${fmtD(r.createdAt)}</td></tr>`).join("")}</tbody></table>`;
 }
 
@@ -345,7 +457,7 @@ function budgetView() {
   return `<div class="card"><div class="toolbar"><h2 style="margin:0">予算（${y}年度：${y}年4月〜${y + 1}年3月）${isClosed(y) ? `<span class="lock">締め済</span>` : ""}</h2>
     <div class="inline">${closeBtn}
     <select onchange="App.byear(this.value)" style="max-width:140px">${ys.map(v => `<option value="${v}" ${v === y ? "selected" : ""}>${v}年度</option>`).join("")}</select></div></div>
-    <table><thead><tr><th>費目</th><th class="num">予算</th><th class="num">執行済</th><th class="num">申請中</th><th class="num">残額</th><th>執行率</th>${edit ? "<th></th>" : ""}</tr></thead>
+    <table class="wide"><thead><tr><th>費目</th><th class="num">予算</th><th class="num">執行済</th><th class="num">申請中</th><th class="num">残額</th><th>執行率</th>${edit ? "<th></th>" : ""}</tr></thead>
     <tbody>${rows}<tr style="font-weight:600"><td>合計</td><td class="num">${yen(tb)}</td><td class="num">${yen(tu)}</td><td class="num">${yen(tp)}</td><td class="num">${yen(tb - tu)}</td><td></td>${edit ? "<td></td>" : ""}</tr></tbody></table>
     <p class="muted" style="font-size:12px">執行済＝承認済・購入済・精算済の合計（購入済以降は実際の金額）。申請中は承認前の申請金額。${isClosed(y) ? "締め済みの年度は申請・承認・予算の変更ができません。" : (edit ? "" : "予算の設定は会計担当・管理者が行います。")}</p></div>`;
 }
@@ -408,13 +520,15 @@ function dataView() {
 }
 
 // ---------- 詳細 ----------
-function openDetail(id) {
+function openDetail(id, fresh) {
   const r = S.reqs.find(x => x.id === id); if (!r) return;
   const me = S.me, mine = r.applicantEmail === me.email, rid = esc(r.id);
-  const appr = APPROVERS.map(k => {
+  const short = n => String(n || "").split(/[\s　]/)[0].slice(0, 5);
+  const appr = `<div class="stamps">${APPROVERS.map(k => {
     const a = r.approvals?.[k];
-    return `<span class="chip ${a ? "done" : (r.status === "pending" ? "cur" : "")}">${ROLES[k]}：${a ? `承認済（${esc(a.byName)}）` : "未承認"}</span>`;
-  }).join("");
+    return a ? `<div class="stamp done ${fresh && k === me.role ? "fresh" : ""}" title="${esc(a.byName)}　${fmt(a.at)}"><span class="role">${ROLES[k]}</span><span class="who">${esc(short(a.byName))}</span><span class="when">${new Date(a.at).toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" })}</span></div>`
+      : `<div class="stamp wait"><span class="role">${ROLES[k]}</span><span class="who">${r.status === "pending" ? "承認待ち" : "—"}</span></div>`;
+  }).join("")}</div>`;
   const files = (r.attachments || []).map(a => `<div class="file"><span class="tag ${a.kind === "receipt" ? "receipt" : ""}">${a.kind === "receipt" ? "領収書" : "添付"}</span>
     <a href="#" onclick="App.dl('${rid}','${esc(a.id)}');return false">${esc(a.name)}</a><span class="muted">${kb(a.size)}・${esc(a.by)}</span></div>`).join("");
 
@@ -449,22 +563,21 @@ function openDetail(id) {
   if (!locked && mine && (r.status === "pending" || r.status === "returned")) btns.push(`<button class="btn" onclick="App.act('${rid}','withdrawn')">取下げ</button>`);
   btns.push(`<button class="btn" onclick="App.print('${rid}')">印刷 / PDF</button>`);
   if (me.isAdmin && !locked) btns.push(`<button class="btn ng" onclick="App.del('${rid}')">削除（管理者）</button>`);
-  btns.push(`<button class="btn" onclick="App.close()">閉じる</button>`);
 
   closeModal();
   const m = document.createElement("div");
   m.className = "modal-bg"; m.id = "modal";
   m.onclick = e => { if (e.target === m) m.remove(); };
   m.innerHTML = `<div class="modal">
-    <div class="inline" style="justify-content:space-between;align-items:center"><span class="muted">${esc(r.no)}・${r.fiscalYear}年度</span>${badge(r)}</div>
-    <h2 style="font-size:18px;margin:6px 0 14px">${esc(r.title)}</h2>
+    <div class="inline" style="justify-content:space-between"><span class="muted" style="font-size:13px">${esc(r.no)}／${r.fiscalYear}年度${isClosed(r.fiscalYear) ? `<span class="lock">締め済</span>` : ""}</span><div class="inline">${badge(r)}<button class="btn sm" onclick="App.close()" aria-label="閉じる">閉じる</button></div></div>
+    <h2 class="title">${esc(r.title)}</h2>
     <dl><dt>申請者</dt><dd>${esc(r.applicantName)}（${esc(r.applicantEmail)}）</dd>
-    <dt>区分</dt><dd>${esc(r.category)}</dd><dt>申請金額</dt><dd>${yen(r.amount)}</dd>
-    ${r.actualAmount != null ? `<dt>実際の金額</dt><dd>${yen(r.actualAmount)}</dd>` : ""}
+    <dt>区分</dt><dd>${esc(r.category)}</dd><dt>申請金額</dt><dd class="amount">${yen(r.amount)}</dd>
+    ${r.actualAmount != null ? `<dt>実際の金額</dt><dd class="amount">${yen(r.actualAmount)}</dd>` : ""}
     <dt>申請日</dt><dd>${fmt(r.createdAt)}</dd><dt>内容・理由</dt><dd>${esc(r.reason) || "—"}</dd></dl>
     <label>承認状況</label><div class="route">${appr}</div>${budgetNote}
     <label>添付ファイル</label>${files ? `<div class="files">${files}</div>` : `<div class="muted" style="font-size:13px">なし</div>`}
-    <label>履歴・コメント</label><div class="hist">${r.history.map(h => `<div><b>${esc(h.action)}</b>　${esc(h.byName)}　<span class="muted">${fmt(h.at)}</span>${h.comment ? `<div style="white-space:pre-wrap">${esc(h.comment)}</div>` : ""}</div>`).join("")}</div>
+    <label>履歴・コメント</label><div class="hist">${r.history.map(h => `<div><b>${esc(h.action)}</b>　${esc(h.byName)}　<span class="muted">${fmt(h.at)}</span>${h.comment ? `<div class="c">${esc(h.comment)}</div>` : ""}</div>`).join("")}</div>
     ${acts}<div class="actions">${btns.join("")}</div></div>`;
   document.body.appendChild(m);
 }
@@ -504,6 +617,7 @@ async function act(id, kind) {
   if (!confirm(`${label}します。よろしいですか？`)) return;
   await api("act", { id, kind, comment });
   closeModal(); render(); toast(label + "しました");
+  if (kind === "approve") openDetail(id, true);
 }
 async function submit() {
   const p = { title: val("f-title").trim(), category: val("f-cat"), amount: val("f-amount").trim(), reason: val("f-reason").trim(), comment: val("f-comment").trim() };
@@ -577,6 +691,7 @@ document.addEventListener("mouseover", e => {
   if (!el) { tip.style.display = "none"; return; }
   tip.textContent = el.dataset.tip; tip.style.display = "block";
 });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
 document.addEventListener("mousemove", e => { const t = document.getElementById("tip"); if (t && t.style.display === "block") { t.style.left = (e.clientX + 12) + "px"; t.style.top = (e.clientY + 12) + "px"; } });
 
 window.App = {
