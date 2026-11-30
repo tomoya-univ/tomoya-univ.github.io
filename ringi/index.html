@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>稟議承認システム</title>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--text:#1f2933;--muted:#6b7280;--line:#e5e7eb;--primary:#2f5bd3;--ok:#16a34a;--ng:#dc2626;--warn:#d97706}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+header{background:#fff;border-bottom:1px solid var(--line);padding:12px 20px;display:flex;align-items:center;gap:12px}
+header h1{font-size:17px;margin:0}
+header .sp{flex:1}
+nav{display:flex;gap:4px;padding:0 20px;background:#fff;border-bottom:1px solid var(--line);overflow-x:auto}
+nav button{border:0;background:none;padding:12px 14px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;font-size:14px;white-space:nowrap}
+nav button.active{color:var(--primary);border-color:var(--primary);font-weight:600}
+main{max-width:1000px;margin:20px auto;padding:0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:16px}
+.card h2{font-size:15px;margin:0 0 8px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--muted);font-weight:600}
+tr.row{cursor:pointer}tr.row:hover{background:#f9fafb}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.b-pending{background:#e0e7ff;color:#3730a3}.b-approved{background:#dcfce7;color:#166534}.b-rejected{background:#fee2e2;color:#991b1b}.b-returned{background:#fef3c7;color:#92400e}.b-withdrawn{background:#f3f4f6;color:#4b5563}
+label{display:block;font-size:12px;color:var(--muted);margin:12px 0 4px;font-weight:600}
+input,select,textarea{width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font:inherit;background:#fff}
+textarea{min-height:90px;resize:vertical}
+.btn{border:1px solid #d1d5db;background:#fff;padding:8px 14px;border-radius:6px;cursor:pointer;font:inherit;white-space:nowrap}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.btn.ng{background:var(--ng);border-color:var(--ng);color:#fff}
+.btn.warn{background:var(--warn);border-color:var(--warn);color:#fff}
+.btn.sm{padding:4px 10px;font-size:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.inline{display:flex;gap:8px}
+.muted{color:var(--muted)}.empty{color:var(--muted);text-align:center;padding:30px}
+.route{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.chip{background:#eef2ff;border-radius:999px;padding:4px 10px;font-size:13px}
+.chip.done{background:#dcfce7}.chip.cur{background:var(--primary);color:#fff}
+.chip button{border:0;background:none;cursor:pointer;margin-left:4px;color:inherit}
+.center{min-height:80vh;display:flex;align-items:center;justify-content:center}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto;z-index:10}
+.modal{background:#fff;border-radius:10px;max-width:720px;width:100%;padding:22px}
+dl{display:grid;grid-template-columns:110px 1fr;gap:8px 12px;margin:0}
+dt{color:var(--muted);font-size:12px;padding-top:2px}dd{margin:0;white-space:pre-wrap;word-break:break-word}
+.hist{border-left:2px solid var(--line);padding-left:12px;margin-top:8px}
+.hist div{margin-bottom:10px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:8px;z-index:30}
+.busy{position:fixed;inset:0;background:rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;z-index:25;font-weight:600}
+.count{background:var(--ng);color:#fff;border-radius:999px;padding:0 6px;font-size:11px;margin-left:4px}
+#gbtn{display:flex;justify-content:center;margin-top:12px}
+@media(max-width:640px){.grid2{grid-template-columns:1fr}dl{grid-template-columns:1fr}.hide-sm{display:none}}
+</style>
+</head>
+<body>
+<div id="app"><div class="center muted">読み込み中…</div></div>
+
+<script>
+// ===================== 設定（ここだけ書き換え） =====================
+const CLIENT_ID = "751643991085-c1pqpijii6r6lf5pmvkdvttu4s6r8ek5.apps.googleusercontent.com";                 // OAuth クライアントID
+const API_URL   = "https://script.google.com/macros/s/AKfycbyXCcTBZP_GIiD8mxNKBJIEVyTvVke02gAmV82b6vr5dke1s0ZIK0fHdbGXMeq1rY1H/exec";    // Apps Script のウェブアプリURL
+const CATEGORIES = ["備品購入", "出張", "契約", "経費", "イベント", "その他"];
+// ===================================================================
+
+const $app = document.getElementById("app");
+const STATUS = { pending: "申請中", approved: "承認済", rejected: "却下", returned: "差戻し", withdrawn: "取下げ" };
+const S = { token: null, me: null, users: [], reqs: [], tab: "inbox", route: [], editId: null, prefill: null, flt: "" };
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const yen = n => (n === null || n === undefined || n === "") ? "—" : "¥" + Number(n).toLocaleString("ja-JP");
+const fmt = ms => ms ? new Date(ms).toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+const nameOf = e => S.users.find(u => u.email === e)?.name || e;
+const val = id => document.getElementById(id)?.value ?? "";
+function toast(m) { const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3000); }
+function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch { return null; } }
+
+// ---------- 通信 ----------
+let busyEl = null;
+async function api(action, payload = {}) {
+  if (busyEl) throw null;
+  busyEl = document.createElement("div"); busyEl.className = "busy"; busyEl.textContent = "処理中…"; document.body.appendChild(busyEl);
+  try {
+    const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, action, payload }) });
+    const j = await res.json();
+    if (!j.ok) {
+      if (j.error.startsWith("AUTH")) { logout(); throw new Error("ログインの有効期限が切れました。もう一度ログインしてください"); }
+      if (j.error === "NOT_MEMBER") { renderDenied(jwt(S.token)?.email); throw null; }
+      throw new Error(j.error);
+    }
+    if (j.data?.me) { S.me = j.data.me; S.users = j.data.users; S.reqs = j.data.requests.sort((a, b) => b.createdAt - a.createdAt); }
+    return j.data;
+  } finally { busyEl.remove(); busyEl = null; }
+}
+const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e) { console.error(e); toast(e.message || String(e)); } } };
+
+// ---------- ログイン（Google Identity Services） ----------
+function waitGis() { return new Promise(r => { const t = setInterval(() => { if (window.google?.accounts?.id) { clearInterval(t); r(); } }, 50); }); }
+async function boot() {
+  await waitGis();
+  google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => onToken(r.credential), auto_select: true });
+  const saved = sessionStorage.getItem("idt");
+  const p = saved && jwt(saved);
+  if (p && p.exp * 1000 > Date.now() + 60000) return onToken(saved);
+  renderLogin();
+}
+const onToken = safe(async t => {
+  S.token = t; sessionStorage.setItem("idt", t);
+  await api("list");
+  render();
+});
+function logout() {
+  S.token = null; S.me = null; sessionStorage.removeItem("idt");
+  google.accounts.id.disableAutoSelect(); closeModal(); renderLogin();
+}
+function renderLogin() {
+  $app.innerHTML = `<div class="center"><div class="card" style="text-align:center;max-width:380px;width:100%">
+    <h2 style="font-size:18px">稟議承認システム</h2>
+    <p class="muted">登録済みのGoogleアカウントでログインしてください</p><div id="gbtn"></div></div></div>`;
+  google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
+  google.accounts.id.prompt();
+}
+function renderDenied(email) {
+  $app.innerHTML = `<div class="center"><div class="card" style="text-align:center;max-width:420px;width:100%">
+    <h2>アクセス権がありません</h2>
+    <p class="muted">${esc(email)} は登録されていません。<br>管理者に追加を依頼してください。</p>
+    <button class="btn" onclick="App.logout()">別のアカウントでログイン</button></div></div>`;
+  S.token = null; sessionStorage.removeItem("idt");
+}
+
+// ---------- 画面 ----------
+function render() {
+  const me = S.me.email;
+  const inbox = S.reqs.filter(r => r.status === "pending" && r.route[r.step] === me);
+  const tabs = [["inbox", `承認待ち${inbox.length ? `<span class="count">${inbox.length}</span>` : ""}`], ["mine", "自分の申請"], ["involved", "関与した申請"], ["new", S.editId ? "再申請" : "新規申請"]];
+  if (S.me.isAdmin) tabs.push(["all", "全件"], ["users", "ユーザー管理"]);
+
+  let body = "";
+  if (S.tab === "inbox") body = `<div class="card"><h2>あなたの承認待ち</h2>${table(inbox)}</div>`;
+  else if (S.tab === "mine") body = `<div class="card"><h2>自分の申請</h2>${table(S.reqs.filter(r => r.applicantEmail === me))}</div>`;
+  else if (S.tab === "involved") body = `<div class="card"><h2>承認ルートに入っている申請</h2>${table(S.reqs.filter(r => r.route.includes(me)))}</div>`;
+  else if (S.tab === "new") body = formView();
+  else if (S.tab === "all") body = `<div class="card"><h2>全件（管理者）</h2>
+      <div class="inline" style="margin-bottom:8px"><select onchange="App.filter(this.value)" style="max-width:180px">
+      <option value="">すべての状態</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${S.flt === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+      ${table(S.reqs.filter(r => !S.flt || r.status === S.flt))}</div>`;
+  else if (S.tab === "users") body = usersView();
+
+  $app.innerHTML = `<header><h1>稟議承認システム</h1><div class="sp"></div>
+    <span class="muted hide-sm">${esc(S.me.name)}${S.me.isAdmin ? "（管理者）" : ""}</span>
+    <button class="btn sm" onclick="App.reload()">更新</button><button class="btn sm" onclick="App.logout()">ログアウト</button></header>
+    <nav>${tabs.map(([k, l]) => `<button class="${S.tab === k ? "active" : ""}" onclick="App.go('${k}')">${l}</button>`).join("")}</nav>
+    <main>${body}</main>`;
+}
+
+function badge(r) {
+  let t = STATUS[r.status];
+  if (r.status === "pending") t += ` (${r.step + 1}/${r.route.length})`;
+  return `<span class="badge b-${r.status}">${t}</span>`;
+}
+function table(list) {
+  if (!list.length) return `<div class="empty">該当する申請はありません</div>`;
+  return `<table><thead><tr><th>申請番号</th><th>件名</th><th class="hide-sm">申請者</th><th>金額</th><th>状態</th><th class="hide-sm">申請日</th></tr></thead><tbody>
+  ${list.map(r => `<tr class="row" onclick="App.open('${esc(r.id)}')"><td>${esc(r.no)}</td>
+    <td>${esc(r.title)}<div class="muted" style="font-size:12px">${esc(r.category)}</div></td>
+    <td class="hide-sm">${esc(r.applicantName)}</td><td>${yen(r.amount)}</td><td>${badge(r)}</td>
+    <td class="hide-sm">${fmt(r.createdAt)}</td></tr>`).join("")}</tbody></table>`;
+}
+
+function formView() {
+  const p = S.prefill || {};
+  const cands = S.users.filter(u => u.email !== S.me.email && !S.route.includes(u.email));
+  return `<div class="card"><h2>${S.editId ? "修正して再申請" : "新規申請"}</h2>
+    <label>件名 *</label><input id="f-title" maxlength="100" value="${esc(p.title)}">
+    <div class="grid2">
+      <div><label>区分</label><select id="f-cat">${CATEGORIES.map(c => `<option ${p.category === c ? "selected" : ""}>${c}</option>`).join("")}</select></div>
+      <div><label>金額（円・任意）</label><input id="f-amount" type="number" min="0" step="1" value="${esc(p.amount ?? "")}"></div>
+    </div>
+    <label>内容・理由</label><textarea id="f-reason" maxlength="5000">${esc(p.reason)}</textarea>
+    <label>承認ルート *（上から順に承認）</label>
+    <div class="inline"><select id="f-appr">${cands.length ? cands.map(u => `<option value="${esc(u.email)}">${esc(u.name)}（${esc(u.email)}）</option>`).join("") : `<option value="">追加できるユーザーがいません</option>`}</select>
+    <button class="btn" onclick="App.addRoute()">追加</button></div>
+    <div class="route">${S.route.length ? S.route.map((e, i) => `<span class="chip">${i + 1}. ${esc(nameOf(e))}<button onclick="App.rmRoute(${i})" title="外す">×</button></span>${i < S.route.length - 1 ? "→" : ""}`).join("") : `<span class="muted">未設定</span>`}</div>
+    <div class="actions"><button class="btn primary" onclick="App.submit()">${S.editId ? "再申請する" : "申請する"}</button>
+    ${S.editId ? `<button class="btn" onclick="App.cancelEdit()">キャンセル</button>` : ""}</div></div>`;
+}
+function keepForm() {
+  if (!document.getElementById("f-title")) return;
+  S.prefill = { title: val("f-title"), category: val("f-cat"), amount: val("f-amount"), reason: val("f-reason") };
+}
+
+function usersView() {
+  return `<div class="card"><h2>ユーザーを追加</h2>
+    <p class="muted" style="margin:0">ここに登録したGoogleアカウントだけがログインして利用できます。</p>
+    <div class="grid2"><div><label>Googleアカウント（メール）</label><input id="u-email" placeholder="example@gmail.com"></div>
+    <div><label>表示名</label><input id="u-name" placeholder="山田 太郎"></div></div>
+    <div class="actions"><button class="btn primary" onclick="App.addUser()">追加</button></div></div>
+    <div class="card"><h2>登録ユーザー（${S.users.length}）</h2><table><thead><tr><th>表示名</th><th>メール</th><th>権限</th><th></th></tr></thead><tbody>
+    ${S.users.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${u.role === "admin" ? "管理者" : "メンバー"}</td>
+    <td style="text-align:right">${u.role === "admin" ? "" : `<button class="btn sm ng" onclick="App.delUser('${esc(u.email)}')">削除</button>`}</td></tr>`).join("")}
+    </tbody></table></div>`;
+}
+
+function openDetail(id) {
+  const r = S.reqs.find(x => x.id === id); if (!r) return;
+  const me = S.me.email;
+  const isCur = r.status === "pending" && r.route[r.step] === me;
+  const isApp = r.applicantEmail === me;
+  const chips = r.route.map((e, i) => `<span class="chip ${i < r.step ? "done" : (i === r.step && r.status === "pending" ? "cur" : "")}">${i + 1}. ${esc(nameOf(e))}</span>`).join("→");
+  let acts = "";
+  if (isCur) acts += `<label>コメント（差戻し・却下時は必須）</label><textarea id="d-comment"></textarea>
+    <div class="actions"><button class="btn ok" onclick="App.act('${esc(r.id)}','approve')">承認</button>
+    <button class="btn warn" onclick="App.act('${esc(r.id)}','returned')">差戻し</button>
+    <button class="btn ng" onclick="App.act('${esc(r.id)}','rejected')">却下</button></div>`;
+  const btns = [];
+  if (isApp && r.status === "returned") btns.push(`<button class="btn primary" onclick="App.edit('${esc(r.id)}')">修正して再申請</button>`);
+  if (isApp && (r.status === "pending" || r.status === "returned")) btns.push(`<button class="btn" onclick="App.act('${esc(r.id)}','withdrawn')">取下げ</button>`);
+  if (S.me.isAdmin) btns.push(`<button class="btn ng" onclick="App.del('${esc(r.id)}')">削除（管理者）</button>`);
+  btns.push(`<button class="btn" onclick="App.close()">閉じる</button>`);
+
+  closeModal();
+  const m = document.createElement("div");
+  m.className = "modal-bg"; m.id = "modal";
+  m.onclick = e => { if (e.target === m) m.remove(); };
+  m.innerHTML = `<div class="modal">
+    <div class="inline" style="justify-content:space-between;align-items:center"><span class="muted">${esc(r.no)}</span>${badge(r)}</div>
+    <h2 style="font-size:18px;margin:6px 0 14px">${esc(r.title)}</h2>
+    <dl><dt>申請者</dt><dd>${esc(r.applicantName)}（${esc(r.applicantEmail)}）</dd>
+    <dt>区分</dt><dd>${esc(r.category)}</dd><dt>金額</dt><dd>${yen(r.amount)}</dd>
+    <dt>申請日</dt><dd>${fmt(r.createdAt)}</dd><dt>内容・理由</dt><dd>${esc(r.reason) || "—"}</dd></dl>
+    <label>承認ルート</label><div class="route">${chips}</div>
+    <label>履歴</label><div class="hist">${r.history.map(h => `<div><b>${esc(h.action)}</b>　${esc(h.byName)}　<span class="muted">${fmt(h.at)}</span>${h.comment ? `<div style="white-space:pre-wrap">${esc(h.comment)}</div>` : ""}</div>`).join("")}</div>
+    ${acts}<div class="actions">${btns.join("")}</div></div>`;
+  document.body.appendChild(m);
+}
+function closeModal() { document.getElementById("modal")?.remove(); }
+
+// ---------- 操作 ----------
+async function act(id, kind) {
+  const label = { approve: "承認", returned: "差戻し", rejected: "却下", withdrawn: "取下げ" }[kind];
+  const comment = val("d-comment").trim();
+  if ((kind === "returned" || kind === "rejected") && !comment) return toast("差戻し・却下の場合はコメントを入力してください");
+  if (!confirm(`${label}します。よろしいですか？`)) return;
+  await api("act", { id, kind, comment });
+  closeModal(); render(); toast(label + "しました");
+}
+async function submit() {
+  const p = { title: val("f-title").trim(), category: val("f-cat"), amount: val("f-amount").trim(), reason: val("f-reason").trim(), route: [...S.route] };
+  if (!p.title) return toast("件名を入力してください");
+  if (!S.route.length) return toast("承認者を1人以上追加してください");
+  if (S.editId) await api("resubmit", { ...p, id: S.editId }); else await api("create", p);
+  toast(S.editId ? "再申請しました" : "申請しました");
+  S.route = []; S.editId = null; S.prefill = null; S.tab = "mine"; render();
+}
+async function addUser() {
+  await api("addUser", { email: val("u-email"), name: val("u-name") });
+  render(); toast("追加しました");
+}
+async function delUser(email) {
+  if (!confirm(`${email} を削除します。ログインできなくなります。よろしいですか？`)) return;
+  await api("delUser", { email }); render(); toast("削除しました");
+}
+async function del(id) {
+  if (!confirm("この申請を完全に削除します。元に戻せません。よろしいですか？")) return;
+  await api("delete", { id }); closeModal(); render(); toast("削除しました");
+}
+
+window.App = {
+  logout, open: openDetail, close: closeModal,
+  reload: safe(async () => { await api("list"); render(); }),
+  go: t => { keepForm(); closeModal(); S.tab = t; render(); },
+  filter: v => { S.flt = v; render(); },
+  act: safe(act), submit: safe(submit), addUser: safe(addUser), delUser: safe(delUser), del: safe(del),
+  addRoute: () => { const e = val("f-appr"); if (!e) return; keepForm(); S.route.push(e); render(); },
+  rmRoute: i => { keepForm(); S.route.splice(i, 1); render(); },
+  edit: id => { const r = S.reqs.find(x => x.id === id); closeModal(); S.editId = id; S.route = [...r.route]; S.prefill = { title: r.title, category: r.category, amount: r.amount, reason: r.reason }; S.tab = "new"; render(); },
+  cancelEdit: () => { S.editId = null; S.route = []; S.prefill = null; S.tab = "mine"; render(); }
+};
+boot();
+</script>
+</body>
+</html>
