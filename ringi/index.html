@@ -80,6 +80,8 @@ tr.row td:first-child{font-variant-numeric:tabular-nums;color:var(--ink-2);font-
 .count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--shu);color:#fff;font-size:11px;font-weight:700}
 .side nav button.active .count{background:var(--shu)}
 .lock{display:inline-block;font-size:11px;padding:0 7px;border-radius:4px;border:1px solid var(--line-2);color:var(--ink-2);margin-left:6px;vertical-align:1px}
+.due{font-size:11px;font-weight:700;color:var(--warn);background:#FDF3E2;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:1px;white-space:nowrap}
+.due.past{color:#fff;background:var(--ng)}
 .clip{font-size:11px;color:var(--ink-2);border:1px solid var(--line-2);border-radius:4px;padding:0 5px;margin-left:6px;vertical-align:1px}
 
 /* ---- 入力 ---- */
@@ -218,7 +220,7 @@ const ROLES = { member: "一般", accountant: "会計担当", chair: "委員長"
 const APPROVERS = ["accountant", "chair"];
 const STATUS = { pending: "申請中", returned: "差戻し", approved: "承認済", purchased: "購入済", settled: "精算済", rejected: "却下", withdrawn: "取下げ" };
 const USED = ["approved", "purchased", "settled"];
-const S = { token: null, me: null, users: [], reqs: [], budgets: [], categories: [], closedYears: [], lastBackup: null, remindDays: 3, tab: "inbox", draft: null, editId: null, f: {}, byear: null, dyear: null };
+const S = { token: null, me: null, users: [], reqs: [], budgets: [], categories: [], closedYears: [], lastBackup: null, remindDays: 3, payMethods: [], dueDays: 3, audit: [], tab: "inbox", draft: null, editId: null, f: {}, byear: null, dyear: null };
 const isClosed = y => S.closedYears.includes(Number(y));
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -250,6 +252,7 @@ async function api(action, payload = {}) {
     if (j.data?.me) {
       S.me = j.data.me; S.users = j.data.users; S.budgets = j.data.budgets || []; S.categories = j.data.categories || [];
       S.closedYears = j.data.closedYears || []; S.lastBackup = j.data.lastBackup || null; S.remindDays = j.data.remindDays || 3;
+      S.payMethods = j.data.payMethods || []; S.dueDays = j.data.dueDays || 3; S.audit = j.data.audit || [];
       S.reqs = j.data.requests.sort((a, b) => b.createdAt - a.createdAt);
     }
     return j.data;
@@ -305,6 +308,16 @@ function renderDenied(email) {
   S.token = null; sessionStorage.removeItem("idt");
 }
 
+// ---------- 希望日 ----------
+const daysLeft = d => { if (!d) return null; const t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((new Date(d + "T00:00:00") - t) / 86400000); };
+const md = d => d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : "";
+function dueTag(r) {
+  if (!r.neededBy || !["pending", "returned", "approved"].includes(r.status)) return "";
+  const n = daysLeft(r.neededBy);
+  if (n > S.dueDays) return "";
+  return `<span class="due ${n < 0 ? "past" : ""}">${n < 0 ? "希望日超過" : n === 0 ? "今日まで" : `あと${n}日`}（${md(r.neededBy)}）</span>`;
+}
+
 // ---------- 判定 ----------
 const needsApproval = r => r.status === "pending" && isApprover() && !r.approvals?.[S.me.role] && !isClosed(r.fiscalYear);
 const needsSettle = r => r.status === "purchased" && S.me.role === "accountant" && !isClosed(r.fiscalYear);
@@ -319,7 +332,7 @@ function budgetOf(year, cat) {
 // ---------- 画面 ----------
 function render() {
   const me = S.me;
-  const inbox = S.reqs.filter(needsApproval), settle = S.reqs.filter(needsSettle);
+  const inbox = S.reqs.filter(needsApproval).sort((a, b) => (a.neededBy || "9999").localeCompare(b.neededBy || "9999")), settle = S.reqs.filter(needsSettle);
   const todo = S.reqs.filter(myTodo).length;
   const cnt = n => n ? `<span class="count">${n}</span>` : "";
   const tabs = [];
@@ -360,7 +373,7 @@ function table(list) {
   if (!list.length) return `<div class="empty">該当する申請はありません</div>`;
   return `<table><thead><tr><th class="hide-sm">申請番号</th><th>件名</th><th class="hide-sm">申請者</th><th class="num">金額</th><th>状態</th><th class="hide-sm">申請日</th></tr></thead><tbody>
   ${list.map(r => `<tr class="row" onclick="App.open('${esc(r.id)}')"><td class="hide-sm">${esc(r.no)}</td>
-    <td><span style="font-weight:500">${esc(r.title)}</span>${r.attachments?.length ? `<span class="clip">添付${r.attachments.length}</span>` : ""}<div class="sub">${esc(r.category)}／${r.fiscalYear}年度${isClosed(r.fiscalYear) ? `<span class="lock">締め済</span>` : ""}</div></td>
+    <td><span style="font-weight:500">${esc(r.title)}</span>${r.attachments?.length ? `<span class="clip">添付${r.attachments.length}</span>` : ""}${dueTag(r)}<div class="sub">${esc(r.category)}／${r.fiscalYear}年度${isClosed(r.fiscalYear) ? `<span class="lock">締め済</span>` : ""}</div></td>
     <td class="hide-sm">${esc(r.applicantName)}</td><td class="num">${yen(r.amount)}${r.actualAmount != null ? `<div class="sub">実額 ${yen(r.actualAmount)}</div>` : ""}</td><td>${badge(r)}</td>
     <td class="hide-sm">${fmtD(r.createdAt)}</td></tr>`).join("")}</tbody></table>`;
 }
@@ -397,9 +410,9 @@ function listView(base, title, withApplicant) {
 
 function exportCsv() {
   const list = S.lastList || [];
-  const cols = ["申請番号", "年度", "申請日", "件名", "区分", "申請金額", "実際の金額", "状態", "申請者", "申請者メール", "会計担当承認", "委員長承認", "内容・理由", "最終更新"];
+  const cols = ["申請番号", "年度", "申請日", "件名", "区分", "申請金額", "実際の金額", "状態", "希望日", "支払方法", "購入先", "申請者", "申請者メール", "会計担当承認", "委員長承認", "内容・理由", "最終更新"];
   const ap = (r, k) => r.approvals?.[k] ? `${r.approvals[k].byName}（${fmtD(r.approvals[k].at)}）` : "";
-  const rows = list.map(r => [r.no, r.fiscalYear, fmtD(r.createdAt), r.title, r.category, r.amount ?? "", r.actualAmount ?? "", STATUS[r.status], r.applicantName, r.applicantEmail, ap(r, "accountant"), ap(r, "chair"), r.reason, fmt(r.updatedAt)]);
+  const rows = list.map(r => [r.no, r.fiscalYear, fmtD(r.createdAt), r.title, r.category, r.amount ?? "", r.actualAmount ?? "", STATUS[r.status], r.neededBy || "", r.payMethod || "", r.vendor || "", r.applicantName, r.applicantEmail, ap(r, "accountant"), ap(r, "chair"), r.reason, fmt(r.updatedAt)]);
   const csv = [cols, ...rows].map(row => row.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
@@ -421,6 +434,11 @@ function formView() {
       <div><label>金額（円）</label><input id="f-amount" type="number" min="0" step="1" value="${esc(p.amount ?? "")}"></div>
     </div>
     ${bi && bi.budget != null ? `<div class="muted" style="font-size:12px;margin-top:4px">${fy}年度「${esc(cat)}」予算残：${yen(bi.remain)}（申請中 ${yen(bi.pending)}）</div>` : ""}
+    <div class="grid2">
+      <div><label>希望日（いつまでに必要か）</label><input id="f-due" type="date" value="${esc(p.neededBy || "")}"></div>
+      <div><label>支払方法</label><select id="f-pay"><option value="">選択してください</option>${S.payMethods.map(m => `<option ${p.payMethod === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></div>
+    </div>
+    <label>購入先（店名・業者名など）</label><input id="f-vendor" maxlength="100" value="${esc(p.vendor)}" placeholder="例：〇〇レンタル名古屋店／Amazon">
     <label>内容・理由</label><textarea id="f-reason" maxlength="5000">${esc(p.reason)}</textarea>
     <label>添付ファイル（任意・見積書など／1件5MBまで・最大${MAX_FILES}件）</label><input id="f-files" type="file" multiple>
     ${editing?.attachments?.length ? `<div class="muted" style="font-size:12px">既存の添付 ${editing.attachments.length}件はそのまま残ります。</div>` : ""}
@@ -430,7 +448,7 @@ function formView() {
 }
 function keepForm() {
   if (!document.getElementById("f-title")) return;
-  S.draft = { title: val("f-title"), category: val("f-cat"), amount: val("f-amount"), reason: val("f-reason") };
+  S.draft = { title: val("f-title"), category: val("f-cat"), amount: val("f-amount"), reason: val("f-reason"), neededBy: val("f-due"), payMethod: val("f-pay"), vendor: val("f-vendor") };
 }
 
 // ---------- 予算 ----------
@@ -496,7 +514,8 @@ function dashView() {
   const counts = Object.keys(STATUS).map(k => [k, rs.filter(r => r.status === k).length]).filter(x => x[1]);
   const ys = [...new Set([...years(), ...S.budgets.map(b => b.year)])].sort((a, b) => b - a);
   return `<div class="toolbar"><h2 style="margin:0;font-size:16px">${y}年度の集計${isClosed(y) ? `<span class="lock">締め済</span>` : ""}</h2>
-    <select onchange="App.dyear(this.value)" style="max-width:140px">${ys.map(v => `<option value="${v}" ${v === y ? "selected" : ""}>${v}年度</option>`).join("")}</select></div>
+    <div class="inline"><button class="btn sm primary" onclick="App.report(${y})">会計報告書を作成</button>
+    <select onchange="App.dyear(this.value)" style="max-width:140px">${ys.map(v => `<option value="${v}" ${v === y ? "selected" : ""}>${v}年度</option>`).join("")}</select></div></div>
     <div class="tiles">
       <div class="tile"><div class="k">申請件数</div><div class="v">${rs.length}件</div></div>
       <div class="tile"><div class="k">執行済（承認済〜精算済）</div><div class="v">${yen(sum(used))}</div></div>
@@ -516,7 +535,10 @@ function dataView() {
   return `<div class="card"><h2>データ管理</h2>
     <p class="muted" style="margin:0;font-size:13px">毎週月曜3時にデータを自動でバックアップします（ドライブの「稟議データ_バックアップ」に最新8世代）。${S.remindDays}日以上動きのない申請は、毎朝8時に担当者へリマインドメールが届きます。</p>
     <p style="font-size:13px">最終バックアップ：${S.lastBackup ? fmt(S.lastBackup) : "まだありません"}</p>
-    <button class="btn sm" onclick="App.backup()">今すぐバックアップ</button></div>`;
+    <button class="btn sm" onclick="App.backup()">今すぐバックアップ</button></div>
+    <div class="card"><h2>操作の記録</h2><p class="muted" style="margin:0 0 8px;font-size:13px">ユーザー・役職・予算・年度の締め・申請の削除・バックアップの操作を記録しています（新しい順に最大100件）。</p>
+    ${S.audit.length ? `<table class="wide"><thead><tr><th>日時</th><th>操作した人</th><th>操作</th><th>内容</th></tr></thead><tbody>
+    ${S.audit.map(a => `<tr><td style="white-space:nowrap">${fmt(a.at)}</td><td>${esc(a.byName || a.by)}</td><td style="white-space:nowrap">${esc(a.action)}</td><td>${esc(a.detail)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">まだ記録はありません</div>`}</div>`;
 }
 
 // ---------- 詳細 ----------
@@ -574,7 +596,10 @@ function openDetail(id, fresh) {
     <dl><dt>申請者</dt><dd>${esc(r.applicantName)}（${esc(r.applicantEmail)}）</dd>
     <dt>区分</dt><dd>${esc(r.category)}</dd><dt>申請金額</dt><dd class="amount">${yen(r.amount)}</dd>
     ${r.actualAmount != null ? `<dt>実際の金額</dt><dd class="amount">${yen(r.actualAmount)}</dd>` : ""}
-    <dt>申請日</dt><dd>${fmt(r.createdAt)}</dd><dt>内容・理由</dt><dd>${esc(r.reason) || "—"}</dd></dl>
+    <dt>申請日</dt><dd>${fmt(r.createdAt)}</dd>
+    <dt>希望日</dt><dd>${r.neededBy ? esc(r.neededBy.replace(/-/g, "/")) : "—"} ${dueTag(r)}</dd>
+    <dt>支払方法</dt><dd>${esc(r.payMethod) || "—"}</dd><dt>購入先</dt><dd>${esc(r.vendor) || "—"}</dd>
+    <dt>内容・理由</dt><dd>${esc(r.reason) || "—"}</dd></dl>
     <label>承認状況</label><div class="route">${appr}</div>${budgetNote}
     <label>添付ファイル</label>${files ? `<div class="files">${files}</div>` : `<div class="muted" style="font-size:13px">なし</div>`}
     <label>履歴・コメント</label><div class="hist">${r.history.map(h => `<div><b>${esc(h.action)}</b>　${esc(h.byName)}　<span class="muted">${fmt(h.at)}</span>${h.comment ? `<div class="c">${esc(h.comment)}</div>` : ""}</div>`).join("")}</div>
@@ -600,11 +625,47 @@ function printReq(id) {
   <div class="stamps"><div class="stamp"><div>会計担当</div><div>${ap("accountant")}</div></div><div class="stamp"><div>委員長</div><div>${ap("chair")}</div></div></div>
   <table><tr><th>件名</th><td>${esc(r.title)}</td></tr><tr><th>申請者</th><td>${esc(r.applicantName)}</td></tr>
   <tr><th>申請日</th><td>${fmtD(r.createdAt)}（${r.fiscalYear}年度）</td></tr><tr><th>区分</th><td>${esc(r.category)}</td></tr>
-  <tr><th>申請金額</th><td>${yen(r.amount)}</td></tr>${r.actualAmount != null ? `<tr><th>実際の金額</th><td>${yen(r.actualAmount)}</td></tr>` : ""}
+  <tr><th>申請金額</th><td>${yen(r.amount)}</td></tr><tr><th>希望日</th><td>${esc(r.neededBy || "—")}</td></tr><tr><th>支払方法</th><td>${esc(r.payMethod || "—")}</td></tr><tr><th>購入先</th><td>${esc(r.vendor || "—")}</td></tr>${r.actualAmount != null ? `<tr><th>実際の金額</th><td>${yen(r.actualAmount)}</td></tr>` : ""}
   <tr><th>状態</th><td>${STATUS[r.status]}</td></tr><tr><th>内容・理由</th><td class="pre">${esc(r.reason) || "—"}</td></tr>
   <tr><th>添付</th><td>${(r.attachments || []).map(a => esc(a.name) + (a.kind === "receipt" ? "（領収書）" : "")).join("<br>") || "なし"}</td></tr></table>
   <h3 style="font-size:15px;margin-top:20px">経過</h3>
   <table>${r.history.map(h => `<tr><td style="width:24%">${fmt(h.at)}</td><td style="width:22%">${esc(h.action)}</td><td>${esc(h.byName)}${h.comment ? `<div class="pre">${esc(h.comment)}</div>` : ""}</td></tr>`).join("")}</table>
+  <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
+  w.document.close();
+}
+
+// ---------- 年度の会計報告書 ----------
+function annualReport(y) {
+  const w = window.open("", "_blank");
+  if (!w) return toast("ポップアップがブロックされました。許可してから再度お試しください");
+  const rs = S.reqs.filter(r => r.fiscalYear === y);
+  const used = rs.filter(r => USED.includes(r.status)).sort((a, b) => a.createdAt - b.createdAt);
+  let tb = 0, tu = 0;
+  const rows = S.categories.map(c => {
+    const b = budgetOf(y, c); tb += b.budget || 0; tu += b.used;
+    return `<tr><td>${esc(c)}</td><td class="n">${b.budget == null ? "—" : yen(b.budget)}</td><td class="n">${yen(b.used)}</td><td class="n">${b.budget == null ? "—" : yen(b.remain)}</td><td class="n">${b.budget ? Math.round(b.used / b.budget * 100) + "%" : "—"}</td></tr>`;
+  }).join("");
+  const cnt = k => rs.filter(r => r.status === k).length;
+  w.document.write(`<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>${y}年度 会計報告書</title>
+  <style>body{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;margin:40px;color:#111;font-size:13px}h1{text-align:center;font-size:22px;letter-spacing:.2em;margin:0 0 4px}
+  .sub{text-align:center;margin-bottom:24px}h2{font-size:15px;border-bottom:2px solid #333;padding-bottom:4px;margin-top:28px}
+  table{width:100%;border-collapse:collapse;margin-top:8px}th,td{border:1px solid #444;padding:6px 8px;text-align:left}th{background:#f1f1f1}
+  .n{text-align:right;white-space:nowrap}tfoot td{font-weight:bold;background:#fafafa}.sign{display:flex;justify-content:flex-end;gap:0;margin-top:36px}
+  .sign div{border:1px solid #444;width:120px;text-align:center}.sign div span{display:block;border-bottom:1px solid #444;background:#f1f1f1;padding:3px}.sign div i{display:block;height:64px}
+  @media print{body{margin:14mm}h2{break-after:avoid}tr{break-inside:avoid}}</style></head><body>
+  <h1>${y}年度 会計報告書</h1><div class="sub">対象期間：${y}年4月1日〜${y + 1}年3月31日　／　作成日：${fmtD(Date.now())}</div>
+  <h2>1. 予算と執行の状況</h2>
+  <table><thead><tr><th>費目</th><th class="n">予算額</th><th class="n">執行額</th><th class="n">残額</th><th class="n">執行率</th></tr></thead><tbody>${rows}</tbody>
+  <tfoot><tr><td>合計</td><td class="n">${yen(tb)}</td><td class="n">${yen(tu)}</td><td class="n">${yen(tb - tu)}</td><td class="n">${tb ? Math.round(tu / tb * 100) + "%" : "—"}</td></tr></tfoot></table>
+  <p>※執行額は承認済・購入済・精算済の申請の合計（購入済以降は実際の金額）。</p>
+  <h2>2. 申請の件数</h2>
+  <table><tbody><tr><th>申請総数</th><td class="n">${rs.length}件</td><th>精算済</th><td class="n">${cnt("settled")}件</td><th>購入済（未精算）</th><td class="n">${cnt("purchased")}件</td></tr>
+  <tr><th>承認済（未購入）</th><td class="n">${cnt("approved")}件</td><th>却下</th><td class="n">${cnt("rejected")}件</td><th>取下げ</th><td class="n">${cnt("withdrawn")}件</td></tr></tbody></table>
+  <h2>3. 執行明細</h2>
+  ${used.length ? `<table><thead><tr><th>申請番号</th><th>申請日</th><th>件名</th><th>費目</th><th>購入先</th><th>支払方法</th><th class="n">金額</th><th>状態</th></tr></thead><tbody>
+  ${used.map(r => `<tr><td>${esc(r.no)}</td><td>${fmtD(r.createdAt)}</td><td>${esc(r.title)}</td><td>${esc(r.category)}</td><td>${esc(r.vendor || "")}</td><td>${esc(r.payMethod || "")}</td><td class="n">${yen(cost(r))}</td><td>${STATUS[r.status]}</td></tr>`).join("")}</tbody>
+  <tfoot><tr><td colspan="6">合計</td><td class="n">${yen(tu)}</td><td></td></tr></tfoot></table>` : "<p>執行明細はありません。</p>"}
+  <div class="sign"><div><span>会計担当</span><i></i></div><div><span>委員長</span><i></i></div><div><span>監査</span><i></i></div></div>
   <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
   w.document.close();
 }
@@ -620,7 +681,7 @@ async function act(id, kind) {
   if (kind === "approve") openDetail(id, true);
 }
 async function submit() {
-  const p = { title: val("f-title").trim(), category: val("f-cat"), amount: val("f-amount").trim(), reason: val("f-reason").trim(), comment: val("f-comment").trim() };
+  const p = { title: val("f-title").trim(), category: val("f-cat"), amount: val("f-amount").trim(), reason: val("f-reason").trim(), comment: val("f-comment").trim(), neededBy: val("f-due"), payMethod: val("f-pay"), vendor: val("f-vendor").trim() };
   if (!p.title) return toast("件名を入力してください");
   p.files = await readFiles("f-files");
   if (S.editId) await api("resubmit", { ...p, id: S.editId }); else await api("create", p);
@@ -703,12 +764,12 @@ window.App = {
   clearF: () => { S.f = {}; render(); },
   byear: v => { S.byear = Number(v); render(); },
   dyear: v => { S.dyear = Number(v); render(); },
-  closeYear: safe(closeYear), backup: safe(backupNow),
+  closeYear: safe(closeYear), backup: safe(backupNow), report: annualReport,
   act: safe(act), submit: safe(submit), purchase: safe(purchase), settle: safe(settle), comment: safe(comment),
   dl: safe(download), saveBudget: safe(saveBudget),
   addUser: safe(addUser), delUser: safe(delUser), del: safe(del),
   setRole: safe(async (e, r) => { try { await setRole(e, r); } catch (x) { render(); throw x; } }),
-  edit: id => { const r = S.reqs.find(x => x.id === id); closeModal(); S.editId = id; S.draft = { title: r.title, category: r.category, amount: r.amount, reason: r.reason }; S.tab = "new"; render(); },
+  edit: id => { const r = S.reqs.find(x => x.id === id); closeModal(); S.editId = id; S.draft = { title: r.title, category: r.category, amount: r.amount, reason: r.reason, neededBy: r.neededBy, payMethod: r.payMethod, vendor: r.vendor }; S.tab = "new"; render(); },
   cancelEdit: () => { S.editId = null; S.draft = null; S.tab = "mine"; render(); }
 };
 boot();
