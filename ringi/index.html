@@ -212,7 +212,7 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 // ===================== 設定 =====================
 const CLIENT_ID = "751643991085-c1pqpijii6r6lf5pmvkdvttu4s6r8ek5.apps.googleusercontent.com";
 const API_URL   = "https://script.google.com/macros/s/AKfycbyXCcTBZP_GIiD8mxNKBJIEVyTvVke02gAmV82b6vr5dke1s0ZIK0fHdbGXMeq1rY1H/exec";
-const MAX_FILES = 5, MAX_BYTES = 100 * 1024 * 1024;
+const MAX_FILES = 5, MAX_BYTES = 1024 * 1024 * 1024;
 // ================================================
 
 const $app = document.getElementById("app");
@@ -261,7 +261,7 @@ async function call(action, payload = {}) {
     if (j.data?.me) {
       S.me = j.data.me; S.users = j.data.users; S.budgets = j.data.budgets || []; S.categories = j.data.categories || [];
       S.closedYears = j.data.closedYears || []; S.lastBackup = j.data.lastBackup || null; S.remindDays = j.data.remindDays || 3;
-      S.payMethods = j.data.payMethods || []; S.dueDays = j.data.dueDays || 3; S.audit = j.data.audit || [];
+      S.payMethods = j.data.payMethods || []; S.dueDays = j.data.dueDays || 3; S.audit = j.data.audit || []; S.folderUrl = j.data.folderUrl || "";
       S.reqs = j.data.requests.sort((a, b) => b.createdAt - a.createdAt);
     }
     return j.data;
@@ -269,28 +269,31 @@ async function call(action, payload = {}) {
 }
 const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e) { console.error(e); toast(e.message || String(e)); } } };
 
-const b64 = blob => new Promise((ok, ng) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1] || ""); fr.onerror = () => ng(new Error("ファイルを読み込めませんでした")); fr.readAsDataURL(blob); });
-/** 選択されたファイルを小分けにしてアップロードし、{fileId} の配列を返す */
+/** 選択されたファイルを管理者のドライブへ直接アップロードし、{fileId, token} の配列を返す */
 async function uploadFiles(inputId) {
   const el = document.getElementById(inputId);
   const list = el ? [...el.files] : [];
   if (list.length > MAX_FILES) throw new Error(`添付は一度に${MAX_FILES}件までです`);
   for (const f of list) {
     if (!f.size) throw new Error(`空のファイルは添付できません（${f.name}）`);
-    if (f.size > MAX_BYTES) throw new Error(`ファイルは1件100MBまでです（${f.name}）`);
+    if (f.size > MAX_BYTES) throw new Error(`ファイルは1件1GBまでです（${f.name}）`);
   }
-  const total = list.reduce((s, f) => s + f.size, 0); let sent = 0;
+  const total = list.reduce((s, f) => s + f.size, 0); let done = 0;
   const out = [];
   for (const [i, f] of list.entries()) {
-    const show = () => busy(`添付ファイルを送信中…（${i + 1}/${list.length}件目　${Math.floor(sent / total * 100)}%）`);
-    show();
+    const show = n => busy(`ドライブへ送信中…（${i + 1}/${list.length}件目　${Math.floor((done + n) / total * 100)}%）`);
+    show(0);
     const st = await call("uploadStart", { name: f.name, mime: f.type || "application/octet-stream", size: f.size });
-    for (let off = 0; off < f.size; off += st.chunk) {
-      const part = f.slice(off, Math.min(off + st.chunk, f.size));
-      const r = await call("uploadChunk", { uploadId: st.uploadId, offset: off, data: await b64(part) });
-      sent += part.size; show();
-      if (r.done) { out.push({ fileId: r.file.fileId }); break; }
-    }
+    const res = await new Promise((ok, ng) => {
+      const x = new XMLHttpRequest();
+      x.open("PUT", st.uploadUrl);
+      x.upload.onprogress = e => show(e.loaded);
+      x.onload = () => (x.status === 200 || x.status === 201) ? ok(JSON.parse(x.responseText)) : ng(new Error(`ドライブへの送信に失敗しました（${x.status}）`));
+      x.onerror = () => ng(new Error("ドライブへの送信に失敗しました。通信状況を確認してもう一度お試しください"));
+      x.send(f);
+    });
+    done += f.size;
+    out.push({ fileId: res.id, token: st.token });
   }
   return out;
 }
@@ -462,7 +465,7 @@ function formView() {
     </div>
     <label>購入先（店名・業者名など）</label><input id="f-vendor" maxlength="100" value="${esc(p.vendor)}" placeholder="例：〇〇レンタル名古屋店／Amazon">
     <label>内容・理由</label><textarea id="f-reason" maxlength="5000">${esc(p.reason)}</textarea>
-    <label>添付ファイル（任意・見積書など／1件100MBまで・最大${MAX_FILES}件）</label><input id="f-files" type="file" multiple>
+    <label>添付ファイル（任意・見積書など／1件1GBまで・最大${MAX_FILES}件）</label><input id="f-files" type="file" multiple>
     ${editing?.attachments?.length ? `<div class="muted" style="font-size:12px">既存の添付 ${editing.attachments.length}件はそのまま残ります。</div>` : ""}
     ${editing ? `<label>再申請コメント（任意）</label><textarea id="f-comment" style="min-height:60px" placeholder="修正した点など"></textarea>` : ""}
     <div class="actions"><button class="btn primary" onclick="App.submit()">${editing ? "再申請する" : "申請する"}</button>
@@ -558,7 +561,8 @@ function dataView() {
   return `<div class="card"><h2>データ管理</h2>
     <p class="muted" style="margin:0;font-size:13px">毎週月曜3時にデータを自動でバックアップします（ドライブの「稟議データ_バックアップ」に最新8世代）。${S.remindDays}日以上動きのない申請は、毎朝8時に担当者へリマインドメールが届きます。</p>
     <p style="font-size:13px">最終バックアップ：${S.lastBackup ? fmt(S.lastBackup) : "まだありません"}</p>
-    <button class="btn sm" onclick="App.backup()">今すぐバックアップ</button></div>
+    <div class="inline"><button class="btn sm" onclick="App.backup()">今すぐバックアップ</button>${S.folderUrl ? `<a class="btn sm" href="${esc(S.folderUrl)}" target="_blank" rel="noopener">添付ファイルのフォルダをドライブで開く</a>` : ""}</div>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">添付ファイルはあなたのドライブの「稟議添付ファイル／年度／申請番号 件名」フォルダに保存されます。</p></div>
     <div class="card"><h2>操作の記録</h2><p class="muted" style="margin:0 0 8px;font-size:13px">ユーザー・役職・予算・年度の締め・申請の削除・バックアップの操作を記録しています（新しい順に最大100件）。</p>
     ${S.audit.length ? `<table class="wide"><thead><tr><th>日時</th><th>操作した人</th><th>操作</th><th>内容</th></tr></thead><tbody>
     ${S.audit.map(a => `<tr><td style="white-space:nowrap">${fmt(a.at)}</td><td>${esc(a.byName || a.by)}</td><td style="white-space:nowrap">${esc(a.action)}</td><td>${esc(a.detail)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">まだ記録はありません</div>`}</div>`;
@@ -595,7 +599,7 @@ function openDetail(id, fresh) {
     <button class="btn ng" onclick="App.act('${rid}','rejected')">却下</button></div></div>`;
   if (!locked && r.status === "approved" && (mine || me.role === "accountant")) acts += `<div class="section"><h3 style="font-size:14px;margin:8px 0 0">購入済みの報告</h3>
     <div class="grid2"><div><label>実際の金額（円） *</label><input id="p-amount" type="number" min="0" value="${r.amount ?? ""}"></div>
-    <div><label>領収書 *（1件100MBまで）</label><input id="p-files" type="file" multiple accept="image/*,application/pdf"></div></div>
+    <div><label>領収書 *（1件1GBまで）</label><input id="p-files" type="file" multiple accept="image/*,application/pdf"></div></div>
     <label>コメント（任意）</label><textarea id="p-comment" style="min-height:50px"></textarea>
     <div class="actions"><button class="btn primary" onclick="App.purchase('${rid}')">購入済みにする</button></div></div>`;
   if (needsSettle(r)) acts += `<div class="section"><label>精算コメント（任意）</label><textarea id="s-comment" style="min-height:50px"></textarea>
