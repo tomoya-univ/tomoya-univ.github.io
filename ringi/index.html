@@ -4,6 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2f5bd3">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="稟議">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
 <title>稟議承認システム</title>
 <script src="https://accounts.google.com/gsi/client" async></script>
 <style>
@@ -75,7 +82,20 @@ dt{color:var(--muted);font-size:12px;padding-top:2px}dd{margin:0;white-space:pre
 .over-t{color:#dc2626;font-weight:600}
 .section{border-top:1px solid #e5e7eb;margin-top:16px;padding-top:6px}
 .note{background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px;font-size:13px;margin-top:8px}
-@media(max-width:640px){.filters{grid-template-columns:1fr 1fr}}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.tile{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:14px}
+.tile .k{font-size:12px;color:#6b7280}.tile .v{font-size:22px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.vchart{display:flex;align-items:flex-end;gap:2px;height:180px;border-bottom:1px solid #d1d5db;padding-top:8px}
+.vchart .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;cursor:default}
+.vchart .col .b{width:70%;max-width:36px;background:#2f5bd3;border-radius:4px 4px 0 0;min-height:0}
+.vchart .col:hover .b{background:#1e40af}
+.vlabels{display:flex;gap:2px}.vlabels span{flex:1;text-align:center;font-size:11px;color:#6b7280;padding-top:4px}
+.hrow{display:grid;grid-template-columns:90px 1fr 110px;gap:8px;align-items:center;margin:6px 0;font-size:13px}
+.hrow .t{background:#f3f4f6;border-radius:4px;height:14px;overflow:hidden}.hrow .t>div{height:100%;background:#2f5bd3;border-radius:0 4px 4px 0}
+.hrow:hover .t>div{background:#1e40af}
+#tip{position:fixed;pointer-events:none;background:#111827;color:#fff;font-size:12px;padding:6px 8px;border-radius:6px;z-index:40;display:none;white-space:nowrap}
+.lock{display:inline-block;font-size:11px;padding:1px 6px;border-radius:4px;background:#374151;color:#fff;margin-left:6px}
+@media(max-width:640px){.filters{grid-template-columns:1fr 1fr}.tiles{grid-template-columns:1fr 1fr}}
 </style>
 <script>
 // ===================== 設定 =====================
@@ -89,7 +109,8 @@ const ROLES = { member: "一般", accountant: "会計担当", chair: "委員長"
 const APPROVERS = ["accountant", "chair"];
 const STATUS = { pending: "申請中", returned: "差戻し", approved: "承認済", purchased: "購入済", settled: "精算済", rejected: "却下", withdrawn: "取下げ" };
 const USED = ["approved", "purchased", "settled"];
-const S = { token: null, me: null, users: [], reqs: [], budgets: [], categories: [], tab: "inbox", draft: null, editId: null, f: {}, byear: null };
+const S = { token: null, me: null, users: [], reqs: [], budgets: [], categories: [], closedYears: [], lastBackup: null, remindDays: 3, tab: "inbox", draft: null, editId: null, f: {}, byear: null, dyear: null };
+const isClosed = y => S.closedYears.includes(Number(y));
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const yen = n => (n === null || n === undefined || n === "") ? "—" : "¥" + Number(n).toLocaleString("ja-JP");
@@ -119,6 +140,7 @@ async function api(action, payload = {}) {
     }
     if (j.data?.me) {
       S.me = j.data.me; S.users = j.data.users; S.budgets = j.data.budgets || []; S.categories = j.data.categories || [];
+      S.closedYears = j.data.closedYears || []; S.lastBackup = j.data.lastBackup || null; S.remindDays = j.data.remindDays || 3;
       S.reqs = j.data.requests.sort((a, b) => b.createdAt - a.createdAt);
     }
     return j.data;
@@ -175,8 +197,8 @@ function renderDenied(email) {
 }
 
 // ---------- 判定 ----------
-const needsApproval = r => r.status === "pending" && isApprover() && !r.approvals?.[S.me.role];
-const needsSettle = r => r.status === "purchased" && S.me.role === "accountant";
+const needsApproval = r => r.status === "pending" && isApprover() && !r.approvals?.[S.me.role] && !isClosed(r.fiscalYear);
+const needsSettle = r => r.status === "purchased" && S.me.role === "accountant" && !isClosed(r.fiscalYear);
 const myTodo = r => r.applicantEmail === S.me.email && (r.status === "returned" || r.status === "approved");
 function budgetOf(year, cat) {
   const b = S.budgets.find(x => x.year === year && x.category === cat);
@@ -194,7 +216,7 @@ function render() {
   const tabs = [];
   if (isApprover()) tabs.push(["inbox", "承認待ち" + cnt(inbox.length + settle.length)]);
   tabs.push(["mine", "自分の申請" + cnt(todo)], ["new", S.editId ? "再申請" : "新規申請"]);
-  if (canManage()) tabs.push(["all", "全件"], ["budget", "予算"]);
+  if (canManage()) tabs.push(["all", "全件"], ["dash", "集計"], ["budget", "予算"]);
   if (me.isAdmin) tabs.push(["users", "ユーザー管理"]);
   if (!tabs.some(t => t[0] === S.tab)) S.tab = tabs[0][0];
 
@@ -207,7 +229,8 @@ function render() {
   else if (S.tab === "new") body = formView();
   else if (S.tab === "all") body = listView(S.reqs, "全件", true);
   else if (S.tab === "budget") body = budgetView();
-  else if (S.tab === "users") body = usersView();
+  else if (S.tab === "dash") body = dashView();
+  else if (S.tab === "users") body = usersView() + dataView();
 
   $app.innerHTML = `<header><h1>稟議承認システム</h1><div class="sp"></div>
     <span class="muted hide-sm">${esc(me.name)}（${ROLES[me.role]}${me.isAdmin ? "・管理者" : ""}）</span>
@@ -225,7 +248,7 @@ function table(list) {
   if (!list.length) return `<div class="empty">該当する申請はありません</div>`;
   return `<table><thead><tr><th>申請番号</th><th>件名</th><th class="hide-sm">申請者</th><th class="num">金額</th><th>状態</th><th class="hide-sm">申請日</th></tr></thead><tbody>
   ${list.map(r => `<tr class="row" onclick="App.open('${esc(r.id)}')"><td>${esc(r.no)}</td>
-    <td>${esc(r.title)}${r.attachments?.length ? " 📎" : ""}<div class="muted" style="font-size:12px">${esc(r.category)}・${r.fiscalYear}年度</div></td>
+    <td>${esc(r.title)}${r.attachments?.length ? " 📎" : ""}<div class="muted" style="font-size:12px">${esc(r.category)}・${r.fiscalYear}年度${isClosed(r.fiscalYear) ? `<span class="lock">締め済</span>` : ""}</div></td>
     <td class="hide-sm">${esc(r.applicantName)}</td><td class="num">${yen(r.amount)}${r.actualAmount != null ? `<div class="muted" style="font-size:12px">実 ${yen(r.actualAmount)}</div>` : ""}</td><td>${badge(r)}</td>
     <td class="hide-sm">${fmtD(r.createdAt)}</td></tr>`).join("")}</tbody></table>`;
 }
@@ -302,7 +325,7 @@ function keepForm() {
 function budgetView() {
   const y = S.byear || fyOf();
   const ys = [...new Set([...years(), ...S.budgets.map(b => b.year), fyOf() + 1])].sort((a, b) => b - a);
-  const edit = S.me.isAdmin || S.me.role === "accountant";
+  const edit = (S.me.isAdmin || S.me.role === "accountant") && !isClosed(y);
   let tb = 0, tu = 0, tp = 0;
   const rows = S.categories.map((c, i) => {
     const b = budgetOf(y, c);
@@ -316,11 +339,15 @@ function budgetView() {
       <td><div class="bar ${over ? "over" : ""}"><div style="width:${pct}%"></div></div></td>
       ${edit ? `<td><button class="btn sm" onclick="App.saveBudget(${y},${i})">保存</button></td>` : ""}</tr>`;
   }).join("");
-  return `<div class="card"><div class="toolbar"><h2 style="margin:0">予算（${y}年度：${y}年4月〜${y + 1}年3月）</h2>
-    <select onchange="App.byear(this.value)" style="max-width:140px">${ys.map(v => `<option value="${v}" ${v === y ? "selected" : ""}>${v}年度</option>`).join("")}</select></div>
+  const closeBtn = S.me.isAdmin ? (isClosed(y)
+      ? `<button class="btn sm" onclick="App.closeYear(${y},false)">締めを解除</button>`
+      : `<button class="btn sm warn" onclick="App.closeYear(${y},true)">この年度を締める</button>`) : "";
+  return `<div class="card"><div class="toolbar"><h2 style="margin:0">予算（${y}年度：${y}年4月〜${y + 1}年3月）${isClosed(y) ? `<span class="lock">締め済</span>` : ""}</h2>
+    <div class="inline">${closeBtn}
+    <select onchange="App.byear(this.value)" style="max-width:140px">${ys.map(v => `<option value="${v}" ${v === y ? "selected" : ""}>${v}年度</option>`).join("")}</select></div></div>
     <table><thead><tr><th>費目</th><th class="num">予算</th><th class="num">執行済</th><th class="num">申請中</th><th class="num">残額</th><th>執行率</th>${edit ? "<th></th>" : ""}</tr></thead>
     <tbody>${rows}<tr style="font-weight:600"><td>合計</td><td class="num">${yen(tb)}</td><td class="num">${yen(tu)}</td><td class="num">${yen(tp)}</td><td class="num">${yen(tb - tu)}</td><td></td>${edit ? "<td></td>" : ""}</tr></tbody></table>
-    <p class="muted" style="font-size:12px">執行済＝承認済・購入済・精算済の合計（購入済以降は実際の金額）。申請中は承認前の申請金額。${edit ? "" : "予算の設定は会計担当・管理者が行います。"}</p></div>`;
+    <p class="muted" style="font-size:12px">執行済＝承認済・購入済・精算済の合計（購入済以降は実際の金額）。申請中は承認前の申請金額。${isClosed(y) ? "締め済みの年度は申請・承認・予算の変更ができません。" : (edit ? "" : "予算の設定は会計担当・管理者が行います。")}</p></div>`;
 }
 
 // ---------- ユーザー管理 ----------
@@ -339,6 +366,45 @@ function usersView() {
     <td><select onchange="App.setRole('${esc(u.email)}',this.value)" style="max-width:130px">${opts(u.role)}</select></td>
     <td style="text-align:right">${u.email === S.me.email ? `<span class="muted" style="font-size:12px">管理者</span>` : `<button class="btn sm ng" onclick="App.delUser('${esc(u.email)}')">削除</button>`}</td></tr>`).join("")}
     </tbody></table></div>`;
+}
+
+// ---------- 集計 ----------
+function dashView() {
+  const y = S.dyear || fyOf();
+  const rs = S.reqs.filter(r => r.fiscalYear === y);
+  const used = rs.filter(r => USED.includes(r.status));
+  const sum = a => a.reduce((s, r) => s + cost(r), 0);
+  const waiting = rs.filter(r => r.status === "pending").length;
+  const budgetTotal = S.budgets.filter(b => b.year === y).reduce((s, b) => s + b.amount, 0);
+  const months = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3];
+  const byM = months.map(m => sum(used.filter(r => new Date(r.createdAt).getMonth() + 1 === m)));
+  const maxM = Math.max(1, ...byM);
+  const byC = S.categories.map(c => ({ c, v: sum(used.filter(r => r.category === c)), n: used.filter(r => r.category === c).length })).sort((a, b) => b.v - a.v);
+  const maxC = Math.max(1, ...byC.map(x => x.v));
+  const counts = Object.keys(STATUS).map(k => [k, rs.filter(r => r.status === k).length]).filter(x => x[1]);
+  const ys = [...new Set([...years(), ...S.budgets.map(b => b.year)])].sort((a, b) => b - a);
+  return `<div class="toolbar"><h2 style="margin:0;font-size:16px">${y}年度の集計${isClosed(y) ? `<span class="lock">締め済</span>` : ""}</h2>
+    <select onchange="App.dyear(this.value)" style="max-width:140px">${ys.map(v => `<option value="${v}" ${v === y ? "selected" : ""}>${v}年度</option>`).join("")}</select></div>
+    <div class="tiles">
+      <div class="tile"><div class="k">申請件数</div><div class="v">${rs.length}件</div></div>
+      <div class="tile"><div class="k">執行済（承認済〜精算済）</div><div class="v">${yen(sum(used))}</div></div>
+      <div class="tile"><div class="k">予算に対する執行率</div><div class="v">${budgetTotal ? Math.round(sum(used) / budgetTotal * 100) + "%" : "—"}</div></div>
+      <div class="tile"><div class="k">承認待ち</div><div class="v">${waiting}件</div></div>
+    </div>
+    <div class="card"><h2>月別の執行額</h2><p class="muted" style="margin:0 0 6px;font-size:12px">申請月ごとの合計（承認済・購入済・精算済。購入済以降は実際の金額）</p>
+      <div class="vchart">${byM.map((v, i) => `<div class="col" data-tip="${months[i]}月：${yen(v)}"><div class="b" style="height:${v / maxM * 100}%"></div></div>`).join("")}</div>
+      <div class="vlabels">${months.map(m => `<span>${m}月</span>`).join("")}</div></div>
+    <div class="card"><h2>費目別の執行額</h2>
+      ${byC.map(x => `<div class="hrow" data-tip="${esc(x.c)}：${yen(x.v)}（${x.n}件）"><span>${esc(x.c)}</span><div class="t"><div style="width:${x.v / maxC * 100}%"></div></div><span class="num">${yen(x.v)}</span></div>`).join("")}</div>
+    <div class="card"><h2>状態別の件数</h2>${counts.length ? `<table><tbody>${counts.map(([k, n]) => `<tr><td>${badge({ status: k, approvals: {} }).replace(/ \(0\/2\)/, "")}</td><td class="num">${n}件</td></tr>`).join("")}</tbody></table>` : `<div class="empty">この年度の申請はありません</div>`}</div>`;
+}
+
+// ---------- データ管理（管理者） ----------
+function dataView() {
+  return `<div class="card"><h2>データ管理</h2>
+    <p class="muted" style="margin:0;font-size:13px">毎週月曜3時にデータを自動でバックアップします（ドライブの「稟議データ_バックアップ」に最新8世代）。${S.remindDays}日以上動きのない申請は、毎朝8時に担当者へリマインドメールが届きます。</p>
+    <p style="font-size:13px">最終バックアップ：${S.lastBackup ? fmt(S.lastBackup) : "まだありません"}</p>
+    <button class="btn sm" onclick="App.backup()">今すぐバックアップ</button></div>`;
 }
 
 // ---------- 詳細 ----------
@@ -362,25 +428,27 @@ function openDetail(id) {
   }
 
   let acts = "";
+  const locked = isClosed(r.fiscalYear);
+  if (locked) acts += `<div class="note">${r.fiscalYear}年度は締め済みのため、この申請は閲覧のみです。</div>`;
   if (needsApproval(r)) acts += `<div class="section"><label>コメント（差戻し・却下は必須）</label><textarea id="d-comment"></textarea>
     <div class="actions"><button class="btn ok" onclick="App.act('${rid}','approve')">${ROLES[me.role]}として承認</button>
     <button class="btn warn" onclick="App.act('${rid}','returned')">差戻し</button>
     <button class="btn ng" onclick="App.act('${rid}','rejected')">却下</button></div></div>`;
-  if (r.status === "approved" && (mine || me.role === "accountant")) acts += `<div class="section"><h3 style="font-size:14px;margin:8px 0 0">購入済みの報告</h3>
+  if (!locked && r.status === "approved" && (mine || me.role === "accountant")) acts += `<div class="section"><h3 style="font-size:14px;margin:8px 0 0">購入済みの報告</h3>
     <div class="grid2"><div><label>実際の金額（円） *</label><input id="p-amount" type="number" min="0" value="${r.amount ?? ""}"></div>
     <div><label>領収書 *（1件5MBまで）</label><input id="p-files" type="file" multiple accept="image/*,application/pdf"></div></div>
     <label>コメント（任意）</label><textarea id="p-comment" style="min-height:50px"></textarea>
     <div class="actions"><button class="btn primary" onclick="App.purchase('${rid}')">購入済みにする</button></div></div>`;
   if (needsSettle(r)) acts += `<div class="section"><label>精算コメント（任意）</label><textarea id="s-comment" style="min-height:50px"></textarea>
     <div class="actions"><button class="btn ok" onclick="App.settle('${rid}')">精算済みにする</button></div></div>`;
-  acts += `<div class="section"><label>コメントを追加</label><textarea id="c-text" style="min-height:50px" placeholder="質問・補足など（関係者にメールで通知されます）"></textarea>
+  if (!locked) acts += `<div class="section"><label>コメントを追加</label><textarea id="c-text" style="min-height:50px" placeholder="質問・補足など（関係者にメールで通知されます）"></textarea>
     <div class="actions"><button class="btn" onclick="App.comment('${rid}')">コメントする</button></div></div>`;
 
   const btns = [];
-  if (mine && r.status === "returned") btns.push(`<button class="btn primary" onclick="App.edit('${rid}')">修正して再申請</button>`);
-  if (mine && (r.status === "pending" || r.status === "returned")) btns.push(`<button class="btn" onclick="App.act('${rid}','withdrawn')">取下げ</button>`);
+  if (!locked && mine && r.status === "returned") btns.push(`<button class="btn primary" onclick="App.edit('${rid}')">修正して再申請</button>`);
+  if (!locked && mine && (r.status === "pending" || r.status === "returned")) btns.push(`<button class="btn" onclick="App.act('${rid}','withdrawn')">取下げ</button>`);
   btns.push(`<button class="btn" onclick="App.print('${rid}')">印刷 / PDF</button>`);
-  if (me.isAdmin) btns.push(`<button class="btn ng" onclick="App.del('${rid}')">削除（管理者）</button>`);
+  if (me.isAdmin && !locked) btns.push(`<button class="btn ng" onclick="App.del('${rid}')">削除（管理者）</button>`);
   btns.push(`<button class="btn" onclick="App.close()">閉じる</button>`);
 
   closeModal();
@@ -494,6 +562,23 @@ async function del(id) {
   await api("delete", { id }); closeModal(); render(); toast("削除しました");
 }
 
+async function closeYear(y, close) {
+  const msg = close ? `${y}年度を締めます。以後、この年度の申請・承認・予算は変更できなくなります（管理者は解除できます）。よろしいですか？` : `${y}年度の締めを解除します。よろしいですか？`;
+  if (!confirm(msg)) return;
+  await api(close ? "closeYear" : "openYear", { year: y });
+  render(); toast(close ? `${y}年度を締めました` : `${y}年度の締めを解除しました`);
+}
+async function backupNow() { await api("backup"); render(); toast("バックアップしました"); }
+
+// ホバーで値を表示
+document.addEventListener("mouseover", e => {
+  const el = e.target.closest?.("[data-tip]"); let tip = document.getElementById("tip");
+  if (!tip) { tip = document.createElement("div"); tip.id = "tip"; document.body.appendChild(tip); }
+  if (!el) { tip.style.display = "none"; return; }
+  tip.textContent = el.dataset.tip; tip.style.display = "block";
+});
+document.addEventListener("mousemove", e => { const t = document.getElementById("tip"); if (t && t.style.display === "block") { t.style.left = (e.clientX + 12) + "px"; t.style.top = (e.clientY + 12) + "px"; } });
+
 window.App = {
   logout, open: openDetail, close: closeModal, print: printReq, csv: exportCsv,
   reload: safe(async () => { await api("list"); render(); }),
@@ -502,6 +587,8 @@ window.App = {
   setF: (k, v) => { S.f[k] = v; render(); },
   clearF: () => { S.f = {}; render(); },
   byear: v => { S.byear = Number(v); render(); },
+  dyear: v => { S.dyear = Number(v); render(); },
+  closeYear: safe(closeYear), backup: safe(backupNow),
   act: safe(act), submit: safe(submit), purchase: safe(purchase), settle: safe(settle), comment: safe(comment),
   dl: safe(download), saveBudget: safe(saveBudget),
   addUser: safe(addUser), delUser: safe(delUser), del: safe(del),
@@ -510,6 +597,7 @@ window.App = {
   cancelEdit: () => { S.editId = null; S.draft = null; S.tab = "mine"; render(); }
 };
 boot();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
 </script>
 </body>
 </html>
