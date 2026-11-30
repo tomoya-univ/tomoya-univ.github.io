@@ -1,7 +1,7 @@
 // 稟議承認システム：ホーム画面追加用の最小限のサービスワーカー
 // 画面ファイルはネット優先（更新がすぐ反映される）、オフライン時のみキャッシュを使う。
 // 申請データ（Apps Script への通信）はキャッシュしない。
-const CACHE = "ringi-v5";
+const CACHE = "ringi-v6";
 const SHELL = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {
@@ -14,7 +14,8 @@ self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    // ブラウザのキャッシュを使わず毎回サーバーに確認する（更新がすぐ反映されるように）
+    fetch(e.request.url, { cache: "no-cache", credentials: "same-origin" })
       .then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return res; })
       .catch(() => caches.match(e.request).then(r => r || caches.match("./index.html")))
   );

@@ -881,7 +881,7 @@ window.App = {
   cancelEdit: () => { S.editId = null; S.draft = null; S.tab = "mine"; render(); }
 };
 boot();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 </script>
 </body>
 </html>
