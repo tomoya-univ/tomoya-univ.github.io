@@ -135,7 +135,7 @@ function renderDenied(email) {
 }
 
 // ---------- 画面 ----------
-const needsMe = r => r.status === "pending" && isApprover() && !r.approvals?.[S.me.role] && r.applicantEmail !== S.me.email;
+const needsMe = r => r.status === "pending" && isApprover() && !r.approvals?.[S.me.role];
 
 function render() {
   const me = S.me;
@@ -226,8 +226,6 @@ function openDetail(id) {
   if (canDecide) acts = `<label>コメント（却下時は必須）</label><textarea id="d-comment"></textarea>
     <div class="actions"><button class="btn ok" onclick="App.act('${esc(r.id)}','approve')">${ROLES[me.role]}として承認</button>
     <button class="btn ng" onclick="App.act('${esc(r.id)}','rejected')">却下</button></div>`;
-  else if (r.status === "pending" && isApprover() && r.applicantEmail === me.email)
-    acts = `<p class="muted" style="font-size:12px">自分の申請は承認・却下できません。</p>`;
   const btns = [];
   if (canWithdraw) btns.push(`<button class="btn" onclick="App.act('${esc(r.id)}','withdrawn')">取下げ</button>`);
   if (me.isAdmin) btns.push(`<button class="btn ng" onclick="App.del('${esc(r.id)}')">削除（管理者）</button>`);
