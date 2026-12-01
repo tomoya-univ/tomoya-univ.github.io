@@ -280,6 +280,11 @@ const APPS = [
     roles: { member: "メンバー", admin: "管理者" } },
 ];
 const KAGI = { name: "KAGI", sub: "権限管理", seal: "鍵", color: "#E3E9EE", path: "kagi/", store: "idt_kagi", text: "3つのアプリのメンバーと役職を、まとめて追加・変更・削除します。" };
+// 外部サービス（ログインした全員に表示・別タブで開く）
+const LINKS = [
+  { name: "MAIL", sub: "自治会Webメール", seal: "便", color: "#FBEDEC", url: "https://webmail1031.onamae.ne.jp/",
+    text: "自治会のメールを読み書きします（お名前.com のWebメール）。メールアドレスとパスワードでログインします。" },
+];
 // ================================================
 
 const $app = document.getElementById("app");
@@ -359,7 +364,7 @@ function render() {
   const h = new Date().getHours(), greet = h < 11 ? "おはようございます" : h < 18 ? "こんにちは" : "おつかれさまです";
   const isAdmin = APPS.some(a => { const m = S.data[a.key]?.me; return m && (m.isAdmin || m.role === "admin"); });
   const total = APPS.reduce((s, a) => s + todos(a.key).filter(t => !t.startsWith("受付中") && !t.startsWith("下書き")).reduce((x, t) => x + Number(t.split(" ").pop()), 0), 0);
-  const card = (a, on, roleLabel, tags) => `<a class="appc ${on ? "" : "off"}" style="--c:${a.color}" href="${on ? BASE + a.path : "#"}" ${on ? "" : `aria-disabled="true" tabindex="-1"`}>
+  const card = (a, on, roleLabel, tags) => `<a class="appc ${on ? "" : "off"}" style="--c:${a.color}" href="${on ? (a.url || BASE + a.path) : "#"}" ${a.url ? `target="_blank" rel="noopener"` : ""} ${on ? "" : `aria-disabled="true" tabindex="-1"`}>
       <div class="h"><span class="seal">${a.seal}</span><div><div class="nm">${a.name}</div><div class="ds">${a.sub}</div></div></div>
       <p class="tx">${a.text}</p>
       <div class="ft"><span>${roleLabel}</span><span class="todo">${tags.map(t => `<span class="pill ${t.startsWith("受付中") || t.startsWith("下書き") ? "q" : ""}">${esc(t)}</span>`).join("")}</span></div></a>`;
@@ -374,6 +379,7 @@ function render() {
         return card(a, true, `あなたの役職：${a.roles[d.me.role] || d.me.role}${d.me.isAdmin ? "・管理者" : ""}`, todos(a.key));
       }).join("")}
     </div>
+    ${LINKS.length ? `<div class="sec-t">ほかのサービス</div><div class="apps">${LINKS.map(l => card(l, true, "別のタブで開きます ↗", [])).join("")}</div>` : ""}
     ${isAdmin ? `<div class="sec-t">管理者メニュー</div><div class="apps">${card(KAGI, true, "管理者のみ", [])}</div>` : ""}
     <p class="muted" style="font-size:12px;margin-top:28px">アプリはこのタブで開きます。ポータルでログインしていれば、各アプリでログインし直す必要はありません（ブラウザの「戻る」でここに戻れます）。</p></div>`;
 }
