@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1E3A30">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TANE">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<title>TANE｜企画書システム</title>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&display=swap" rel="stylesheet">
+<style>
+/* ===== 稟議：紙・藍・朱 ===== */
+:root{
+  --paper:#F4F6F9; --surface:#FFFFFF; --sunken:#EEF1F5;
+  --ink:#1B2540; --band:#1F3B2F; --ink-2:#4A5470; --muted:#7A8297; --line:#E1E5EC; --line-2:#CDD3DE;
+  --ai:#25408F; --ai-2:#1B3175; --ai-soft:#E8EDF8;
+  --shu:#C7302B; --shu-soft:#FBEDEC;
+  --ok:#1F7A4D; --warn:#A8620B; --ng:#A8243B;
+  --r-s:6px; --r:10px; --r-l:16px;
+  --sans:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic UI",sans-serif;
+  --mincho:"Zen Old Mincho","Hiragino Mincho ProN","Yu Mincho",serif;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:var(--sans);font-size:14.5px;line-height:1.7;color:var(--ink);background:var(--paper);font-feature-settings:"palt"}
+:focus-visible{outline:2px solid var(--ai);outline-offset:2px;border-radius:4px}
+a{color:var(--ai)}
+.muted{color:var(--muted)}
+
+/* ---- レイアウト：左に藍の帯 ---- */
+.shell{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+.side{background:var(--band);color:#CFE0D6;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;padding:22px 14px}
+.brand{display:flex;align-items:center;gap:10px;padding:0 8px 22px}
+.brand .seal{width:38px;height:38px;border-radius:50%;border:2px solid var(--shu);color:var(--shu);display:grid;place-items:center;font-family:var(--mincho);font-weight:900;font-size:18px;background:#fff;transform:rotate(-8deg)}
+.brand b{font-family:var(--mincho);font-weight:900;color:#fff;font-size:18px;letter-spacing:.14em}
+.brand small{display:block;font-size:11px;color:#9DB5A8;letter-spacing:.02em;font-weight:400}
+.side nav{display:flex;flex-direction:column;gap:2px}
+.side nav button{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-radius:8px;color:#CFE0D6;font-size:14px}
+.side nav button:hover{background:rgba(255,255,255,.06);color:#fff}
+.side nav button.active{background:#fff;color:var(--ink);font-weight:700}
+.side nav button:focus-visible{outline:2px solid #fff}
+.side .me{margin-top:auto;padding:14px 10px 0;border-top:1px solid rgba(255,255,255,.1);font-size:13px}
+.side .me .n{color:#fff;font-weight:500}
+.side .me .r{font-size:12px;color:#9DB5A8}
+.side .me button{all:unset;cursor:pointer;margin-top:8px;font-size:12px;color:#CFE0D6;text-decoration:underline;text-underline-offset:3px}
+.content{min-width:0;display:flex;flex-direction:column}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:26px 40px 6px}
+.topbar h1{margin:0;font-family:var(--mincho);font-weight:900;font-size:26px;letter-spacing:.04em}
+main{padding:14px 40px 60px;max-width:1080px;width:100%}
+
+/* ---- 面 ---- */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);padding:22px 24px;margin-bottom:18px}
+.card h2{font-size:15px;font-weight:700;margin:0 0 12px}
+.empty{color:var(--muted);text-align:center;padding:36px 0;font-size:14px}
+
+/* ---- 表 ---- */
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;font-weight:500;color:var(--muted);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:13px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr:last-child td{border-bottom:0}
+tr.row{cursor:pointer}
+tr.row:hover td{background:#F8F9FC}
+tr.row td:first-child{font-variant-numeric:tabular-nums;color:var(--ink-2);font-size:13px;white-space:nowrap}
+.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sub{font-size:12px;color:var(--muted)}
+
+/* ---- 状態 ---- */
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;white-space:nowrap;color:var(--ink-2)}
+.badge::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.b-pending{color:var(--ai)}.b-returned{color:var(--warn)}.b-approved{color:var(--ok)}
+.b-purchased{color:#1C6E8C}.b-settled{color:#4A5A6A}.b-rejected{color:var(--ng)}.b-withdrawn{color:var(--muted)}
+.count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--shu);color:#fff;font-size:11px;font-weight:700}
+.side nav button.active .count{background:var(--shu)}
+.lock{display:inline-block;font-size:11px;padding:0 7px;border-radius:4px;border:1px solid var(--line-2);color:var(--ink-2);margin-left:6px;vertical-align:1px}
+.due{font-size:11px;font-weight:700;color:var(--warn);background:#FDF3E2;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:1px;white-space:nowrap}
+.due.past{color:#fff;background:var(--ng)}
+.clip{font-size:11px;color:var(--ink-2);border:1px solid var(--line-2);border-radius:4px;padding:0 5px;margin-left:6px;vertical-align:1px}
+
+/* ---- 入力 ---- */
+label{display:block;font-size:12.5px;color:var(--ink-2);margin:16px 0 6px;font-weight:500}
+input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line-2);border-radius:var(--r-s);font:inherit;font-size:14px;color:var(--ink);background:#fff;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--ai);box-shadow:0 0 0 3px var(--ai-soft)}
+input[type=file]{padding:8px;background:var(--sunken);border-style:dashed}
+textarea{min-height:96px;resize:vertical}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.inline{display:flex;gap:8px;align-items:center}
+
+/* ---- ボタン ---- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line-2);background:#fff;color:var(--ink);padding:9px 16px;border-radius:var(--r-s);cursor:pointer;font:inherit;font-size:14px;font-weight:500;white-space:nowrap;transition:background .15s,border-color .15s}
+.btn:hover{background:var(--sunken)}
+.btn.primary{background:var(--ai);border-color:var(--ai);color:#fff}.btn.primary:hover{background:var(--ai-2)}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}.btn.ok:hover{filter:brightness(.93)}
+.btn.warn{background:#fff;border-color:#E3C9A0;color:var(--warn)}.btn.warn:hover{background:#FDF6EA}
+.btn.ng{background:#fff;border-color:#E8BEC6;color:var(--ng)}.btn.ng:hover{background:#FCF1F3}
+.btn.sm{padding:5px 11px;font-size:13px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+
+/* ---- 判子（承認の印） ---- */
+.stamps{display:flex;gap:18px;margin:6px 0 4px;flex-wrap:wrap}
+.stamp{width:92px;height:92px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.25}
+.stamp .role{font-size:11px}
+.stamp .who{font-family:var(--mincho);font-weight:900;font-size:17px;margin:2px 0}
+.stamp .when{font-size:10px}
+.stamp.done{border:3px double var(--shu);color:var(--shu);background:var(--shu-soft);transform:rotate(-7deg)}
+.stamp.done:nth-child(2){transform:rotate(5deg)}
+.stamp.wait{border:2px dashed var(--line-2);color:var(--muted)}
+.stamp.wait .who{font-family:var(--sans);font-weight:500;font-size:13px}
+@media (prefers-reduced-motion:no-preference){.stamp.done.fresh{animation:press .45s cubic-bezier(.2,1.6,.4,1)}}
+@keyframes press{0%{transform:scale(1.5) rotate(-18deg);opacity:0}100%{transform:scale(1) rotate(-7deg);opacity:1}}
+
+/* ---- 詳細：右から出るシート ---- */
+.modal-bg{position:fixed;inset:0;background:rgba(19,26,46,.38);display:flex;justify-content:flex-end;z-index:10}
+.modal{background:var(--surface);width:min(680px,100%);height:100%;overflow:auto;padding:30px 34px 40px;box-shadow:-20px 0 50px rgba(19,26,46,.18)}
+@media (prefers-reduced-motion:no-preference){.modal{animation:slide .22s ease-out}.modal-bg{animation:fade .2s}}
+@keyframes slide{from{transform:translateX(40px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes fade{from{opacity:0}}
+.modal h2.title{font-family:var(--mincho);font-weight:900;font-size:24px;line-height:1.4;margin:8px 0 18px}
+dl{display:grid;grid-template-columns:96px 1fr;gap:10px 16px;margin:0;font-size:14px}
+dt{color:var(--muted);font-size:12.5px;padding-top:2px}dd{margin:0;white-space:pre-wrap;word-break:break-word}
+dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.hist{position:relative;margin-top:6px;padding-left:18px}
+.hist::before{content:"";position:absolute;left:4px;top:6px;bottom:6px;width:1px;background:var(--line-2)}
+.hist>div{position:relative;margin-bottom:12px;font-size:13.5px}
+.hist>div::before{content:"";position:absolute;left:-18px;top:8px;width:9px;height:9px;border-radius:50%;background:#fff;border:2px solid var(--ai)}
+.hist .c{margin-top:2px;padding:8px 12px;background:var(--sunken);border-radius:var(--r-s);white-space:pre-wrap}
+.section{border-top:1px solid var(--line);margin-top:22px;padding-top:6px}
+.section h3{font-size:14px;margin:12px 0 0}
+.note{background:var(--sunken);border-radius:var(--r);padding:12px 14px;font-size:13px;margin-top:12px}
+.files{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.file{display:flex;align-items:center;gap:8px;font-size:13.5px}
+.file .tag{font-size:11px;padding:0 6px;border-radius:4px;border:1px solid var(--line-2);color:var(--ink-2)}
+.file .tag.receipt{border-color:#B9D6E2;color:#1C6E8C}
+.route{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+
+/* ---- 一覧の上 ---- */
+.toolbar{display:flex;gap:10px;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+.toolbar h2{margin:0}
+.filters{display:grid;grid-template-columns:2fr repeat(4,1fr);gap:8px;margin-bottom:8px;padding:12px;background:var(--sunken);border-radius:var(--r)}
+.filters input,.filters select{padding:7px 10px;font-size:13px}
+
+/* ---- 予算・集計 ---- */
+.bar{height:6px;background:var(--sunken);border-radius:3px;overflow:hidden;min-width:80px}
+.bar>div{height:100%;background:var(--ai);border-radius:3px}
+.bar.over>div{background:var(--ng)}
+.over-t{color:var(--ng);font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);padding:16px 18px}
+.tile .k{font-size:12.5px;color:var(--muted)}
+.tile .v{font-size:26px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.vchart{display:flex;align-items:flex-end;gap:2px;height:190px;border-bottom:1px solid var(--line-2);padding-top:8px}
+.vchart .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
+.vchart .col .b{width:62%;max-width:34px;background:var(--ai);border-radius:4px 4px 0 0}
+.vchart .col:hover .b{background:var(--ai-2)}
+.vlabels{display:flex;gap:2px}.vlabels span{flex:1;text-align:center;font-size:11px;color:var(--muted);padding-top:6px}
+.hrow{display:grid;grid-template-columns:96px 1fr 110px;gap:10px;align-items:center;margin:8px 0;font-size:13.5px}
+.hrow .t{background:var(--sunken);border-radius:4px;height:12px;overflow:hidden}
+.hrow .t>div{height:100%;background:var(--ai);border-radius:0 4px 4px 0}
+.hrow:hover .t>div{background:var(--ai-2)}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:#fff;font-size:12px;padding:6px 9px;border-radius:6px;z-index:40;display:none;white-space:nowrap}
+
+/* ---- ログイン ---- */
+.center{min-height:100vh;display:grid;place-items:center;padding:24px}
+.login{width:100%;max-width:400px;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:44px 32px 36px}
+.login .seal{width:84px;height:84px;margin:0 auto 18px;border-radius:50%;border:3px double var(--shu);color:var(--shu);display:grid;place-items:center;font-family:var(--mincho);font-weight:900;font-size:34px;background:var(--shu-soft);transform:rotate(-8deg)}
+.login h2{font-family:var(--mincho);font-weight:900;font-size:24px;margin:0 0 6px;letter-spacing:.06em}
+.login h2.brandname{font-size:34px;letter-spacing:.22em;margin:0 0 2px;padding-left:.22em}
+.login .tag{font-size:12.5px;color:var(--ink-2);letter-spacing:.1em;margin-bottom:18px}
+.login p{color:var(--muted);font-size:13.5px;margin:0 0 22px}
+#gbtn{display:flex;justify-content:center}
+
+/* ---- 通知・処理中 ---- */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:999px;z-index:30;font-size:13.5px;box-shadow:0 8px 24px rgba(19,26,46,.25)}
+.busy{position:fixed;inset:0;background:rgba(244,246,249,.6);display:grid;place-items:center;z-index:25;font-weight:500;color:var(--ink-2);backdrop-filter:blur(1px)}
+
+/* ---- スマホ ---- */
+@media(max-width:860px){
+  .shell{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .side{position:sticky;top:0;height:auto;z-index:5;padding:10px 12px;flex-direction:row;align-items:center;gap:10px;overflow-x:auto}
+  .brand{padding:0}.brand div{display:none}
+  .side nav{flex-direction:row}
+  .side nav button{white-space:nowrap;padding:7px 10px;gap:6px}
+  .side .me{display:none}
+  .topbar{padding:18px 16px 4px}.topbar h1{font-size:21px}
+  main{padding:10px 16px 40px}
+  .card{padding:16px;border-radius:var(--r)}
+  .grid2,.tiles{grid-template-columns:1fr 1fr}
+  .filters{grid-template-columns:1fr 1fr}
+  .hide-sm{display:none}
+  .card{overflow-x:auto}
+  table.wide{min-width:640px}
+  table.wide td:first-child{white-space:nowrap}
+  td,th{padding-left:6px;padding-right:6px}
+  tr.row td:nth-child(2){min-width:150px}
+  dl{grid-template-columns:1fr;gap:2px}dt{margin-top:8px}
+  .modal{padding:22px 18px 32px}
+}
+.only-sm{display:none}
+@media(max-width:860px){.only-sm{display:inline-flex}}
+@media(max-width:520px){.grid2{grid-template-columns:1fr}}
+</style>
+
+<style>
+/* ---- TANE 追加 ---- */
+.fsec{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);padding:6px 24px 22px;margin-bottom:16px;display:grid;grid-template-columns:120px 1fr;gap:0 22px}
+.fsec>h2{grid-column:1;font-family:var(--mincho);font-weight:900;font-size:16px;margin:18px 0 0;line-height:1.5;color:var(--band)}
+.fsec>div{grid-column:2;min-width:0}
+.fsec .hint{font-size:12.5px;color:var(--muted);margin:16px 0 0}
+.rows{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.rowi{display:grid;grid-template-columns:1fr 1fr 34px;gap:8px;align-items:start}
+.rowi.b{grid-template-columns:1fr 160px 34px}
+.rowi textarea{min-height:60px}
+.x{all:unset;cursor:pointer;width:34px;height:38px;display:grid;place-items:center;border-radius:6px;color:var(--muted);font-size:18px}
+.x:hover{background:var(--sunken);color:var(--ng)}
+.total{display:flex;justify-content:flex-end;gap:12px;margin-top:10px;font-size:14px}
+.total b{font-size:18px;font-variant-numeric:tabular-nums}
+.sticky-bar{position:sticky;bottom:0;background:linear-gradient(transparent,var(--paper) 30%);padding:18px 0 10px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.req{color:var(--shu);margin-left:3px}
+.dsec{margin-top:18px}
+.dsec h3{font-family:var(--mincho);font-weight:900;font-size:15px;margin:0 0 6px;padding-bottom:4px;border-bottom:1px solid var(--line);color:var(--band)}
+.b-draft{color:var(--muted)}
+.ev{font-size:11px;font-weight:700;color:var(--band);background:#E6F0EA;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:1px;white-space:nowrap}
+@media(max-width:860px){.fsec{grid-template-columns:1fr;padding:4px 16px 18px}.fsec>h2,.fsec>div{grid-column:1}.rowi,.rowi.b{grid-template-columns:1fr 34px}.rowi>:nth-child(2){grid-column:1}.rowi .x{grid-row:1;grid-column:2}}
+</style>
+</head>
+<body>
+<div id="app"><div class="center muted">読み込み中…</div></div>
+<script>
+// ===================== 設定 =====================
+const CLIENT_ID = "751643991085-c1pqpijii6r6lf5pmvkdvttu4s6r8ek5.apps.googleusercontent.com";
+const API_URL   = "https://script.google.com/macros/s/AKfycbx8Y6Bwb2jTqpKlqh_9tFgbb5leBSSIqK_JiONRQMmTyyLpS6Agsok1ZMbjVKJ4xdQmJA/exec";
+const MAX_FILES = 10, MAX_BYTES = 1024 * 1024 * 1024;
+// ================================================
+
+const $app = document.getElementById("app");
+const ROLES = { member: "一般", vice: "副委員長", chair: "委員長" };
+const APPROVERS = ["chair", "vice"];
+const STATUS = { draft: "下書き", pending: "申請中", returned: "差戻し", approved: "承認済", rejected: "却下", withdrawn: "取下げ" };
+const S = { token: null, me: null, users: [], props: [], doc: {}, audit: [], lastBackup: null, folderUrl: "", tab: "inbox", form: null, editId: null, f: {} };
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const yen = n => (n === null || n === undefined || n === "") ? "—" : "¥" + Number(n).toLocaleString("ja-JP");
+const fmt = ms => ms ? new Date(ms).toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+const fmtD = ms => ms ? new Date(ms).toLocaleDateString("ja-JP") : "";
+const val = id => document.getElementById(id)?.value ?? "";
+const isApprover = () => APPROVERS.includes(S.me.role);
+const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + "MB" : Math.ceil(n / 1024) + "KB";
+const jdate = d => d ? `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日` : "";
+function toast(m) { const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3200); }
+function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch { return null; } }
+
+// ---------- 通信 ----------
+let busyEl = null;
+function busy(msg) {
+  if (!busyEl) { busyEl = document.createElement("div"); busyEl.className = "busy"; document.body.appendChild(busyEl); }
+  busyEl.textContent = msg || "処理中…";
+}
+function unbusy() { busyEl?.remove(); busyEl = null; }
+let inFlight = false;
+async function api(action, payload = {}) {
+  if (inFlight) throw null;
+  inFlight = true; const own = !busyEl; if (own) busy();
+  try { return await call(action, payload); } finally { inFlight = false; if (own) unbusy(); }
+}
+async function call(action, payload = {}) {
+  const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, action, payload }) });
+  const j = await res.json();
+  if (!j.ok) {
+    if (j.error.startsWith("AUTH")) { logout(); throw new Error("ログインの有効期限が切れました。もう一度ログインしてください"); }
+    if (j.error === "NOT_MEMBER") { renderDenied(jwt(S.token)?.email); throw null; }
+    throw new Error(j.error);
+  }
+  if (j.data?.me) {
+    S.me = j.data.me; S.users = j.data.users; S.doc = j.data.doc || {}; S.audit = j.data.audit || [];
+    S.lastBackup = j.data.lastBackup || null; S.folderUrl = j.data.folderUrl || "";
+    S.props = j.data.proposals.sort((a, b) => (b.submittedAt || b.updatedAt) - (a.submittedAt || a.updatedAt));
+  }
+  return j.data;
+}
+const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e) { console.error(e); toast(e.message || String(e)); } } };
+
+/** 選択されたファイルを管理者のドライブへ直接アップロードし、{fileId, token} の配列を返す */
+async function uploadFiles(inputId) {
+  const el = document.getElementById(inputId);
+  const list = el ? [...el.files] : [];
+  if (list.length > MAX_FILES) throw new Error(`添付は一度に${MAX_FILES}件までです`);
+  for (const f of list) {
+    if (!f.size) throw new Error(`空のファイルは添付できません（${f.name}）`);
+    if (f.size > MAX_BYTES) throw new Error(`ファイルは1件1GBまでです（${f.name}）`);
+  }
+  const total = list.reduce((s, f) => s + f.size, 0); let done = 0;
+  const out = [];
+  for (const [i, f] of list.entries()) {
+    const show = n => busy(`ドライブへ送信中…（${i + 1}/${list.length}件目　${Math.floor((done + n) / total * 100)}%）`);
+    show(0);
+    const st = await call("uploadStart", { name: f.name, mime: f.type || "application/octet-stream", size: f.size });
+    const res = await new Promise((ok, ng) => {
+      const x = new XMLHttpRequest();
+      x.open("PUT", st.uploadUrl);
+      x.upload.onprogress = e => show(e.loaded);
+      x.onload = () => (x.status === 200 || x.status === 201) ? ok(JSON.parse(x.responseText)) : ng(new Error(`ドライブへの送信に失敗しました（${x.status}）`));
+      x.onerror = () => ng(new Error("ドライブへの送信に失敗しました。通信状況を確認してもう一度お試しください"));
+      x.send(f);
+    });
+    done += f.size;
+    out.push({ fileId: res.id, token: st.token });
+  }
+  return out;
+}
+
+// ---------- ログイン ----------
+function waitGis() { return new Promise(r => { const t = setInterval(() => { if (window.google?.accounts?.id) { clearInterval(t); r(); } }, 50); }); }
+async function boot() {
+  await waitGis();
+  google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => onToken(r.credential), auto_select: true });
+  const saved = sessionStorage.getItem("idt_tane");
+  const p = saved && jwt(saved);
+  if (p && p.exp * 1000 > Date.now() + 60000) return onToken(saved);
+  renderLogin();
+}
+const onToken = safe(async t => {
+  S.token = t; sessionStorage.setItem("idt_tane", t);
+  await api("list");
+  S.tab = isApprover() && S.props.some(needsApproval) ? "inbox" : "mine";
+  render();
+});
+function logout() {
+  S.token = null; S.me = null; sessionStorage.removeItem("idt_tane");
+  google.accounts.id.disableAutoSelect(); closeModal(); renderLogin();
+}
+const SEAL = "企";
+function renderLogin() {
+  $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div>
+    <h2 class="brandname">TANE</h2><div class="tag">企画書システム</div>
+    <p>登録されたGoogleアカウントでログインしてください</p><div id="gbtn"></div></div></div>`;
+  google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
+  google.accounts.id.prompt();
+}
+function renderDenied(email) {
+  $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div>
+    <h2>まだ登録されていません</h2>
+    <p>${esc(email)} はこのシステムに登録されていません。管理者に登録を依頼してください。</p>
+    <button class="btn" onclick="App.logout()">別のアカウントでログイン</button></div></div>`;
+  S.token = null; sessionStorage.removeItem("idt_tane");
+}
+
+// ---------- 状態 ----------
+const daysLeft = d => { if (!d) return null; const t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((new Date(d + "T00:00:00") - t) / 86400000); };
+const md = d => d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : "";
+function evTag(r) {
+  if (!r.eventDate || ["rejected", "withdrawn"].includes(r.status)) return "";
+  const n = daysLeft(r.eventDate);
+  if (n < 0 || n > 30) return "";
+  return `<span class="ev">${n === 0 ? "本日開催" : `開催まで${n}日`}</span>`;
+}
+const needsApproval = r => r.status === "pending" && isApprover() && !r.approvals?.[S.me.role];
+const myTodo = r => r.applicantEmail === S.me.email && ["returned", "draft"].includes(r.status);
+
+function render() {
+  const me = S.me;
+  const inbox = S.props.filter(needsApproval);
+  const cnt = n => n ? `<span class="count">${n}</span>` : "";
+  const tabs = [];
+  if (isApprover()) tabs.push(["inbox", "承認待ち" + cnt(inbox.length)]);
+  tabs.push(["mine", "自分の企画書" + cnt(S.props.filter(myTodo).length)], ["new", S.editId ? "企画書を編集" : "新規作成"], ["all", "すべての企画書"]);
+  if (me.isAdmin) tabs.push(["users", "管理"]);
+  if (!tabs.some(t => t[0] === S.tab)) S.tab = tabs[0][0];
+
+  let body = "";
+  if (S.tab === "inbox") body = `<div class="card"><h2>${ROLES[me.role]}として承認する企画書</h2>${table(inbox)}</div>`;
+  else if (S.tab === "mine") body = listView(S.props.filter(r => r.applicantEmail === me.email), "自分の企画書", false);
+  else if (S.tab === "new") body = formView();
+  else if (S.tab === "all") body = listView(S.props.filter(r => r.status !== "draft"), "すべての企画書", true);
+  else if (S.tab === "users") body = usersView() + docView() + dataView();
+
+  const titles = { inbox: "承認待ち", mine: "自分の企画書", new: S.editId ? "企画書を編集" : "企画書を作成", all: "すべての企画書", users: "管理" };
+  $app.innerHTML = `<div class="shell"><aside class="side">
+      <div class="brand"><span class="seal">${SEAL}</span><div><b>TANE</b><small>企画書システム</small></div></div>
+      <nav>${tabs.map(([k, l]) => `<button class="${S.tab === k ? "active" : ""}" onclick="App.go('${k}')">${l}</button>`).join("")}</nav>
+      <div class="me"><div class="n">${esc(me.name)}</div><div class="r">${ROLES[me.role]}${me.isAdmin ? "・管理者" : ""}</div><button onclick="App.logout()">ログアウト</button></div>
+    </aside><div class="content">
+      <div class="topbar"><h1>${titles[S.tab]}</h1><div class="inline"><button class="btn sm" onclick="App.reload()">最新にする</button><button class="btn sm only-sm" onclick="App.logout()">ログアウト</button></div></div>
+      <main>${body}</main></div></div>`;
+}
+
+function badge(r) {
+  let t = STATUS[r.status] || r.status;
+  if (r.status === "pending") t += ` (${APPROVERS.filter(k => r.approvals?.[k]).length}/2)`;
+  return `<span class="badge b-${r.status}">${t}</span>`;
+}
+function table(list) {
+  if (!list.length) return `<div class="empty">該当する企画書はありません</div>`;
+  return `<table><thead><tr><th class="hide-sm">番号</th><th>プロジェクト名</th><th class="hide-sm">PM</th><th class="hide-sm">日程</th><th>状態</th><th class="hide-sm">提出日</th></tr></thead><tbody>
+  ${list.map(r => `<tr class="row" onclick="App.open('${esc(r.id)}')"><td class="hide-sm">${esc(r.no)}</td>
+    <td><span style="font-weight:500">${esc(r.title)}</span>${r.attachments?.length ? `<span class="clip">添付${r.attachments.length}</span>` : ""}${evTag(r)}<div class="sub">${esc(r.data?.place || "")}${r.data?.budgetTotal ? `／予算 ${yen(r.data.budgetTotal)}` : ""}</div></td>
+    <td class="hide-sm" style="white-space:nowrap">${esc(r.data?.pmName || r.applicantName)}</td>
+    <td class="hide-sm">${esc((r.data?.schedule || "").split("\n")[0].slice(0, 24))}</td><td>${badge(r)}</td>
+    <td class="hide-sm">${r.submittedAt ? fmtD(r.submittedAt) : `<span class="muted">未提出</span>`}</td></tr>`).join("")}</tbody></table>`;
+}
+function years() { const ys = new Set(S.props.map(r => r.fiscalYear)); return [...ys].sort((a, b) => b - a); }
+function listView(base, title, withApplicant) {
+  const f = S.f, opt = (v, sel, label) => `<option value="${esc(v)}" ${String(sel ?? "") === String(v) ? "selected" : ""}>${esc(label)}</option>`;
+  const q = (f.q || "").trim().toLowerCase();
+  const list = base.filter(r =>
+    (!q || [r.no, r.title, r.applicantName, r.data?.pmName, r.data?.place, r.data?.detail, r.data?.purpose].some(x => String(x || "").toLowerCase().includes(q))) &&
+    (!f.status || r.status === f.status) && (!f.year || r.fiscalYear === Number(f.year)));
+  const sts = Object.entries(STATUS).filter(([k]) => withApplicant ? k !== "draft" : true);
+  return `<div class="card"><div class="toolbar"><h2 style="margin:0">${title}（${list.length}件）</h2>
+    <div class="inline">${withApplicant ? `<button class="btn sm" onclick="App.csv()">CSV出力</button>` : ""}<button class="btn sm primary" onclick="App.go('new')">企画書を作成</button></div></div>
+    <div class="filters" style="grid-template-columns:2fr 1fr 1fr">
+      <input placeholder="キーワード（プロジェクト名・PM・場所・内容）" value="${esc(f.q)}" onchange="App.setF('q',this.value)">
+      <select onchange="App.setF('status',this.value)">${opt("", f.status, "すべての状態")}${sts.map(([k, v]) => opt(k, f.status, v)).join("")}</select>
+      <select onchange="App.setF('year',this.value)">${opt("", f.year, "すべての年度")}${years().map(y => opt(y, f.year, y + "年度")).join("")}</select>
+    </div>${table(list)}</div>`;
+}
+function exportCsv() {
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const head = ["番号", "プロジェクト名", "状態", "PM", "学籍番号", "日程", "場所", "必要人数", "予算総額", "提出日", "委員長承認", "副委員長承認"];
+  const rows = S.props.filter(r => r.status !== "draft").map(r => [r.no, r.title, STATUS[r.status], r.data.pmName, r.data.pmStudentId, r.data.schedule, r.data.place, r.data.headcount ?? "", r.data.budgetTotal ?? "",
+    fmtD(r.submittedAt), r.approvals?.chair ? r.approvals.chair.byName : "", r.approvals?.vice ? r.approvals.vice.byName : ""]);
+  const csv = "﻿" + [head, ...rows].map(r => r.map(q).join(",")).join("\r\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = `企画書一覧_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+}
+
+// ---------- 作成フォーム（テンプレートに準拠） ----------
+const blank = () => ({ title: "", pmName: S.me.name, pmFaculty: "", pmStudentId: "", partners: "", purpose: "", background: "", schedule: "", eventDate: "", place: "", prepDays: "", detail: "", timetable: "",
+  headcount: "", roles: "", reqChair: "", reqVice: "", reqPR: "", reqAccounting: "", reqOther: "", equipment: "", facilities: "",
+  risks: [{ risk: "", measure: "" }, { risk: "", measure: "" }, { risk: "", measure: "" }], prMethod: "", prContent: "", prToOffice: "", prToPR: "",
+  budget: [{ item: "", amount: "" }, { item: "", amount: "" }, { item: "", amount: "" }], attachmentsNote: "", remarks: "" });
+function collect() {
+  if (!document.getElementById("f-title")) return S.form;
+  const d = S.form || blank();
+  document.querySelectorAll("[data-k]").forEach(el => d[el.dataset.k] = el.value);
+  d.risks = [...document.querySelectorAll(".rk")].map(row => ({ risk: row.querySelector(".rk-r").value, measure: row.querySelector(".rk-m").value }));
+  d.budget = [...document.querySelectorAll(".bd")].map(row => ({ item: row.querySelector(".bd-i").value, amount: row.querySelector(".bd-a").value }));
+  return S.form = d;
+}
+function formView() {
+  const d = S.form || (S.form = blank());
+  const t = (k, label, o = {}) => `<label for="f-${k}">${label}${o.req ? `<span class="req">*</span>` : ""}</label>${o.area
+    ? `<textarea id="f-${k}" data-k="${k}" ${o.rows ? `style="min-height:${o.rows * 24}px"` : ""} placeholder="${esc(o.ph || "")}">${esc(d[k])}</textarea>`
+    : `<input id="f-${k}" data-k="${k}" type="${o.type || "text"}" ${o.type === "number" ? `min="0" inputmode="numeric"` : ""} value="${esc(d[k])}" placeholder="${esc(o.ph || "")}">`}`;
+  const sec = (h, inner) => `<section class="fsec"><h2>${h}</h2><div>${inner}</div></section>`;
+  const total = d.budget.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+  const ed = S.editId && S.props.find(x => x.id === S.editId);
+  const back = ed?.status === "returned" ? ed.history.slice().reverse().find(h => h.action === "差戻し") : null;
+  return `${back ? `<div class="note" style="margin:0 0 16px;background:#FDF6EA"><b>差戻しの内容</b>（${esc(back.byName)}）<div style="white-space:pre-wrap">${esc(back.comment)}</div></div>` : ""}
+  ${sec("基本情報", `${t("title", "プロジェクト名", { req: 1 })}
+    <div class="grid2"><div>${t("pmName", "PM 氏名")}</div><div>${t("pmStudentId", "PM 学籍番号")}</div></div>
+    ${t("pmFaculty", "PM 学部学科（学年）", { ph: "例：経済学部 経済学科（2年）" })}
+    ${t("partners", "共催・協力団体（任意）")}
+    <p class="hint">提出日は「提出する」を押した日が自動で入ります。</p>`)}
+  ${sec("企画の目的・背景", `${t("purpose", "目的", { area: 1, req: 1 })}${t("background", "背景", { area: 1 })}`)}
+  ${sec("企画内容", `<div class="grid2"><div>${t("schedule", "日程", { req: 1, ph: "例：2027年1月15日（金）13:00〜17:00" })}</div><div>${t("eventDate", "開催日（一覧の並び替え・お知らせ用）", { type: "date" })}</div></div>
+    ${t("place", "場所", { req: 1 })}${t("prepDays", "準備・撤収日")}
+    ${t("detail", "内容詳細", { area: 1, req: 1, rows: 6 })}${t("timetable", "タイムテーブル", { area: 1, rows: 6, ph: "12:00 集合・準備\n13:00 開会\n…" })}`)}
+  ${sec("動員・運営体制", `<div class="grid2"><div>${t("headcount", "必要人数（合計・人）", { type: "number" })}</div><div></div></div>
+    ${t("roles", "役割分担", { area: 1 })}
+    <p class="hint">各役職への依頼</p>
+    <div class="grid2"><div>${t("reqChair", "委員長", { area: 1, rows: 3 })}</div><div>${t("reqVice", "副委員長", { area: 1, rows: 3 })}</div>
+    <div>${t("reqPR", "情報宣伝", { area: 1, rows: 3 })}</div><div>${t("reqAccounting", "会計", { area: 1, rows: 3 })}</div></div>
+    ${t("reqOther", "その他", { area: 1, rows: 3 })}`)}
+  ${sec("使用備品・設備", `${t("equipment", "使用予定備品", { area: 1, rows: 3 })}${t("facilities", "予定設備・施設", { area: 1, rows: 3 })}`)}
+  ${sec("リスク・対策", `<p class="hint">本プロジェクトで想定されるトラブル・混乱・事故等のリスクと、それに対する事前の対応策を記載してください。※災害や大規模事故等、大学全体の安全対応は学生課の指示に従います。</p>
+    <div class="rows">${d.risks.map((x, i) => `<div class="rowi rk"><textarea class="rk-r" aria-label="想定リスク${i + 1}" placeholder="想定リスク">${esc(x.risk)}</textarea><textarea class="rk-m" aria-label="対策${i + 1}" placeholder="対策">${esc(x.measure)}</textarea><button class="x" title="この行を削除" aria-label="この行を削除" onclick="App.rowDel('risks',${i})">×</button></div>`).join("")}</div>
+    <div class="actions" style="margin-top:10px"><button class="btn sm" onclick="App.rowAdd('risks')">＋ リスクを追加</button></div>`)}
+  ${sec("広報計画", `<p class="hint">PMが希望する広報を記載します。実施可否・内容は情報宣伝担当者が確認・調整のうえ決定します。</p>
+    ${t("prMethod", "広報手段", { area: 1, rows: 2 })}${t("prContent", "広報内容", { area: 1, rows: 3 })}
+    <div class="grid2"><div>${t("prToOffice", "学生課への依頼", { area: 1, rows: 3 })}</div><div>${t("prToPR", "情報宣伝への依頼", { area: 1, rows: 3 })}</div></div>`)}
+  ${sec("予算・経費", `<label>内訳</label><div class="rows">${d.budget.map((x, i) => `<div class="rowi b bd"><input class="bd-i" aria-label="品目${i + 1}" placeholder="品目" value="${esc(x.item)}"><input class="bd-a" aria-label="金額${i + 1}" type="number" min="0" inputmode="numeric" placeholder="金額（円）" value="${esc(x.amount)}" oninput="App.sum()"><button class="x" title="この行を削除" aria-label="この行を削除" onclick="App.rowDel('budget',${i})">×</button></div>`).join("")}</div>
+    <div class="inline" style="justify-content:space-between;margin-top:10px"><button class="btn sm" onclick="App.rowAdd('budget')">＋ 品目を追加</button><div class="total">予算総額 <b id="f-total">${yen(total)}</b></div></div>`)}
+  ${sec("添付資料・備考", `${t("attachmentsNote", "添付資料", { area: 1, rows: 3, ph: "別紙1　会場レイアウト図\n別紙2　…" })}
+    <label for="f-files">ファイルを添付（任意・1件1GBまで）</label><input id="f-files" type="file" multiple>
+    ${ed?.attachments?.length ? `<div class="files" style="margin-top:8px">${ed.attachments.map(a => `<div class="file"><span class="tag">添付済</span>${esc(a.name)}<span class="muted">${kb(a.size)}</span></div>`).join("")}</div>` : ""}
+    ${t("remarks", "備考", { area: 1, rows: 3 })}
+    ${ed?.status === "returned" ? `<label for="f-comment">再提出のコメント（任意）</label><textarea id="f-comment" style="min-height:50px"></textarea>` : ""}`)}
+  <div class="sticky-bar">${S.editId ? `<button class="btn" onclick="App.cancelEdit()">編集をやめる</button>` : `<button class="btn" onclick="App.clearForm()">入力をクリア</button>`}
+    <button class="btn" onclick="App.preview()">書類を確認</button>
+    <button class="btn" onclick="App.save(false)">下書き保存</button>
+    <button class="btn primary" onclick="App.save(true)">${ed?.status === "returned" ? "再提出する" : "提出する"}</button></div>`;
+}
+
+// ---------- 管理 ----------
+function usersView() {
+  const opts = sel => Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${sel === k ? "selected" : ""}>${v}</option>`).join("");
+  return `<div class="card"><h2>ユーザーを追加</h2>
+    <p class="muted" style="margin:0">登録したGoogleアカウント、または登録したGoogleグループのメンバーだけが利用できます。表示名はログイン時にGoogleアカウントの名前が自動で入ります。</p>
+    <div class="grid2"><div><label>種類</label><select id="u-type"><option value="user">個人（Googleアカウント）</option><option value="group">Googleグループ（メンバー全員）</option></select></div>
+    <div><label>役職</label><select id="u-role">${opts("member")}</select></div></div>
+    <label>メールアドレス</label><input id="u-email" placeholder="example@gmail.com ／ group-name@googlegroups.com">
+    <div class="actions"><button class="btn primary" onclick="App.addUser()">追加</button></div></div>
+    <div class="card"><h2>登録ユーザー（${S.users.length}）</h2>
+    <p class="muted" style="margin-top:0;font-size:12px">一般：作成・提出・取下げ　／　委員長・副委員長：さらに承認・差戻し・却下（委員長1人＋副委員長1人の承認で「承認済」）　／　個人登録の役職はグループより優先されます</p>
+    <table><thead><tr><th>表示名</th><th>メール</th><th>役職</th><th></th></tr></thead><tbody>
+    ${S.users.map(u => `<tr><td>${u.type === "group" ? `<span class="badge b-withdrawn">グループ</span>` : (u.name ? esc(u.name) : `<span class="muted">未ログイン</span>`)}</td><td>${esc(u.email)}</td>
+    <td><select onchange="App.setRole('${esc(u.email)}',this.value)" style="max-width:130px">${opts(u.role)}</select></td>
+    <td style="text-align:right">${u.email === S.me.email ? `<span class="muted" style="font-size:12px">管理者</span>` : `<button class="btn sm ng" onclick="App.delUser('${esc(u.email)}')">削除</button>`}</td></tr>`).join("")}
+    </tbody></table></div>`;
+}
+function docView() {
+  const d = S.doc;
+  return `<div class="card"><h2>書類の宛先・差出人</h2>
+    <p class="muted" style="margin:0;font-size:13px">PDFの冒頭に入る文面です。差出人の氏名を空にすると、委員長として登録された人の名前が入ります。</p>
+    <label>宛先（改行できます）</label><textarea id="d-addr" style="min-height:60px">${esc(d.addressee)}</textarea>
+    <div class="grid2"><div><label>団体名</label><input id="d-org" value="${esc(d.org)}"></div>
+    <div class="grid2"><div><label>役職</label><input id="d-ct" value="${esc(d.chairTitle)}"></div><div><label>氏名</label><input id="d-cn" value="${esc(d.chairName)}"></div></div></div>
+    <div class="actions"><button class="btn primary" onclick="App.saveDoc()">保存</button></div></div>`;
+}
+function dataView() {
+  return `<div class="card"><h2>データ管理</h2>
+    <p class="muted" style="margin:0;font-size:13px">毎週月曜3時にデータを自動でバックアップします（ドライブの「TANE_企画書データ_バックアップ」に最新8世代）。3日以上動きのない企画書は、毎朝8時に担当者へリマインドメールが届きます。</p>
+    <p style="font-size:13px">最終バックアップ：${S.lastBackup ? fmt(S.lastBackup) : "まだありません"}</p>
+    <div class="inline"><button class="btn sm" onclick="App.backup()">今すぐバックアップ</button>${S.folderUrl ? `<a class="btn sm" href="${esc(S.folderUrl)}" target="_blank" rel="noopener">添付ファイルのフォルダをドライブで開く</a>` : ""}</div></div>
+    <div class="card"><h2>操作の記録</h2>
+    ${S.audit.length ? `<table class="wide"><thead><tr><th>日時</th><th>操作した人</th><th>操作</th><th>内容</th></tr></thead><tbody>
+    ${S.audit.map(a => `<tr><td style="white-space:nowrap">${fmt(a.at)}</td><td>${esc(a.byName || a.by)}</td><td style="white-space:nowrap">${esc(a.action)}</td><td>${esc(a.detail)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">まだ記録はありません</div>`}</div>`;
+}
+
+// ---------- 詳細 ----------
+function openDetail(id, fresh) {
+  const r = S.props.find(x => x.id === id); if (!r) return;
+  const me = S.me, mine = r.applicantEmail === me.email, rid = esc(r.id), d = r.data || {};
+  const short = n => String(n || "").split(/[\s　]/)[0].slice(0, 5);
+  const appr = `<div class="stamps">${APPROVERS.map(k => {
+    const a = r.approvals?.[k];
+    return a ? `<div class="stamp done ${fresh && k === me.role ? "fresh" : ""}" title="${esc(a.byName)}　${fmt(a.at)}"><span class="role">${ROLES[k]}</span><span class="who">${esc(short(a.byName))}</span><span class="when">${new Date(a.at).toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" })}</span></div>`
+      : `<div class="stamp wait"><span class="role">${ROLES[k]}</span><span class="who">${r.status === "pending" ? "承認待ち" : "—"}</span></div>`;
+  }).join("")}</div>`;
+  const files = (r.attachments || []).map(a => `<div class="file"><span class="tag">添付</span>
+    <a href="#" onclick="App.dl('${rid}','${esc(a.id)}');return false">${esc(a.name)}</a><span class="muted">${kb(a.size)}・${esc(a.by)}</span></div>`).join("");
+  const row = (k, v) => v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : "";
+  const block = (h, rows) => { const inner = rows.join(""); return inner ? `<div class="dsec"><h3>${h}</h3><dl>${inner}</dl></div>` : ""; };
+
+  let acts = "";
+  if (needsApproval(r)) acts += `<div class="section"><label>コメント（差戻し・却下は必須）</label><textarea id="d-comment"></textarea>
+    <div class="actions"><button class="btn ok" onclick="App.act('${rid}','approve')">${ROLES[me.role]}として承認</button>
+    <button class="btn warn" onclick="App.act('${rid}','returned')">差戻し</button>
+    <button class="btn ng" onclick="App.act('${rid}','rejected')">却下</button></div></div>`;
+  if (r.status !== "draft") acts += `<div class="section"><label>コメントを追加</label><textarea id="c-text" style="min-height:50px" placeholder="質問・補足など（関係者にメールで通知されます）"></textarea>
+    <div class="actions"><button class="btn" onclick="App.comment('${rid}')">コメントする</button></div></div>`;
+
+  const btns = [];
+  if (mine && ["draft", "returned"].includes(r.status)) btns.push(`<button class="btn primary" onclick="App.edit('${rid}')">${r.status === "draft" ? "編集・提出" : "修正して再提出"}</button>`);
+  if (mine && ["pending", "returned"].includes(r.status)) btns.push(`<button class="btn" onclick="App.act('${rid}','withdrawn')">取下げ</button>`);
+  btns.push(`<button class="btn" onclick="App.print('${rid}')">企画書をPDFで保存</button>`);
+  btns.push(`<button class="btn" onclick="App.copy('${rid}')">複製して新規作成</button>`);
+  if ((mine && r.status === "draft") || me.isAdmin) btns.push(`<button class="btn ng" onclick="App.del('${rid}')">削除${mine && r.status === "draft" ? "" : "（管理者）"}</button>`);
+
+  closeModal();
+  const m = document.createElement("div");
+  m.className = "modal-bg"; m.id = "modal";
+  m.onclick = e => { if (e.target === m) m.remove(); };
+  m.innerHTML = `<div class="modal">
+    <div class="inline" style="justify-content:space-between"><span class="muted" style="font-size:13px">${esc(r.no)}／${r.fiscalYear}年度</span><div class="inline">${badge(r)}<button class="btn sm" onclick="App.close()" aria-label="閉じる">閉じる</button></div></div>
+    <h2 class="title">${esc(r.title)}</h2>
+    <dl><dt>PM</dt><dd>${esc(d.pmName)}${d.pmFaculty ? `　${esc(d.pmFaculty)}` : ""}${d.pmStudentId ? `　${esc(d.pmStudentId)}` : ""}</dd>
+    <dt>作成者</dt><dd>${esc(r.applicantName)}（${esc(r.applicantEmail)}）</dd>
+    <dt>提出日</dt><dd>${r.submittedAt ? fmt(r.submittedAt) : "未提出（下書き）"}</dd>${row("共催・協力", d.partners)}</dl>
+    <label>承認状況</label><div class="route">${appr}</div>
+    ${block("企画の目的・背景", [row("目的", d.purpose), row("背景", d.background)])}
+    ${block("企画内容", [row("日程", d.schedule), row("場所", d.place), row("準備・撤収日", d.prepDays), row("内容詳細", d.detail), row("タイムテーブル", d.timetable)])}
+    ${block("動員・運営体制", [row("必要人数", d.headcount != null ? d.headcount + "人" : ""), row("役割分担", d.roles), row("委員長へ", d.reqChair), row("副委員長へ", d.reqVice), row("情報宣伝へ", d.reqPR), row("会計へ", d.reqAccounting), row("その他", d.reqOther)])}
+    ${block("使用備品・設備", [row("使用予定備品", d.equipment), row("設備・施設", d.facilities)])}
+    ${block("リスク・対策", (d.risks || []).map((x, i) => `<dt>リスク${i + 1}</dt><dd>${esc(x.risk)}<div class="sub" style="margin-top:2px">対策：${esc(x.measure) || "—"}</div></dd>`))}
+    ${block("広報計画", [row("広報手段", d.prMethod), row("広報内容", d.prContent), row("学生課へ", d.prToOffice), row("情報宣伝へ", d.prToPR)])}
+    ${block("予算・経費", (d.budget || []).length ? [(d.budget || []).map(x => `<dt>${esc(x.item) || "—"}</dt><dd class="num" style="text-align:left">${yen(x.amount)}</dd>`).join("") + `<dt><b>予算総額</b></dt><dd class="amount">${yen(d.budgetTotal)}</dd>`] : [])}
+    ${block("添付資料・備考", [row("添付資料", d.attachmentsNote), row("備考", d.remarks)])}
+    <label>添付ファイル</label>${files ? `<div class="files">${files}</div>` : `<div class="muted" style="font-size:13px">なし</div>`}
+    <label>履歴・コメント</label><div class="hist">${r.history.map(h => `<div><b>${esc(h.action)}</b>　${esc(h.byName)}　<span class="muted">${fmt(h.at)}</span>${h.comment ? `<div class="c">${esc(h.comment)}</div>` : ""}</div>`).join("")}</div>
+    ${acts}<div class="actions">${btns.join("")}</div></div>`;
+  document.body.appendChild(m);
+}
+function closeModal() { document.getElementById("modal")?.remove(); }
+
+// ---------- 書類（テンプレートの体裁で印刷 / PDF） ----------
+const SEASON = ["厳寒の候", "余寒の候", "早春の候", "陽春の候", "新緑の候", "初夏の候", "盛夏の候", "残暑の候", "初秋の候", "秋涼の候", "晩秋の候", "師走の候"];
+const DOC_CSS = `@import url("https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&display=swap");
+@page{size:A4;margin:14mm 15mm 14mm}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font-family:"Zen Old Mincho","Hiragino Mincho ProN","Yu Mincho",serif;color:#111;font-size:10.5pt;line-height:1.7;background:#E9ECF1}
+.page{width:210mm;margin:18mm auto 10mm;background:#fff;padding:14mm 15mm;box-shadow:0 4px 24px rgba(0,0,0,.12)}
+@media print{body{background:#fff}.page{margin:0;width:auto;padding:0;box-shadow:none}.noprint{display:none}}
+.runhead{text-align:right;font-size:8.5pt;color:#555;margin-bottom:6mm}
+.addr{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:7mm}
+.addr .to{font-size:11.5pt;white-space:pre-wrap;line-height:1.8}
+.addr .from{text-align:right;font-size:10.5pt;line-height:1.8}
+.date{text-align:right;margin-bottom:4mm}
+h1{text-align:center;font-weight:900;font-size:17pt;letter-spacing:.12em;margin:2mm 0 6mm}
+.greet p{margin:0 0 1.5mm;text-indent:1em}
+.ki{text-align:center;margin:5mm 0 4mm;letter-spacing:.5em}
+table{width:100%;border-collapse:collapse;margin-bottom:4mm;page-break-inside:auto}
+tr{page-break-inside:avoid}
+td,th{border:.7pt solid #333;padding:1.8mm 2.6mm;vertical-align:top;text-align:left;font-weight:400}
+.sec{width:9mm;writing-mode:vertical-rl;text-align:center;vertical-align:middle;letter-spacing:.25em;font-weight:700;background:#EEF2EF;padding:2mm 0}
+.k{width:34mm;background:#F6F7F6;vertical-align:middle}
+.k2{width:22mm;background:#FAFAFA;vertical-align:middle}
+.v{white-space:pre-wrap;word-break:break-word}
+.tall{min-height:22mm;height:22mm}
+.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.note{font-size:9pt;margin:3mm 0 1.5mm}
+.kes{margin-top:6mm}
+.kes td{text-align:center;vertical-align:middle;padding:1mm}
+.kes .h{font-size:9pt;background:#F6F7F6}
+.kes .lab{width:30mm;font-size:9pt;line-height:1.4}
+.kes .b{height:22mm}
+.hanko{width:18mm;height:18mm;margin:auto;border-radius:50%;border:1.6pt double #C7302B;color:#C7302B;display:flex;flex-direction:column;align-items:center;justify-content:center;transform:rotate(-8deg);line-height:1.15;font-family:"Zen Kaku Gothic New",sans-serif}
+.hanko .r{font-size:5.5pt}.hanko .nm{font-family:"Zen Old Mincho",serif;font-weight:900;font-size:9.5pt;margin:.4mm 0}.hanko .d{font-size:5.5pt}
+.foot{margin-top:6mm;font-size:7.5pt;color:#888;text-align:right;font-family:"Zen Kaku Gothic New",sans-serif}
+.draft{position:fixed;top:40%;left:0;right:0;text-align:center;font-size:72pt;color:rgba(199,48,43,.10);transform:rotate(-20deg);pointer-events:none;font-weight:900;letter-spacing:.3em}
+.noprint{position:fixed;top:12px;right:12px;display:flex;gap:8px;z-index:2}
+.noprint button{font:13px "Zen Kaku Gothic New",sans-serif;padding:8px 14px;border-radius:6px;border:1px solid #CDD3DE;background:#fff;cursor:pointer}
+.noprint button.p{background:#1F3B2F;color:#fff;border-color:#1F3B2F}`;
+function openDoc(title, body, auto) {
+  const w = window.open("", "_blank");
+  if (!w) return toast("ポップアップがブロックされました。許可してから再度お試しください");
+  w.document.write(`<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>${esc(title)}</title><style>${DOC_CSS}</style></head><body>
+  <div class="noprint"><button class="p" onclick="print()">PDFで保存 / 印刷</button><button onclick="close()">閉じる</button></div>
+  ${body}
+  ${auto ? `<script>document.fonts.ready.then(()=>setTimeout(()=>print(),250))<\/script>` : ""}</body></html>`);
+  w.document.close();
+}
+function hanko(a, role) {
+  if (!a) return "";
+  const d = new Date(a.at);
+  return `<div class="hanko"><span class="r">${ROLES[role]}</span><span class="nm">${esc(String(a.byName || "").split(/[\s　]/)[0].slice(0, 4))}</span><span class="d">${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}</span></div>`;
+}
+function docHtml(r) {
+  const d = r.data || {}, doc = S.doc;
+  const when = r.submittedAt ? new Date(r.submittedAt) : new Date();
+  const v = (x, cls = "") => `<td class="v ${cls}" colspan="COLS">${esc(x ?? "")}</td>`;
+  // 表：左に縦書きの大見出し、2列目に項目名
+  const tbl = (name, rows) => `<table>${rows.map((rw, i) => `<tr>${i === 0 ? `<th class="sec" rowspan="${rows.length}">${name}</th>` : ""}${rw}</tr>`).join("")}</table>`;
+  const kv = (k, x, cls) => `<th class="k">${k}</th>${v(x, cls).replace("COLS", 2)}`;
+  const kv2 = (k1, k2, x, cls) => `${k1 !== null ? `<th class="k" ${k1.rs ? `rowspan="${k1.rs}"` : ""}>${k1.t}</th>` : ""}<th class="k2">${k2}</th>${v(x, cls).replace("COLS", 1)}`;
+  const risks = (d.risks || []).length ? d.risks : [{ risk: "", measure: "" }];
+  const budget = (d.budget || []).length ? d.budget : [{ item: "", amount: null }];
+  return `<div class="page">${r.status === "draft" ? `<div class="draft">下書き</div>` : ""}
+    <div class="runhead">学生自治会執行委員会「${esc(r.title)}」企画書</div>
+    <div class="date">${jdate(when)}</div>
+    <div class="addr"><div class="to">${esc(doc.addressee)}</div><div class="from">${esc(doc.org)}<br>${esc(doc.chairTitle)}　${esc(doc.chairName)}</div></div>
+    <h1>「${esc(r.title)}」企画書</h1>
+    <div class="greet"><p>${SEASON[when.getMonth()]}、ますますご健勝のこととお慶び申し上げます。日頃は私たち学生自治会の活動にご理解・ご協力ありがとうございます。</p>
+    <p>さて、この度学生自治会主催で開催させていただきます「${esc(r.title)}」について主な概要をご報告させていただきます。ご検討宜しくお願い致します。</p></div>
+    <div class="ki">記</div>
+    ${tbl("基本情報", [kv("プロジェクト名", r.title), kv("提出日", r.submittedAt ? jdate(when) : ""),
+      kv2({ t: "PM情報", rs: 3 }, "氏名", d.pmName), kv2(null, "学部学科<br>（学年）", d.pmFaculty), kv2(null, "学籍番号", d.pmStudentId), kv("共催・協力団体<br>（任意）", d.partners)])}
+    ${tbl("企画の目的・背景", [kv("目的", d.purpose, "tall"), kv("背景", d.background, "tall")])}
+    ${tbl("企画内容", [kv("日程", d.schedule), kv("場所", d.place), kv("準備・撤収日", d.prepDays), kv("内容詳細", d.detail, "tall"), kv("タイムテーブル", d.timetable, "tall")])}
+    ${tbl("動員・運営体制", [kv("必要人数", d.headcount != null ? `合計：${d.headcount}人` : "合計：　人"), kv("役割分担", d.roles),
+      kv2({ t: "各役職依頼", rs: 5 }, "委員長", d.reqChair), kv2(null, "副委員長", d.reqVice), kv2(null, "情報宣伝", d.reqPR), kv2(null, "会計", d.reqAccounting), kv2(null, "その他", d.reqOther)])}
+    ${tbl("使用備品・設備", [kv("使用予定備品", d.equipment), kv("予定設備・施設", d.facilities)])}
+    <div class="note">※災害や大規模事故等、大学全体の安全対応は学生課の指示に従います。</div>
+    <table>${risks.map((x, i) => `<tr>${i === 0 ? `<th class="sec" rowspan="${risks.length}">リスク・対策</th>` : ""}<th class="k2">想定リスク</th><td class="v" style="width:40%">${esc(x.risk)}</td><th class="k2">対策</th><td class="v">${esc(x.measure)}</td></tr>`).join("")}</table>
+    <div class="note">※本欄はPMが「どのような広報を希望するか」を記載します。実際の実施可否・内容決定は、情報宣伝担当者が確認・調整の上、決定されます。</div>
+    ${tbl("広報計画", [kv("広報手段", d.prMethod), kv("広報内容", d.prContent), kv("学生課への依頼", d.prToOffice), kv("情報宣伝への依頼", d.prToPR)])}
+    <table><tr><th class="sec" rowspan="${budget.length + 2}">予算・経費</th><th class="k">予算総額</th><td colspan="2" class="n" style="font-weight:700">${d.budgetTotal != null ? Number(d.budgetTotal).toLocaleString("ja-JP") : "　"} 円</td></tr>
+      <tr><th class="k" rowspan="${budget.length + 1}">内訳</th><th class="k2" style="text-align:center">品目</th><th class="k2" style="text-align:center;width:35mm">金額</th></tr>
+      ${budget.map(x => `<tr><td class="v">${esc(x.item)}</td><td class="n">${x.amount != null && x.amount !== "" ? Number(x.amount).toLocaleString("ja-JP") + " 円" : ""}</td></tr>`).join("")}</table>
+    <div class="note">※添付資料がある場合は、「別紙○○」とし、資料名・簡単な内容を記載してください。</div>
+    <table><tr><th class="sec">添付資料</th><td class="v tall">${esc(d.attachmentsNote)}</td></tr></table>
+    <table><tr><th class="sec">備考</th><td class="v tall">${esc(d.remarks)}</td></tr></table>
+    <table class="kes"><tr><td class="lab h" rowspan="2">決裁欄<br>（学生自治会）</td><td class="h">委員長</td><td class="h">副委員長</td><td class="h">情報宣伝</td><td class="h">会計</td></tr>
+      <tr><td class="b">${hanko(r.approvals?.chair, "chair")}</td><td class="b">${hanko(r.approvals?.vice, "vice")}</td><td class="b"></td><td class="b"></td></tr></table>
+    <table class="kes"><tr><td class="lab h" rowspan="2">決裁欄<br>（名古屋）</td><td class="h">学生部長</td><td class="h">課　　長</td><td class="h">課長補佐</td><td class="h">担当</td><td class="h">受付</td></tr>
+      <tr><td class="b"></td><td class="b"></td><td class="b"></td><td class="b"></td><td class="b"></td></tr></table>
+    <div class="foot">${esc(r.no)}　TANE（企画書システム）より出力　${fmt(Date.now())}</div></div>`;
+}
+function printProp(id) {
+  const r = S.props.find(x => x.id === id); if (!r) return;
+  openDoc(`企画書_${r.title}`, docHtml(r), true);
+}
+function previewForm() {
+  const d = collect();
+  const ed = S.editId && S.props.find(x => x.id === S.editId);
+  const budget = d.budget.filter(x => x.item || x.amount !== "").map(x => ({ item: x.item, amount: x.amount === "" ? null : Number(x.amount) }));
+  const r = { no: ed?.no || "（未保存）", title: d.title || "プロジェクト名", status: "draft", approvals: {}, submittedAt: null,
+    data: { ...d, headcount: d.headcount === "" ? null : Number(d.headcount), risks: d.risks.filter(x => x.risk || x.measure), budget, budgetTotal: budget.reduce((s, x) => s + (x.amount || 0), 0) } };
+  openDoc(`企画書_${r.title}（確認）`, docHtml(r), false);
+}
+
+// ---------- 操作 ----------
+async function save(submit) {
+  const d = collect();
+  if (!d.title.trim()) return toast("プロジェクト名を入力してください");
+  if (submit) {
+    const miss = [["purpose", "目的"], ["schedule", "日程"], ["place", "場所"], ["detail", "内容詳細"]].filter(([k]) => !String(d[k] || "").trim()).map(x => x[1]);
+    if (miss.length) return toast(`「${miss.join("」「")}」を入力してください`);
+    if (!confirm("提出すると委員長・副委員長に通知され、承認が終わるまで編集できなくなります。提出しますか？")) return;
+  }
+  try {
+    busy(); const files = await uploadFiles("f-files");
+    busy(submit ? "提出しています…" : "保存しています…");
+    const out = await api("save", { id: S.editId || undefined, data: d, files, submit, comment: val("f-comment").trim() });
+    if (submit) { S.form = null; S.editId = null; S.tab = "mine"; render(); toast("提出しました"); }
+    else { S.editId = out.savedId; S.form = null; S.form = formFrom(S.props.find(x => x.id === out.savedId)); render(); toast("下書きを保存しました"); }
+  } finally { unbusy(); }
+}
+function formFrom(r) {
+  const d = { ...blank(), ...r.data };
+  d.headcount = d.headcount ?? ""; d.eventDate = d.eventDate || "";
+  d.risks = (d.risks || []).length ? d.risks.map(x => ({ ...x })) : blank().risks;
+  d.budget = (d.budget || []).length ? d.budget.map(x => ({ item: x.item, amount: x.amount ?? "" })) : blank().budget;
+  return d;
+}
+async function act(id, kind) {
+  const label = { approve: "承認", rejected: "却下", returned: "差戻し", withdrawn: "取下げ" }[kind];
+  const comment = val("d-comment").trim();
+  if ((kind === "rejected" || kind === "returned") && !comment) return toast(`${label}の場合はコメントを入力してください`);
+  if (!confirm(`${label}します。よろしいですか？`)) return;
+  await api("act", { id, kind, comment });
+  closeModal(); render(); toast(label + "しました");
+  if (kind === "approve") openDetail(id, true);
+}
+async function comment(id) {
+  const text = val("c-text").trim();
+  if (!text) return toast("コメントを入力してください");
+  await api("comment", { id, text });
+  render(); openDetail(id); toast("コメントしました");
+}
+async function download(id, fileId) {
+  const dec = b => { const bin = atob(b), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); return buf; };
+  let d, parts = [];
+  try {
+    busy("ファイルを準備中…");
+    d = await call("file", { id, fileId });
+    if (d.data) parts.push(dec(d.data));
+    else for (let st = 0; st < d.size; st += d.chunk) {
+      busy(`ファイルを受信中…（${Math.floor(st / d.size * 100)}%）`);
+      parts.push(dec((await call("fileChunk", { id, fileId, start: st })).data));
+    }
+  } finally { unbusy(); }
+  const url = URL.createObjectURL(new Blob(parts, { type: d.mime }));
+  const a = document.createElement("a"); a.href = url; a.download = d.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+async function addUser() { await api("addUser", { email: val("u-email"), role: val("u-role"), type: val("u-type") }); render(); toast("追加しました"); }
+async function setRole(email, role) { await api("setRole", { email, role }); render(); toast(`${email} を${ROLES[role]}に変更しました`); }
+async function delUser(email) {
+  if (!confirm(`${email} を削除します。ログインできなくなります。よろしいですか？`)) return;
+  await api("delUser", { email }); render(); toast("削除しました");
+}
+async function del(id) {
+  if (!confirm("この企画書と添付ファイルを削除します。元に戻せません。よろしいですか？")) return;
+  await api("delete", { id }); closeModal(); if (S.editId === id) { S.editId = null; S.form = null; } render(); toast("削除しました");
+}
+async function saveDoc() {
+  await api("setDoc", { addressee: val("d-addr"), org: val("d-org"), chairTitle: val("d-ct"), chairName: val("d-cn") });
+  render(); toast("書類の設定を保存しました");
+}
+
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+window.addEventListener("beforeunload", e => { if (S.tab === "new" && document.getElementById("f-title")) { const d = collect(); if (d && (d.title || d.purpose || d.detail)) { e.preventDefault(); e.returnValue = ""; } } });
+
+window.App = {
+  logout, open: openDetail, close: closeModal, print: printProp, csv: exportCsv, preview: previewForm,
+  reload: safe(async () => { if (S.tab === "new") collect(); await api("list"); render(); toast("最新の状態にしました"); }),
+  go: k => { if (S.tab === "new") collect(); S.tab = k; closeModal(); render(); window.scrollTo(0, 0); },
+  setF: (k, v) => { S.f[k] = v; render(); },
+  rowAdd: k => { const d = collect(); d[k].push(k === "risks" ? { risk: "", measure: "" } : { item: "", amount: "" }); render(); },
+  rowDel: (k, i) => { const d = collect(); d[k].splice(i, 1); render(); },
+  sum: () => { const t = [...document.querySelectorAll(".bd-a")].reduce((s, el) => s + (Number(el.value) || 0), 0); document.getElementById("f-total").textContent = yen(t); },
+  clearForm: () => { if (confirm("入力内容をすべて消します。よろしいですか？")) { S.form = null; render(); } },
+  cancelEdit: () => { if (confirm("保存していない変更は失われます。編集をやめますか？")) { S.editId = null; S.form = null; S.tab = "mine"; render(); } },
+  edit: id => { const r = S.props.find(x => x.id === id); S.editId = id; S.form = formFrom(r); S.tab = "new"; closeModal(); render(); window.scrollTo(0, 0); },
+  copy: id => { const r = S.props.find(x => x.id === id); S.editId = null; S.form = formFrom(r); S.form.title = r.title + "（コピー）"; S.form.pmName = S.me.name; S.tab = "new"; closeModal(); render(); window.scrollTo(0, 0); toast("内容を複製しました。日程などを直して保存してください"); },
+  save: safe(save), act: safe(act), comment: safe(comment), dl: safe(download),
+  addUser: safe(addUser), setRole: safe(setRole), delUser: safe(delUser), del: safe(del), saveDoc: safe(saveDoc),
+  backup: safe(async () => { await api("backup"); render(); toast("バックアップしました"); }),
+};
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
+boot();
+</script>
+</body>
+</html>
