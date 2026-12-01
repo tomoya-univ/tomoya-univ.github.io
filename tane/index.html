@@ -386,7 +386,7 @@ function render() {
       <nav>${tabs.map(([k, l]) => `<button class="${S.tab === k ? "active" : ""}" onclick="App.go('${k}')">${l}</button>`).join("")}</nav>
       <div class="me"><div class="n">${esc(me.name)}</div><div class="r">${ROLES[me.role]}${me.isAdmin ? "・管理者" : ""}</div><button onclick="App.logout()">ログアウト</button></div>
     </aside><div class="content">
-      <div class="topbar"><h1>${titles[S.tab]}</h1><div class="inline"><button class="btn sm" onclick="App.reload()">最新にする</button><button class="btn sm only-sm" onclick="App.logout()">ログアウト</button></div></div>
+      <div class="topbar"><h1>${titles[S.tab]}</h1><div class="inline"><a class="btn sm" href="../tobira/">ポータル</a><button class="btn sm" onclick="App.reload()">最新にする</button><button class="btn sm only-sm" onclick="App.logout()">ログアウト</button></div></div>
       <main>${body}</main></div></div>`;
 }
 

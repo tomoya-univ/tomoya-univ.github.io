@@ -346,7 +346,7 @@ function render() {
       <nav><button class="active">メンバーと役職</button>${APPS.map(a => `<button onclick="window.open('${a.url}','_blank')">${a.name} を開く</button>`).join("")}</nav>
       <div class="me"><div class="n">${esc(S.me.name || S.me.email)}</div><div class="r">管理者</div><button onclick="App.logout()">ログアウト</button></div>
     </aside><div class="content">
-      <div class="topbar"><h1>メンバーと役職</h1><div class="inline"><button class="btn sm" onclick="App.reload()">最新にする</button><button class="btn sm only-sm" onclick="App.logout()">ログアウト</button></div></div>
+      <div class="topbar"><h1>メンバーと役職</h1><div class="inline"><a class="btn sm" href="../tobira/">ポータル</a><button class="btn sm" onclick="App.reload()">最新にする</button><button class="btn sm only-sm" onclick="App.logout()">ログアウト</button></div></div>
       <main>${status ? `<div class="note" style="margin:0 0 16px">${status}</div>` : ""}
       <div class="card"><h2>メンバーを追加</h2>
         <p class="muted" style="margin:0;font-size:13px">メールアドレスは改行で区切ると複数まとめて追加できます。使うアプリだけ役職を選んでください。Googleグループのアドレスを入れると、グループのメンバー全員が使えます。</p>
