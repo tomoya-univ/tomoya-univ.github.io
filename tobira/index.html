@@ -293,8 +293,9 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch { return null; } }
 
 async function call(app) {
-  const res = await fetch(app.api, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, action: "list", payload: {} }) });
+  const res = await fetch(app.api, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action: "list", payload: {} }) });
   const j = await res.json();
+  if (j.session) localStorage.setItem("jichi_session", j.session);
   if (!j.ok) throw new Error(j.error);
   return j.data;
 }
@@ -304,21 +305,24 @@ function waitGis() { return new Promise(r => { const t = setInterval(() => { if 
 async function boot() {
   await waitGis();
   google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => onToken(r.credential), auto_select: true });
+  if (localStorage.getItem("jichi_session")) return onToken(null);
   const saved = sessionStorage.getItem("idt_tobira"), p = saved && jwt(saved);
   if (p && p.exp * 1000 > Date.now() + 60000) return onToken(saved);
   renderLogin();
 }
 async function onToken(t) {
-  S.token = t; S.me = jwt(t);
+  S.token = t; S.me = jwt(t) || {};
   $app.innerHTML = `<div class="center muted">確認しています…</div>`;
   await Promise.all(APPS.map(a => call(a).then(d => { S.data[a.key] = d; delete S.err[a.key]; }).catch(e => { delete S.data[a.key]; S.err[a.key] = e.message; })));
-  if (APPS.some(a => (S.err[a.key] || "").startsWith("AUTH"))) { sessionStorage.removeItem("idt_tobira"); return renderLogin("ログインの有効期限が切れました。もう一度ログインしてください。"); }
+  if (APPS.some(a => (S.err[a.key] || "").startsWith("AUTH"))) { sessionStorage.removeItem("idt_tobira"); localStorage.removeItem("jichi_session"); return renderLogin("ログインの有効期限が切れました。もう一度ログインしてください。"); }
   if (!APPS.some(a => S.data[a.key])) return renderDenied();
+  { const m = APPS.map(a => S.data[a.key]?.me).find(Boolean); S.me = { email: m.email, name: m.name }; }
   // 同じタブで各アプリを開いたとき、ログインし直さなくて済むように共有する
-  ["idt_tobira", ...APPS.map(a => a.store), KAGI.store].forEach(k => sessionStorage.setItem(k, t));
+  if (t) ["idt_tobira", ...APPS.map(a => a.store), KAGI.store].forEach(k => sessionStorage.setItem(k, t));
   render();
 }
 function logout() {
+  localStorage.removeItem("jichi_session");
   ["idt_tobira", ...APPS.map(a => a.store), KAGI.store].forEach(k => sessionStorage.removeItem(k));
   S.token = null; S.data = {}; google.accounts.id.disableAutoSelect(); renderLogin();
 }
@@ -381,7 +385,7 @@ function render() {
     </div>
     ${LINKS.length ? `<div class="sec-t">ほかのサービス</div><div class="apps">${LINKS.map(l => card(l, true, "別のタブで開きます ↗", [])).join("")}</div>` : ""}
     ${isAdmin ? `<div class="sec-t">管理者メニュー</div><div class="apps">${card(KAGI, true, "管理者のみ", [])}</div>` : ""}
-    <p class="muted" style="font-size:12px;margin-top:28px">アプリはこのタブで開きます。ポータルでログインしていれば、各アプリでログインし直す必要はありません（ブラウザの「戻る」でここに戻れます）。</p></div>`;
+    <p class="muted" style="font-size:12px;margin-top:28px">一度ログインすると、このブラウザでは30日間ログインしたままになり、HANKO・TANE・UTSUSU・KAGIにもそのまま入れます。共用のパソコンでは使い終わったら「ログアウト」してください。</p></div>`;
 }
 
 window.App = { logout };

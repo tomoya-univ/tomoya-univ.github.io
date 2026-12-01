@@ -296,11 +296,12 @@ async function api(action, payload = {}, msg) {
   if (inFlight) throw null;
   inFlight = true; busy(msg);
   try {
-    const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, action, payload }) });
+    const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action, payload }) });
     const j = await res.json();
+    if (j.session) localStorage.setItem("jichi_session", j.session);
     if (!j.ok) {
       if (j.error.startsWith("AUTH")) { logout(); throw new Error("ログインの有効期限が切れました。もう一度ログインしてください"); }
-      if (j.error === "NOT_MEMBER") { renderDenied(jwt(S.token)?.email); throw null; }
+      if (j.error === "NOT_MEMBER") { renderDenied(jwt(S.token)?.email || "このアカウント"); throw null; }
       throw new Error(j.error);
     }
     if (j.data?.me) { S.me = j.data.me; S.users = j.data.users; S.shoots = j.data.shoots; S.doc = j.data.doc; S.audit = j.data.audit; S.lastBackup = j.data.lastBackup; }
@@ -411,12 +412,13 @@ function waitGis() { return new Promise(r => { const t = setInterval(() => { if 
 async function boot() {
   await waitGis();
   google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => onToken(r.credential), auto_select: true });
+  if (localStorage.getItem("jichi_session")) return onToken(null);
   const saved = sessionStorage.getItem("idt_utsusu"), p = saved && jwt(saved);
   if (p && p.exp * 1000 > Date.now() + 60000) return onToken(saved);
   renderLogin();
 }
 const onToken = safe(async t => { S.token = t; sessionStorage.setItem("idt_utsusu", t); await api("list"); render(); });
-function logout() { S.token = null; S.me = null; sessionStorage.removeItem("idt_utsusu"); google.accounts.id.disableAutoSelect(); closeModal(); renderLogin(); }
+function logout() { localStorage.removeItem("jichi_session"); S.token = null; S.me = null; sessionStorage.removeItem("idt_utsusu"); google.accounts.id.disableAutoSelect(); closeModal(); renderLogin(); }
 function renderLogin() {
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2 class="brandname">UTSUSU</h2><div class="tag">撮影許諾書システム</div>
     <p>自治会メンバーの方は、登録されたGoogleアカウントでログインしてください。<br>撮影に協力いただく方は、担当者が表示するQRコードを読み取ってください。</p><div id="gbtn"></div></div></div>`;
