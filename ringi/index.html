@@ -8,10 +8,10 @@
 <meta name="theme-color" content="#1B2540">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="稟議">
+<meta name="apple-mobile-web-app-title" content="HANKO">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
-<title>稟議承認システム</title>
+<title>HANKO｜稟議承認システム</title>
 <script src="https://accounts.google.com/gsi/client" async></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -40,7 +40,7 @@ a{color:var(--ai)}
 .side{background:var(--ink);color:#C9D1E6;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;padding:22px 14px}
 .brand{display:flex;align-items:center;gap:10px;padding:0 8px 22px}
 .brand .seal{width:38px;height:38px;border-radius:50%;border:2px solid var(--shu);color:var(--shu);display:grid;place-items:center;font-family:var(--mincho);font-weight:900;font-size:18px;background:#fff;transform:rotate(-8deg)}
-.brand b{font-family:var(--mincho);font-weight:900;color:#fff;font-size:17px;letter-spacing:.08em}
+.brand b{font-family:var(--mincho);font-weight:900;color:#fff;font-size:18px;letter-spacing:.14em}
 .brand small{display:block;font-size:11px;color:#8E98B5;letter-spacing:.02em;font-weight:400}
 .side nav{display:flex;flex-direction:column;gap:2px}
 .side nav button{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-radius:8px;color:#C9D1E6;font-size:14px}
@@ -171,6 +171,8 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .login{width:100%;max-width:400px;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:44px 32px 36px}
 .login .seal{width:84px;height:84px;margin:0 auto 18px;border-radius:50%;border:3px double var(--shu);color:var(--shu);display:grid;place-items:center;font-family:var(--mincho);font-weight:900;font-size:34px;background:var(--shu-soft);transform:rotate(-8deg)}
 .login h2{font-family:var(--mincho);font-weight:900;font-size:24px;margin:0 0 6px;letter-spacing:.06em}
+.login h2.brandname{font-size:34px;letter-spacing:.22em;margin:0 0 2px;padding-left:.22em}
+.login .tag{font-size:12.5px;color:var(--ink-2);letter-spacing:.1em;margin-bottom:18px}
 .login p{color:var(--muted);font-size:13.5px;margin:0 0 22px}
 #gbtn{display:flex;justify-content:center}
 
@@ -320,7 +322,7 @@ function logout() {
 }
 function renderLogin() {
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal">稟</div>
-    <h2>稟議承認システム</h2>
+    <h2 class="brandname">HANKO</h2><div class="tag">稟議承認システム</div>
     <p>登録されたGoogleアカウントでログインしてください</p><div id="gbtn"></div></div></div>`;
   google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
   google.accounts.id.prompt();
@@ -381,7 +383,7 @@ function render() {
 
   const titles = { inbox: "承認待ち", mine: "自分の申請", new: S.editId ? "修正して再申請" : "新規申請", all: "すべての申請", dash: "集計", budget: "予算", users: "ユーザー管理" };
   $app.innerHTML = `<div class="shell"><aside class="side">
-      <div class="brand"><span class="seal">稟</span><div><b>稟議</b><small>承認システム</small></div></div>
+      <div class="brand"><span class="seal">稟</span><div><b>HANKO</b><small>稟議承認システム</small></div></div>
       <nav>${tabs.map(([k, l]) => `<button class="${S.tab === k ? "active" : ""}" onclick="App.go('${k}')">${l}</button>`).join("")}</nav>
       <div class="me"><div class="n">${esc(me.name)}</div><div class="r">${ROLES[me.role]}${me.isAdmin ? "・管理者" : ""}</div><button onclick="App.logout()">ログアウト</button></div>
     </aside><div class="content">
@@ -399,7 +401,7 @@ function table(list) {
   return `<table><thead><tr><th class="hide-sm">申請番号</th><th>件名</th><th class="hide-sm">申請者</th><th class="num">金額</th><th>状態</th><th class="hide-sm">申請日</th></tr></thead><tbody>
   ${list.map(r => `<tr class="row" onclick="App.open('${esc(r.id)}')"><td class="hide-sm">${esc(r.no)}</td>
     <td><span style="font-weight:500">${esc(r.title)}</span>${r.attachments?.length ? `<span class="clip">添付${r.attachments.length}</span>` : ""}${dueTag(r)}<div class="sub">${esc(r.category)}／${r.fiscalYear}年度${isClosed(r.fiscalYear) ? `<span class="lock">締め済</span>` : ""}</div></td>
-    <td class="hide-sm">${esc(r.applicantName)}</td><td class="num">${yen(r.amount)}${r.actualAmount != null ? `<div class="sub">実額 ${yen(r.actualAmount)}</div>` : ""}</td><td>${badge(r)}</td>
+    <td class="hide-sm" style="white-space:nowrap">${esc(r.applicantName)}</td><td class="num">${yen(r.amount)}${r.actualAmount != null ? `<div class="sub">実額 ${yen(r.actualAmount)}</div>` : ""}</td><td>${badge(r)}</td>
     <td class="hide-sm">${fmtD(r.createdAt)}</td></tr>`).join("")}</tbody></table>`;
 }
 
@@ -723,7 +725,7 @@ function printReq(id) {
     <h2>経過</h2>
     <table class="log"><thead><tr><th style="width:34mm">日時</th><th style="width:34mm">内容</th><th style="width:28mm">担当</th><th>コメント</th></tr></thead><tbody>
     ${r.history.map(h => `<tr><td>${fmt(h.at)}</td><td>${esc(h.action)}</td><td>${esc(h.byName)}</td><td class="c">${esc(h.comment || "")}</td></tr>`).join("")}</tbody></table>
-    <div class="foot"><span>稟議承認システムより出力</span><span>出力日時 ${fmt(Date.now())}</span></div></div>`);
+    <div class="foot"><span>HANKO（稟議承認システム）より出力</span><span>出力日時 ${fmt(Date.now())}</span></div></div>`);
 }
 
 // ---------- 年度の会計報告書 ----------
@@ -760,7 +762,7 @@ function annualReport(y) {
     ${used.length ? `<table class="grid"><thead><tr><th>申請番号</th><th>申請日</th><th>件名</th><th>費目</th><th>購入先</th><th>支払方法</th><th class="n">金額</th><th>状態</th></tr></thead><tbody>
     ${used.map(r => `<tr><td style="white-space:nowrap">${esc(r.no)}</td><td style="white-space:nowrap">${fmtD(r.createdAt)}</td><td>${esc(r.title)}</td><td class="nw">${esc(r.category)}</td><td>${esc(r.vendor || "")}</td><td class="nw">${esc(r.payMethod || "")}</td><td class="n">${yen(cost(r))}</td><td style="white-space:nowrap">${STATUS[r.status]}</td></tr>`).join("")}</tbody>
     <tfoot><tr><td colspan="6">合計</td><td class="n">${yen(tu)}</td><td></td></tr></tfoot></table>` : "<p>執行明細はありません。</p>"}
-    <div class="foot"><span>稟議承認システムより出力</span><span>出力日時 ${fmt(Date.now())}</span></div></div>`);
+    <div class="foot"><span>HANKO（稟議承認システム）より出力</span><span>出力日時 ${fmt(Date.now())}</span></div></div>`);
 }
 
 // ---------- 操作 ----------
