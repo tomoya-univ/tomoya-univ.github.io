@@ -722,7 +722,7 @@ const reopen = () => { const v = S.view; if (!v) return; ({ org: openOrg, contac
 // ---------- 入力フォーム ----------
 const BLANK = {
   org: () => ({ name: "", kana: "", cat: S.cat || "sponsor", sub: "", address: "", phone: "", email: "", url: "", owner: S.me.email, tags: "", note: "" }),
-  contact: () => ({ orgId: "", cat: S.cat || "sponsor", name: "", kana: "", title: "", dept: "", email: "", phone: "", gradYear: "", owner: S.me.email, note: "" }),
+  contact: () => ({ orgId: "", cat: S.cat || "sponsor", lastName: "", firstName: "", lastKana: "", firstKana: "", title: "", dept: "", email: "", phone: "", gradYear: "", owner: S.me.email, note: "" }),
   deal: () => ({ orgId: "", contactId: "", title: "", event: "", stage: "lead", amount: "", kind: "cash", goods: "", owner: S.me.email, expected: "", thanks: false, note: "" }),
   act: () => { const n = new Date(); return { orgId: "", contactId: "", dealId: "", type: "meeting", at: `${ymd(n)}T${pad(n.getHours())}:${pad(n.getMinutes())}`, summary: "", detail: "", by: S.me.email }; },
   task: () => ({ orgId: "", contactId: "", dealId: "", title: "", due: addDays(today(), 7), assignee: S.me.email, note: "" })
@@ -741,6 +741,10 @@ function editForm(kind, id) {
   const data = Object.assign(BLANK[kind](), r);
   if (kind === "act") data.at = String(r.at || "").replace(" ", "T");
   if (kind === "deal") data.amount = r.amount ? String(r.amount) : "";
+  if (kind === "contact" && !r.lastName && !r.firstName) {   // 姓・名を分ける前に登録した人は、空白で区切って分ける
+    const sp = s => String(s || "").trim().split(/[\s　]+/); const n = sp(r.name), k = sp(r.kana);
+    Object.assign(data, { lastName: n.shift() || "", firstName: n.join(" "), lastKana: k.shift() || "", firstKana: k.join(" ") });
+  }
   S.form = { kind, id, data, back: S.view };
   renderForm();
 }
@@ -766,7 +770,7 @@ function renderForm() {
   if (k === "org") body = `<div class="fgrid">${inp("name", "団体名", { req: true, full: true, ph: "例：株式会社〇〇／名古屋学院大学 学生課" })}${inp("kana", "よみがな", { ph: "並び替え・検索に使います" })}${sel("cat", "区分", S.cats)}
     ${inp("sub", "業種・部署", { ph: "例：飲食／学生課" })}${inp("phone", "電話", { type: "tel" })}${inp("email", "代表メール", { type: "email" })}${inp("url", "ホームページ", { type: "url" })}${inp("address", "住所", { full: true })}
     <div class="full">${memberField("owner", "自治会の担当")}</div>${inp("tags", "タグ", { full: true, ph: "例：学園祭, 地域, 毎年協賛（カンマ区切り）" })}${inp("note", "メモ", { area: true, full: true, rows: 4 })}</div>`;
-  if (k === "contact") body = `<div class="fgrid"><div class="full">${orgField(false)}</div>${inp("name", "氏名", { req: true })}${inp("kana", "よみがな")}${inp("title", "役職")}${inp("dept", "部署")}
+  if (k === "contact") body = `<div class="fgrid"><div class="full">${orgField(false)}</div>${inp("lastName", "姓", { req: true, ac: "family-name", ph: "例：山田" })}${inp("firstName", "名", { ac: "given-name", ph: "例：太郎" })}${inp("lastKana", "せい（よみがな）", { ph: "例：やまだ" })}${inp("firstKana", "めい（よみがな）", { ph: "例：たろう" })}${inp("title", "役職")}${inp("dept", "部署")}
     ${inp("email", "メール", { type: "email" })}${inp("phone", "電話", { type: "tel" })}${d.orgId ? "" : sel("cat", "区分", S.cats)}${(d.cat === "alumni" || !d.orgId) ? inp("gradYear", "卒業年度", { ph: "例：2022年度" }) : ""}
     <div class="full">${memberField("owner", "自治会の担当")}</div>${inp("note", "メモ", { area: true, full: true, rows: 4, ph: "人柄・好きな連絡手段・引き継ぎで伝えたいことなど" })}</div>`;
   if (k === "deal") body = `<div class="fgrid"><div class="full">${orgField(true)}</div>${inp("title", "件名", { req: true, full: true, ph: "例：学園祭パンフレット広告" })}${inp("event", "対象の企画", { ph: "例：第60回 学園祭" })}${sel("stage", "段階", S.stages)}
@@ -807,7 +811,7 @@ function adminView() {
       <td><select onchange="App.setRole('${esc(u.email)}',this.value)" style="max-width:130px">${opts(u.role)}</select></td>
       <td style="text-align:right">${u.email === S.me.email ? "" : `<button class="btn sm ng" onclick="App.delUser('${esc(u.email)}')">削除</button>`}</td></tr>`).join("")}</tbody></table></div>
   <div class="card"><h2>一括登録</h2>
-    <p class="muted" style="margin:0;font-size:13px">名刺の一覧や過去の協賛先リストを、表計算ソフトからコピーして貼り付けると、団体と連絡先をまとめて登録できます。1行目に見出しを入れてください（使える見出し：<b>団体名・区分・業種・住所・団体電話・ホームページ・氏名・よみがな・役職・部署・メール・電話・卒業年度・メモ</b>）。区分は「協賛」「学内」「外部」「OB」のどれかの言葉が入っていれば判別します。同じ団体名の行は1つの団体にまとめます。</p>
+    <p class="muted" style="margin:0;font-size:13px">名刺の一覧や過去の協賛先リストを、表計算ソフトからコピーして貼り付けると、団体と連絡先をまとめて登録できます。1行目に見出しを入れてください（使える見出し：<b>団体名・区分・業種・住所・団体電話・ホームページ・姓・名・せい・めい・役職・部署・メール・電話・卒業年度・メモ</b>。姓と名が1つの列（「氏名」「よみがな」）のときは、間の空白で分けます）。区分は「協賛」「学内」「外部」「OB」のどれかの言葉が入っていれば判別します。同じ団体名の行は1つの団体にまとめます。</p>
     <textarea id="imp" style="min-height:120px;margin-top:10px;font-family:ui-monospace,monospace;font-size:12.5px" placeholder="団体名	区分	氏名	役職	メール&#10;株式会社〇〇	協賛	山田 太郎	広報部長	yamada@example.com"></textarea>
     <div class="actions"><button class="btn" onclick="App.impPreview()">確認する</button></div><div id="impv"></div></div>
   <div class="card"><h2>書き出し</h2><p class="muted" style="margin:0 0 10px;font-size:13px">Excel で開ける CSV 形式で保存します。</p>
@@ -833,15 +837,15 @@ function parseTable(text) {
   return rows.filter(r => r.some(c => c.trim()));
 }
 const IMP_COLS = { "団体名": "org", "団体": "org", "会社名": "org", "区分": "cat", "業種": "sub", "部署名": "dept", "住所": "address", "団体電話": "orgPhone", "代表電話": "orgPhone", "ホームページ": "url", "URL": "url",
-  "氏名": "name", "名前": "name", "担当者": "name", "よみがな": "kana", "ふりがな": "kana", "フリガナ": "kana", "役職": "title", "部署": "dept", "メール": "email", "メールアドレス": "email", "電話": "phone", "電話番号": "phone", "携帯": "phone", "卒業年度": "gradYear", "メモ": "note", "備考": "note" };
+  "氏名": "name", "名前": "name", "担当者": "name", "よみがな": "kana", "ふりがな": "kana", "フリガナ": "kana", "姓": "lastName", "名": "firstName", "せい": "lastKana", "めい": "firstKana", "セイ": "lastKana", "メイ": "firstKana", "役職": "title", "部署": "dept", "メール": "email", "メールアドレス": "email", "電話": "phone", "電話番号": "phone", "携帯": "phone", "卒業年度": "gradYear", "メモ": "note", "備考": "note" };
 const catOf = s => /協賛|スポンサ|企業/.test(s) ? "sponsor" : /学内|教職員|大学職員|部署/.test(s) ? "campus" : /OB|OG|卒業/.test(s) ? "alumni" : /外部|他大学|団体/.test(s) ? "external" : "";
 let IMP = [];
 function impPreview() {
   const t = parseTable(val("imp"));
   if (t.length < 2) return toast("見出しの行と、1行以上のデータを貼り付けてください");
   const keys = t[0].map(h => IMP_COLS[h.trim()] || null);
-  if (!keys.includes("org") && !keys.includes("name")) return toast("「団体名」か「氏名」の見出しが見つかりません");
-  IMP = t.slice(1).map(r => { const o = {}; keys.forEach((k, i) => { if (k) o[k] = (r[i] || "").trim(); }); o.cat = catOf(o.cat || "") || "sponsor"; return o; }).filter(o => o.org || o.name);
+  if (!keys.includes("org") && !keys.includes("name") && !keys.includes("lastName")) return toast("「団体名」か「氏名」（または「姓」）の見出しが見つかりません");
+  IMP = t.slice(1).map(r => { const o = {}; keys.forEach((k, i) => { if (k) o[k] = (r[i] || "").trim(); }); o.cat = catOf(o.cat || "") || "sponsor"; if (!o.name && (o.lastName || o.firstName)) o.name = [o.lastName, o.firstName].filter(Boolean).join(" "); return o; }).filter(o => o.org || o.name);
   const newOrgs = [...new Set(IMP.map(o => o.org).filter(n => n && !S.orgs.some(x => x.name === n)))];
   document.getElementById("impv").innerHTML = `<div class="note" style="margin-top:12px">${IMP.length}行を読み取りました。新しい団体 ${newOrgs.length}件・連絡先 ${IMP.filter(o => o.name).length}人を登録します。${t[0].filter(h => !IMP_COLS[h.trim()]).length ? `<br>使わない列：${esc(t[0].filter(h => !IMP_COLS[h.trim()]).join("、"))}` : ""}</div>
     <div style="overflow:auto;max-height:240px;margin-top:8px"><table class="wide"><thead><tr><th>団体名</th><th>区分</th><th>氏名</th><th>役職</th><th>メール</th></tr></thead><tbody>${IMP.slice(0, 50).map(o => `<tr><td>${esc(o.org)}</td><td>${esc(S.cats[o.cat])}</td><td>${esc(o.name)}</td><td>${esc(o.title)}</td><td>${esc(o.email)}</td></tr>`).join("")}</tbody></table></div>
@@ -851,7 +855,7 @@ function csv(kind) {
   const q = v => { const s = String(v ?? ""); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const sets = {
     orgs: [["団体名", "よみがな", "区分", "業種・部署", "住所", "電話", "メール", "ホームページ", "担当", "タグ", "メモ", "しまった"], S.orgs.map(o => [o.name, o.kana, S.cats[o.cat], o.sub, o.address, o.phone, o.email, o.url, nameOf(o.owner), o.tags, o.note, o.archived ? "○" : ""])],
-    contacts: [["氏名", "よみがな", "団体名", "区分", "役職", "部署", "メール", "電話", "卒業年度", "担当", "メモ"], S.contacts.map(c => [c.name, c.kana, org(c.orgId)?.name || "", S.cats[c.cat], c.title, c.dept, c.email, c.phone, c.gradYear, nameOf(c.owner), c.note])],
+    contacts: [["姓", "名", "せい", "めい", "団体名", "区分", "役職", "部署", "メール", "電話", "卒業年度", "担当", "メモ"], S.contacts.map(c => { const sp = s => String(s || "").split(/[\s　]+/); const n = c.lastName || c.firstName ? [c.lastName, c.firstName] : [sp(c.name)[0], sp(c.name).slice(1).join(" ")], k = c.lastKana || c.firstKana ? [c.lastKana, c.firstKana] : [sp(c.kana)[0], sp(c.kana).slice(1).join(" ")]; return [n[0], n[1], k[0] || "", k[1] || "", org(c.orgId)?.name || "", S.cats[c.cat], c.title, c.dept, c.email, c.phone, c.gradYear, nameOf(c.owner), c.note]; })],
     deals: [["年度", "団体名", "件名", "対象の企画", "段階", "種類", "金額", "物品の内容", "担当", "決定の見込み", "お礼状", "メモ"], S.deals.map(d => [d.fy, org(d.orgId)?.name || "", d.title, d.event, S.stages[d.stage], S.dealKinds[d.kind], d.amount, d.goods, nameOf(d.owner), d.expected, d.thanks ? "済" : "", d.note])],
     acts: [["日時", "種類", "団体名", "相手", "要件", "内容", "対応した人"], S.acts.map(a => [a.at, S.actTypes[a.type], org(a.orgId)?.name || "", contact(a.contactId)?.name || "", a.summary, a.detail, a.byName])]
   };
