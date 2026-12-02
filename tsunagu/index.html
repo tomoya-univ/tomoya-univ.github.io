@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#24473F">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TSUNAGU">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<title>TSUNAGU｜連携先・協賛の管理</title>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&display=swap" rel="stylesheet">
+<style>
+/* ===== 稟議：紙・藍・朱 ===== */
+:root{
+  --paper:#F4F6F9; --surface:#FFFFFF; --sunken:#EEF1F5;
+  --ink:#1B2540; --band:#2E3B5C; --ink-2:#4A5470; --muted:#7A8297; --line:#E1E5EC; --line-2:#CDD3DE;
+  --ai:#25408F; --ai-2:#1B3175; --ai-soft:#E8EDF8;
+  --shu:#C7302B; --shu-soft:#FBEDEC;
+  --ok:#1F7A4D; --warn:#A8620B; --ng:#A8243B;
+  --r-s:6px; --r:10px; --r-l:16px;
+  --sans:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic UI",sans-serif;
+  --mincho:"Zen Old Mincho","Hiragino Mincho ProN","Yu Mincho",serif;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:var(--sans);font-size:14.5px;line-height:1.7;color:var(--ink);background:var(--paper);font-feature-settings:"palt"}
+:focus-visible{outline:2px solid var(--ai);outline-offset:2px;border-radius:4px}
+a{color:var(--ai)}
+.muted{color:var(--muted)}
+
+/* ---- レイアウト：左に藍の帯 ---- */
+.shell{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+.side{background:var(--band);color:#DADFEE;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;padding:22px 14px}
+.brand{display:flex;align-items:center;gap:10px;padding:0 8px 22px}
+.brand .seal{width:38px;height:38px;border-radius:50%;border:2px solid var(--shu);color:var(--shu);display:grid;place-items:center;font-family:var(--mincho);font-weight:900;font-size:18px;background:#fff;transform:rotate(-8deg)}
+.brand b{font-family:var(--mincho);font-weight:900;color:#fff;font-size:18px;letter-spacing:.14em}
+.brand small{display:block;font-size:11px;color:#B3BCD6;letter-spacing:.02em;font-weight:400}
+.side nav{display:flex;flex-direction:column;gap:2px}
+.side nav button{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-radius:8px;color:#DADFEE;font-size:14px}
+.side nav button:hover{background:rgba(255,255,255,.06);color:#fff}
+.side nav button.active{background:#fff;color:var(--ink);font-weight:700}
+.side nav button:focus-visible{outline:2px solid #fff}
+.side .me{margin-top:auto;padding:14px 10px 0;border-top:1px solid rgba(255,255,255,.1);font-size:13px}
+.side .me .n{color:#fff;font-weight:500}
+.side .me .r{font-size:12px;color:#B3BCD6}
+.side .me button{all:unset;cursor:pointer;margin-top:8px;font-size:12px;color:#DADFEE;text-decoration:underline;text-underline-offset:3px}
+.content{min-width:0;display:flex;flex-direction:column}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:26px 40px 6px}
+.topbar h1{margin:0;font-family:var(--mincho);font-weight:900;font-size:26px;letter-spacing:.04em}
+main{padding:14px 40px 60px;max-width:1080px;width:100%}
+
+/* ---- 面 ---- */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);padding:22px 24px;margin-bottom:18px}
+.card h2{font-size:15px;font-weight:700;margin:0 0 12px}
+.empty{color:var(--muted);text-align:center;padding:36px 0;font-size:14px}
+
+/* ---- 表 ---- */
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;font-weight:500;color:var(--muted);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:13px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr:last-child td{border-bottom:0}
+tr.row{cursor:pointer}
+tr.row:hover td{background:#F8F9FC}
+tr.row td:first-child{font-variant-numeric:tabular-nums;color:var(--ink-2);font-size:13px;white-space:nowrap}
+.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sub{font-size:12px;color:var(--muted)}
+
+/* ---- 状態 ---- */
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;white-space:nowrap;color:var(--ink-2)}
+.badge::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.b-pending{color:var(--ai)}.b-returned{color:var(--warn)}.b-approved{color:var(--ok)}
+.b-purchased{color:#1C6E8C}.b-settled{color:#4A5A6A}.b-rejected{color:var(--ng)}.b-withdrawn{color:var(--muted)}
+.count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--shu);color:#fff;font-size:11px;font-weight:700}
+.side nav button.active .count{background:var(--shu)}
+.lock{display:inline-block;font-size:11px;padding:0 7px;border-radius:4px;border:1px solid var(--line-2);color:var(--ink-2);margin-left:6px;vertical-align:1px}
+.due{font-size:11px;font-weight:700;color:var(--warn);background:#FDF3E2;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:1px;white-space:nowrap}
+.due.past{color:#fff;background:var(--ng)}
+.clip{font-size:11px;color:var(--ink-2);border:1px solid var(--line-2);border-radius:4px;padding:0 5px;margin-left:6px;vertical-align:1px}
+
+/* ---- 入力 ---- */
+label{display:block;font-size:12.5px;color:var(--ink-2);margin:16px 0 6px;font-weight:500}
+input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line-2);border-radius:var(--r-s);font:inherit;font-size:14px;color:var(--ink);background:#fff;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--ai);box-shadow:0 0 0 3px var(--ai-soft)}
+input[type=file]{padding:8px;background:var(--sunken);border-style:dashed}
+textarea{min-height:96px;resize:vertical}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.inline{display:flex;gap:8px;align-items:center}
+
+/* ---- ボタン ---- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line-2);background:#fff;color:var(--ink);padding:9px 16px;border-radius:var(--r-s);cursor:pointer;font:inherit;font-size:14px;font-weight:500;white-space:nowrap;transition:background .15s,border-color .15s}
+.btn:hover{background:var(--sunken)}
+.btn.primary{background:var(--ai);border-color:var(--ai);color:#fff}.btn.primary:hover{background:var(--ai-2)}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}.btn.ok:hover{filter:brightness(.93)}
+.btn.warn{background:#fff;border-color:#E3C9A0;color:var(--warn)}.btn.warn:hover{background:#FDF6EA}
+.btn.ng{background:#fff;border-color:#E8BEC6;color:var(--ng)}.btn.ng:hover{background:#FCF1F3}
+.btn.sm{padding:5px 11px;font-size:13px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+
+/* ---- 判子（承認の印） ---- */
+.stamps{display:flex;gap:18px;margin:6px 0 4px;flex-wrap:wrap}
+.stamp{width:92px;height:92px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.25}
+.stamp .role{font-size:11px}
+.stamp .who{font-family:var(--mincho);font-weight:900;font-size:17px;margin:2px 0}
+.stamp .when{font-size:10px}
+.stamp.done{border:3px double var(--shu);color:var(--shu);background:var(--shu-soft);transform:rotate(-7deg)}
+.stamp.done:nth-child(2){transform:rotate(5deg)}
+.stamp.wait{border:2px dashed var(--line-2);color:var(--muted)}
+.stamp.wait .who{font-family:var(--sans);font-weight:500;font-size:13px}
+@media (prefers-reduced-motion:no-preference){.stamp.done.fresh{animation:press .45s cubic-bezier(.2,1.6,.4,1)}}
+@keyframes press{0%{transform:scale(1.5) rotate(-18deg);opacity:0}100%{transform:scale(1) rotate(-7deg);opacity:1}}
+
+/* ---- 詳細：右から出るシート ---- */
+.modal-bg{position:fixed;inset:0;background:rgba(19,26,46,.38);display:flex;justify-content:flex-end;z-index:10}
+.modal{background:var(--surface);width:min(680px,100%);height:100%;overflow:auto;padding:30px 34px 40px;box-shadow:-20px 0 50px rgba(19,26,46,.18)}
+@media (prefers-reduced-motion:no-preference){.modal{animation:slide .22s ease-out}.modal-bg{animation:fade .2s}}
+@keyframes slide{from{transform:translateX(40px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes fade{from{opacity:0}}
+.modal h2.title{font-family:var(--mincho);font-weight:900;font-size:24px;line-height:1.4;margin:8px 0 18px}
+dl{display:grid;grid-template-columns:96px 1fr;gap:10px 16px;margin:0;font-size:14px}
+dt{color:var(--muted);font-size:12.5px;padding-top:2px}dd{margin:0;white-space:pre-wrap;word-break:break-word}
+dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.hist{position:relative;margin-top:6px;padding-left:18px}
+.hist::before{content:"";position:absolute;left:4px;top:6px;bottom:6px;width:1px;background:var(--line-2)}
+.hist>div{position:relative;margin-bottom:12px;font-size:13.5px}
+.hist>div::before{content:"";position:absolute;left:-18px;top:8px;width:9px;height:9px;border-radius:50%;background:#fff;border:2px solid var(--ai)}
+.hist .c{margin-top:2px;padding:8px 12px;background:var(--sunken);border-radius:var(--r-s);white-space:pre-wrap}
+.section{border-top:1px solid var(--line);margin-top:22px;padding-top:6px}
+.section h3{font-size:14px;margin:12px 0 0}
+.note{background:var(--sunken);border-radius:var(--r);padding:12px 14px;font-size:13px;margin-top:12px}
+.files{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.file{display:flex;align-items:center;gap:8px;font-size:13.5px}
+.file .tag{font-size:11px;padding:0 6px;border-radius:4px;border:1px solid var(--line-2);color:var(--ink-2)}
+.file .tag.receipt{border-color:#B9D6E2;color:#1C6E8C}
+.route{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+
+/* ---- 一覧の上 ---- */
+.toolbar{display:flex;gap:10px;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+.toolbar h2{margin:0}
+.filters{display:grid;grid-template-columns:2fr repeat(4,1fr);gap:8px;margin-bottom:8px;padding:12px;background:var(--sunken);border-radius:var(--r)}
+.filters input,.filters select{padding:7px 10px;font-size:13px}
+
+/* ---- 予算・集計 ---- */
+.bar{height:6px;background:var(--sunken);border-radius:3px;overflow:hidden;min-width:80px}
+.bar>div{height:100%;background:var(--ai);border-radius:3px}
+.bar.over>div{background:var(--ng)}
+.over-t{color:var(--ng);font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);padding:16px 18px}
+.tile .k{font-size:12.5px;color:var(--muted)}
+.tile .v{font-size:26px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.vchart{display:flex;align-items:flex-end;gap:2px;height:190px;border-bottom:1px solid var(--line-2);padding-top:8px}
+.vchart .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
+.vchart .col .b{width:62%;max-width:34px;background:var(--ai);border-radius:4px 4px 0 0}
+.vchart .col:hover .b{background:var(--ai-2)}
+.vlabels{display:flex;gap:2px}.vlabels span{flex:1;text-align:center;font-size:11px;color:var(--muted);padding-top:6px}
+.hrow{display:grid;grid-template-columns:96px 1fr 110px;gap:10px;align-items:center;margin:8px 0;font-size:13.5px}
+.hrow .t{background:var(--sunken);border-radius:4px;height:12px;overflow:hidden}
+.hrow .t>div{height:100%;background:var(--ai);border-radius:0 4px 4px 0}
+.hrow:hover .t>div{background:var(--ai-2)}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:#fff;font-size:12px;padding:6px 9px;border-radius:6px;z-index:40;display:none;white-space:nowrap}
+
+/* ---- ログイン ---- */
+.center{min-height:100vh;display:grid;place-items:center;padding:24px}
+.login{width:100%;max-width:400px;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:44px 32px 36px}
+.login .seal{width:84px;height:84px;margin:0 auto 18px;border-radius:50%;border:3px double var(--shu);color:var(--shu);display:grid;place-items:center;font-family:var(--mincho);font-weight:900;font-size:34px;background:var(--shu-soft);transform:rotate(-8deg)}
+.login h2{font-family:var(--mincho);font-weight:900;font-size:24px;margin:0 0 6px;letter-spacing:.06em}
+.login h2.brandname{font-size:34px;letter-spacing:.22em;margin:0 0 2px;padding-left:.22em}
+.login .tag{font-size:12.5px;color:var(--ink-2);letter-spacing:.1em;margin-bottom:18px}
+.login p{color:var(--muted);font-size:13.5px;margin:0 0 22px}
+#gbtn{display:flex;justify-content:center}
+
+/* ---- 通知・処理中 ---- */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:999px;z-index:30;font-size:13.5px;box-shadow:0 8px 24px rgba(19,26,46,.25)}
+.busy{position:fixed;inset:0;background:rgba(244,246,249,.6);display:grid;place-items:center;z-index:25;font-weight:500;color:var(--ink-2);backdrop-filter:blur(1px)}
+
+/* ---- スマホ ---- */
+@media(max-width:860px){
+  .shell{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .side{position:sticky;top:0;height:auto;z-index:5;padding:10px 12px;flex-direction:row;align-items:center;gap:10px;overflow-x:auto}
+  .brand{padding:0}.brand div{display:none}
+  .side nav{flex-direction:row}
+  .side nav button{white-space:nowrap;padding:7px 10px;gap:6px}
+  .side .me{display:none}
+  .topbar{padding:18px 16px 4px}.topbar h1{font-size:21px}
+  main{padding:10px 16px 40px}
+  .card{padding:16px;border-radius:var(--r)}
+  .grid2,.tiles{grid-template-columns:1fr 1fr}
+  .filters{grid-template-columns:1fr 1fr}
+  .hide-sm{display:none}
+  .card{overflow-x:auto}
+  table.wide{min-width:640px}
+  table.wide td:first-child{white-space:nowrap}
+  td,th{padding-left:6px;padding-right:6px}
+  tr.row td:nth-child(2){min-width:150px}
+  dl{grid-template-columns:1fr;gap:2px}dt{margin-top:8px}
+  .modal{padding:22px 18px 32px}
+}
+.only-sm{display:none}
+@media(max-width:860px){.only-sm{display:inline-flex}}
+@media(max-width:520px){.grid2{grid-template-columns:1fr}}
+</style>
+
+<style>
+/* ---- TSUNAGU ---- */
+:root{--band:#24473F;--ai:#2A6B5E;--ai-2:#1F5449;--ai-soft:#E6F1EE}
+.req{color:var(--shu);margin-left:3px}
+.toolbar2{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.toolbar2 input[type=search]{max-width:280px}
+.toolbar2 select{max-width:200px}
+.seg{display:inline-flex;border:1px solid var(--line-2);border-radius:999px;overflow:hidden;background:#fff}
+.seg button{all:unset;cursor:pointer;padding:6px 14px;font-size:13px;color:var(--ink-2)}
+.seg button.on{background:var(--band);color:#fff}
+.seg button:focus-visible{outline:2px solid var(--ai);outline-offset:-2px}
+.tag{display:inline-block;font-size:11.5px;font-weight:700;border-radius:4px;padding:1px 7px;white-space:nowrap}
+.c-sponsor{background:#FBEFD9;color:#8A5A00}.c-campus{background:#E6EEF8;color:#24508F}.c-external{background:#EDE8F6;color:#5B3E91}.c-alumni{background:#E6F1EE;color:#24473F}
+.s-lead{background:var(--sunken);color:var(--ink-2)}.s-asked{background:#E6EEF8;color:#24508F}.s-review{background:#FFF4D6;color:#8A5A00}.s-won{background:#E3F3EA;color:var(--ok)}.s-lost{background:#F4ECEC;color:#8B4A4A}
+table.list tbody tr{cursor:pointer}
+table.list tbody tr:hover td{background:#F8FAF9}
+table.list td .sub{font-size:12px;color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:18px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);padding:14px 18px}
+.stat .k{font-size:12.5px;color:var(--muted)}
+.stat .v{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.stat .v small{font-size:13px;font-weight:500;margin-left:2px}
+.board{display:grid;grid-template-columns:repeat(5,minmax(210px,1fr));gap:12px;overflow-x:auto;padding-bottom:6px}
+.col{background:var(--sunken);border-radius:var(--r-l);padding:10px;min-height:120px;display:flex;flex-direction:column;gap:8px}
+.col h3{margin:2px 4px 2px;font-size:13.5px;display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.col h3 .sum{font-size:12px;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
+.dcard{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:3px}
+.dcard:hover{border-color:var(--line-2)}
+.dcard .o{font-size:12px;color:var(--muted)}
+.dcard .t{font-weight:700;font-size:14px;line-height:1.45}
+.dcard .a{font-size:13px;font-variant-numeric:tabular-nums}
+.dcard .mv{display:flex;justify-content:space-between;margin-top:4px}
+.dcard .mv button{all:unset;cursor:pointer;font-size:12px;color:var(--muted);padding:2px 6px;border-radius:5px}
+.dcard .mv button:hover{background:var(--sunken);color:var(--ink)}
+.tl{list-style:none;margin:8px 0 0;padding:0;border-left:2px solid var(--line);margin-left:6px}
+.tl li{position:relative;padding:0 0 14px 16px}
+.tl li::before{content:"";position:absolute;left:-6px;top:7px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid var(--band)}
+.tl .when{font-size:12px;color:var(--muted)}
+.tl .what{font-weight:700}
+.tl .det{white-space:pre-wrap;font-size:13.5px;color:var(--ink-2);margin-top:2px}
+.tasks{display:flex;flex-direction:column;gap:6px}
+.task{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.task input[type=checkbox]{width:18px;height:18px;margin:2px 0 0;flex:none;accent-color:var(--band)}
+.task .b{flex:1;min-width:0}
+.task .t{font-weight:600;cursor:pointer}
+.task .m{font-size:12px;color:var(--muted)}
+.task.done .t{text-decoration:line-through;color:var(--muted)}
+.due-over{color:var(--shu);font-weight:700}.due-today{color:#8A5A00;font-weight:700}
+.grp{font-size:12.5px;font-weight:700;color:var(--ink-2);margin:14px 2px 6px}
+.dsec{margin-top:20px}
+.dsec h3{font-family:var(--mincho);font-weight:900;font-size:15px;margin:0 0 8px;padding-bottom:4px;border-bottom:1px solid var(--line);color:var(--band);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.dsec h3 .btn{font-family:var(--sans)}
+.mini{display:flex;flex-direction:column;gap:6px}
+.mini .it{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;align-items:center}
+.mini .it:hover{border-color:var(--line-2)}
+.mini .it .sub{font-size:12px;color:var(--muted)}
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.fgrid .full{grid-column:1/-1}
+.mfield{display:flex;gap:6px;align-items:center;min-height:40px}
+.money{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:860px){.board{grid-template-columns:repeat(5,82vw);scroll-snap-type:x mandatory}.col{scroll-snap-align:start}}
+@media(max-width:860px){.topbar{flex-wrap:wrap;gap:10px}.topbar h1{white-space:nowrap;flex:1 1 auto}}
+@media(max-width:520px){.fgrid{grid-template-columns:1fr}.toolbar2 input[type=search]{max-width:none}}
+</style>
+</head>
+<body>
+<div id="app"><div class="center muted">読み込み中…</div></div>
+<style>
+.sug{position:absolute;z-index:2000;display:none;background:var(--surface,#fff);border:1px solid var(--line-2,#CDD3DE);border-radius:10px;box-shadow:0 10px 28px rgba(20,30,50,.16);padding:4px;max-height:300px;overflow:auto}
+.sug-i{display:flex;flex-direction:column;gap:0;padding:7px 10px;border-radius:7px;cursor:pointer;line-height:1.35}
+.sug-i b{font-weight:600;font-size:14px;color:var(--ink,#1B2540)}
+.sug-i.on,.sug-i:hover{background:var(--sunken,#EEF1F6)}
+.sug-m{font-size:12px;color:var(--muted,#7A8297);font-weight:400}
+.pchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.pchip{display:inline-flex;align-items:center;gap:4px;padding:3px 6px 3px 10px;border-radius:999px;background:var(--sunken,#EEF1F6);border:1px solid var(--line,#E1E5EC);font-size:13px;line-height:1.5}
+.pchip button{border:0;background:none;cursor:pointer;color:var(--muted,#7A8297);font-size:15px;line-height:1;padding:0 3px;border-radius:50%}
+.pchip button:hover{color:var(--ink,#1B2540);background:rgba(0,0,0,.06)}
+</style>
+<script>
+// ---------- 自治会メンバーの入力候補（全アプリ共通） ----------
+// 入力欄に data-suggest を付けると、名前・メールの入力に合わせて自治会メンバーの候補を出す。
+//   data-suggest="name"   … 選ぶと氏名を入れる
+//   data-suggest="email"  … 選ぶとメールアドレスを入れる
+//   data-suggest="emails" … 複数行・カンマ区切りの最後の1件を置き換える
+//   data-suggest="pick"   … 選ぶと data-suggest-pick で指定した処理を呼ぶ（あて先の追加など）
+//   data-suggest-src      … 候補の出どころ（Sug.sources のキー。省略時は "all"）
+// 候補は、このアプリのメンバーに加えて、同じ端末で開いたほかの自治会アプリのメンバーも使う。
+const PeopleDir = {
+  KEY: "jichi_people",
+  load() { try { return JSON.parse(localStorage.getItem(this.KEY) || "{}") || {}; } catch (e) { return {}; } },
+  remember(list) {
+    try {
+      const d = this.load(); let changed = false;
+      (list || []).forEach(p => {
+        if (!p || !p.email || !/@/.test(p.email) || p.type === "group") return;
+        const e = String(p.email).trim().toLowerCase(), n = String(p.name || (d[e] && d[e].name) || "");
+        if (!d[e] || d[e].name !== n) { d[e] = { name: n }; changed = true; }
+      });
+      if (changed) localStorage.setItem(this.KEY, JSON.stringify(d));
+    } catch (e) {}
+  },
+  all(extra) {
+    const d = this.load();
+    (extra || []).forEach(p => { if (p && p.email && p.type !== "group") { const e = String(p.email).toLowerCase(); d[e] = { name: p.name || (d[e] && d[e].name) || "" }; } });
+    return Object.keys(d).map(email => ({ email, name: d[email].name || "" }));
+  }
+};
+const Sug = {
+  sources: { all: () => PeopleDir.all() },
+  onPick: {},
+  box: null, input: null, items: [], idx: 0, mute: false,
+  norm: s => String(s || "").normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/\s+/g, ""),
+  term(el) {
+    if (el.dataset.suggest !== "emails") return el.value;
+    const v = el.value.slice(0, el.selectionStart ?? el.value.length);
+    return v.split(/[\n,、;；\s]/).pop();
+  },
+  find(q, el) {
+    q = this.norm(q); if (!q) return [];
+    const known = PeopleDir.load();   // 名前が未登録の人は、ほかのアプリで分かっている名前を使う
+    const src = (this.sources[el.dataset.suggestSrc || "all"] || this.sources.all)().map(p => p && !p.name && p.sub === undefined && known[p.email] && known[p.email].name ? Object.assign({}, p, { name: known[p.email].name }) : p);
+    const seen = {}, out = [];
+    src.forEach(p => {
+      if (!p || !p.email || seen[p.email]) return; seen[p.email] = 1;
+      const n = this.norm(p.name + " " + (p.kana || "")), e = p.sub === undefined ? String(p.email).toLowerCase() : this.norm(p.sub), i = n.indexOf(q), j = e.indexOf(q);
+      if (i < 0 && j < 0) return;
+      out.push([i === 0 || j === 0 ? 0 : 1, p]);
+    });
+    return out.sort((a, b) => a[0] - b[0] || (a[1].name || a[1].email).localeCompare(b[1].name || b[1].email, "ja")).slice(0, 8).map(x => x[1]);
+  },
+  update(el) {
+    this.input = el; this.items = this.find(this.term(el), el); this.idx = 0;
+    if (!this.items.length) return this.hide();
+    if (!this.box) {
+      this.box = document.createElement("div"); this.box.className = "sug"; this.box.setAttribute("role", "listbox");
+      this.box.addEventListener("mousedown", e => { const li = e.target.closest("[data-i]"); if (li) { e.preventDefault(); this.choose(Number(li.dataset.i)); } });
+      document.body.appendChild(this.box);
+    }
+    const h = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    this.box.innerHTML = this.items.map((p, i) => `<div class="sug-i${i === this.idx ? " on" : ""}" role="option" data-i="${i}"><b>${p.name ? h(p.name) : `<span class="sug-m">（名前未登録）</span>`}</b><span class="sug-m">${h(p.sub === undefined ? p.email : p.sub)}</span></div>`).join("");
+    const r = el.getBoundingClientRect();
+    Object.assign(this.box.style, { left: r.left + window.scrollX + "px", top: r.bottom + window.scrollY + 4 + "px", width: Math.max(r.width, 240) + "px", display: "block" });
+  },
+  paint() { if (this.box) [...this.box.children].forEach((c, i) => c.classList.toggle("on", i === this.idx)); },
+  hide() { if (this.box) this.box.style.display = "none"; this.items = []; },
+  choose(i) {
+    const p = this.items[i], el = this.input; if (!p || !el) return;
+    const m = el.dataset.suggest;
+    this.mute = true;
+    if (m === "name") el.value = p.name || p.email;
+    else if (m === "email") el.value = p.email;
+    else if (m === "emails") {
+      const pos = el.selectionStart ?? el.value.length, before = el.value.slice(0, pos), after = el.value.slice(pos);
+      const t = before.split(/[\n,、;；\s]/).pop();
+      el.value = before.slice(0, before.length - t.length) + p.email + (after.startsWith("\n") ? "" : "\n") + after;
+    } else el.value = "";
+    if (m !== "pick") el.dispatchEvent(new Event("input", { bubbles: true }));
+    this.mute = false;
+    this.hide();
+    const fn = this.onPick[el.dataset.suggestPick];
+    if (fn) fn(p, el); else el.focus();
+  }
+};
+document.addEventListener("input", e => { const el = e.target; if (el && el.dataset && el.dataset.suggest && !Sug.mute) Sug.update(el); });
+document.addEventListener("focusin", e => { const el = e.target; if (el && el.dataset && el.dataset.suggest && el.value) Sug.update(el); });
+document.addEventListener("focusout", e => { if (e.target === Sug.input) setTimeout(() => Sug.hide(), 120); });
+document.addEventListener("keydown", e => {
+  if (!Sug.items.length || e.target !== Sug.input || e.isComposing) return;
+  if (e.key === "ArrowDown") { Sug.idx = (Sug.idx + 1) % Sug.items.length; Sug.paint(); e.preventDefault(); }
+  else if (e.key === "ArrowUp") { Sug.idx = (Sug.idx - 1 + Sug.items.length) % Sug.items.length; Sug.paint(); e.preventDefault(); }
+  else if (e.key === "Enter" || e.key === "Tab") { Sug.choose(Sug.idx); e.preventDefault(); }
+  else if (e.key === "Escape") Sug.hide();
+}, true);
+window.addEventListener("resize", () => Sug.hide());
+document.addEventListener("scroll", e => { if (Sug.box && e.target !== Sug.box) Sug.hide(); }, true);
+
+// ===================== 設定 =====================
+const CLIENT_ID = "751643991085-c1pqpijii6r6lf5pmvkdvttu4s6r8ek5.apps.googleusercontent.com";
+const API_URL   = "https://script.google.com/macros/s/AKfycbzSc8Qln44g5GbKp2ceUdaDIMOLR_e1po7XcfHFDy-AuieXh540TWlaIuORtHLyuNZMVg/exec";
+const APP_URL   = "https://tomoya-univ.github.io/tsunagu/";
+// ================================================
+
+const $app = document.getElementById("app");
+// ---------- 前回の画面をすぐ表示・作成途中の一時保存（自治会アプリ共通） ----------
+// 開いた瞬間は前回の内容（この端末に保存）で画面を出し、裏で最新を取り直す。ログアウトすると消える。
+const FAST = { app: "tsunagu", key: "orgs", cached: null, refreshing: null, quiet: false, restored: false };
+const sessEmail = () => { try { const b = localStorage.getItem("jichi_session").split(".")[0]; return JSON.parse(decodeURIComponent(escape(atob(b.replace(/-/g, "+").replace(/_/g, "/"))))).e; } catch { return null; } };
+const _fetch = window.fetch.bind(window);
+window.fetch = async (url, opt) => {
+  if (url === API_URL && FAST.cached) {
+    let a = null; try { a = JSON.parse(opt.body).action; } catch {}
+    if (a === "list") { const j = FAST.cached; FAST.cached = null; return { json: async () => j }; }
+  }
+  let act = null; try { act = JSON.parse(opt.body).action; } catch {}
+  const res = await _fetch(url, opt);
+  if (url === API_URL && !/^(file|fileChunk|uploadStart|pub|sign|verify|listYear)/.test(act || "")) res.clone().json().then(j => {
+    if (j && j.ok && j.data && j.data.me && j.data[FAST.key]) { try { const c = { ok: true, data: j.data }; localStorage.setItem("cache_" + FAST.app, JSON.stringify({ email: j.data.me.email, at: Date.now(), j: c })); } catch (e) {} }
+  }).catch(() => {});
+  return res;
+};
+function fastBoot() {
+  try { const c = JSON.parse(localStorage.getItem("cache_" + FAST.app) || "null"); if (c && c.email && c.email === sessEmail()) { FAST.cached = c.j; return true; } } catch {}
+  return false;
+}
+async function fastRefresh() {
+  FAST.quiet = true;
+  const pill = document.createElement("div"); pill.className = "toast"; pill.style.cssText = "top:14px;bottom:auto;opacity:.9"; pill.textContent = "最新の情報を確認中…"; document.body.appendChild(pill);
+  try { FAST.refreshing = api("list"); await FAST.refreshing; } catch (e) { if (e) toast(e.message || String(e)); }
+  finally { FAST.quiet = false; FAST.refreshing = null; pill.remove(); }
+  if (S.me && !S.form) { render(); reopen(); }
+}
+const clearLocal = () => Object.keys(localStorage).filter(k => /^(cache_|draft_)/.test(k)).forEach(k => localStorage.removeItem(k));
+
+// ---------- 一時保存：入力中のフォームを、この端末に自動で保存する ----------
+const draftKey = () => `draft_${FAST.app}_${S.me?.email || ""}`;
+let draftT = null;
+function draftSave() {
+  if (!S.me || !S.form) return;
+  clearTimeout(draftT);
+  draftT = setTimeout(() => { try { localStorage.setItem(draftKey(), JSON.stringify({ at: Date.now(), form: S.form })); } catch (e) {} }, 400);
+}
+function draftClear() { clearTimeout(draftT); try { localStorage.removeItem(draftKey()); } catch (e) {} }
+function draftLoad() { try { return JSON.parse(localStorage.getItem(draftKey()) || "null"); } catch (e) { return null; } }
+
+const SEAL = "繋";
+const ROLES = { member: "メンバー", admin: "管理者" };
+const W = ["日", "月", "火", "水", "木", "金", "土"];
+const S = {
+  token: null, me: null, people: [], users: [], audit: [], lastBackup: null,
+  orgs: [], contacts: [], deals: [], acts: [], tasks: [],
+  cats: {}, stages: {}, actTypes: {}, dealKinds: {},
+  tab: "home", q: "", cat: "", showArchived: false, taskWho: "me", taskDone: false, fy: null, form: null, view: null
+};
+const KLABEL = { org: "団体", contact: "連絡先", deal: "協賛", act: "やり取りの記録", task: "対応予定" };
+const STAGE_ORDER = ["lead", "asked", "review", "won", "lost"];
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = ms => ms ? new Date(ms).toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+const val = id => document.getElementById(id)?.value ?? "";
+const pad = n => String(n).padStart(2, "0");
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const today = () => ymd(new Date());
+const addDays = (s, n) => { const d = new Date(s + "T00:00:00"); d.setDate(d.getDate() + n); return ymd(d); };
+const md = s => { if (!s) return ""; const [a, hm] = String(s).split(/[T ]/); const [y, m, d] = a.split("-").map(Number); return `${m}/${d}（${W[new Date(y, m - 1, d).getDay()]}）${hm ? " " + hm : ""}`; };
+const ymdFull = s => { if (!s) return ""; const [a, hm] = String(s).split(/[T ]/); const [y, m, d] = a.split("-").map(Number); return `${y}年${m}月${d}日${hm ? " " + hm : ""}`; };
+const yen = n => (Number(n) || 0).toLocaleString("ja-JP") + "円";
+const fyOf = s => { const y = Number(s.slice(0, 4)), m = Number(s.slice(5, 7)); return m >= 4 ? y : y - 1; };
+const curFy = () => fyOf(today());
+const nameOf = e => !e ? "" : (S.people.find(p => p.email === e)?.name || PeopleDir.load()[e]?.name || e);
+const org = id => S.orgs.find(o => o.id === id);
+const contact = id => S.contacts.find(c => c.id === id);
+const deal = id => S.deals.find(d => d.id === id);
+const catTag = c => c ? `<span class="tag c-${esc(c)}">${esc(S.cats[c] || c)}</span>` : "";
+const stageTag = s => `<span class="tag s-${esc(s)}">${esc(S.stages[s] || s)}</span>`;
+const norm = s => String(s || "").normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/\s+/g, "");
+const hit = (q, ...xs) => !q || xs.some(x => norm(x).includes(q));
+function toast(m) { document.querySelectorAll(".toast.tmsg").forEach(x => x.remove()); const t = document.createElement("div"); t.className = "toast tmsg"; t.setAttribute("role", "status"); t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3400); }
+function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch { return null; } }
+const dueClass = d => !d ? "" : d < today() ? "due-over" : d === today() ? "due-today" : "";
+const dueText = d => !d ? "期限なし" : d < today() ? `期限切れ ${md(d)}` : d === today() ? "今日まで" : `${md(d)}まで`;
+const lastAct = orgId => S.acts.find(a => a.orgId === orgId);
+
+// 入力候補（自治会メンバー・団体）
+Sug.sources.newUser = () => PeopleDir.all().filter(p => !(S.users || []).some(u => u.email === p.email));
+Sug.sources.members = () => S.people;
+Sug.sources.orgs = () => S.orgs.filter(o => !o.archived).map(o => ({ email: o.id, name: o.name, kana: o.kana, sub: [S.cats[o.cat], o.sub].filter(Boolean).join("・") }));
+Sug.onPick.member = (p, el) => { setF(el.dataset.f, p.email); renderForm(); focusAfter(el.dataset.f); };
+Sug.onPick.org = (p) => { setF("orgId", p.email); if (S.form.kind === "contact") setF("cat", org(p.email)?.cat || S.form.data.cat); renderForm(); };
+const focusAfter = f => setTimeout(() => { const all = [...document.querySelectorAll("#form [data-f], #form button.primary")]; const i = all.findIndex(x => x.dataset?.f === f); (all[i + 1] || all[i])?.focus?.(); }, 0);
+
+// ---------- 通信 ----------
+let busyEl = null;
+function busy(msg) { if (FAST.quiet) return; if (!busyEl) { busyEl = document.createElement("div"); busyEl.className = "busy"; document.body.appendChild(busyEl); } busyEl.textContent = msg || "処理中…"; }
+function unbusy() { busyEl?.remove(); busyEl = null; }
+let inFlight = false;
+async function api(action, payload = {}, msg) {
+  if (inFlight && FAST.refreshing) { try { await FAST.refreshing; } catch (e) {} }
+  if (inFlight) throw null;
+  inFlight = true; busy(msg);
+  try {
+    const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action, payload }) });
+    const j = await res.json();
+    if (j.session) localStorage.setItem("jichi_session", j.session);
+    if (!j.ok) {
+      if (j.error.startsWith("AUTH")) { logout(); throw new Error("ログインの有効期限が切れました。もう一度ログインしてください"); }
+      if (j.error === "NOT_MEMBER") { renderDenied(jwt(S.token)?.email || "このアカウント"); throw null; }
+      throw new Error(j.error);
+    }
+    const d = j.data;
+    if (d?.orgs) {
+      PeopleDir.remember(d.users); PeopleDir.remember(d.people);
+      Object.assign(S, { me: d.me, people: d.people, users: d.users, audit: d.audit, lastBackup: d.lastBackup, orgs: d.orgs, contacts: d.contacts, deals: d.deals, acts: d.acts, tasks: d.tasks, cats: d.cats, stages: d.stages, actTypes: d.actTypes, dealKinds: d.dealKinds });
+    }
+    return d;
+  } finally { inFlight = false; unbusy(); }
+}
+const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e) { console.error(e); toast(e.message || String(e)); } } };
+
+// ---------- ログイン ----------
+function waitGis() { return new Promise(r => { const t = setInterval(() => { if (window.google?.accounts?.id) { clearInterval(t); r(); } }, 50); }); }
+async function boot() {
+  await waitGis();
+  google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => onToken(r.credential), auto_select: true });
+  if (localStorage.getItem("jichi_session")) { const fast = fastBoot(); await onToken(null); if (fast && S.me) fastRefresh(); return; }
+  renderLogin();
+}
+const onToken = safe(async t => {
+  S.token = t; await api("list", {}, "読み込み中…");
+  const qs = new URLSearchParams(location.search);
+  if (qs.get("tab") && TABS().some(x => x[0] === qs.get("tab"))) S.tab = qs.get("tab");
+  render();
+  if (qs.get("o") && org(qs.get("o"))) openOrg(qs.get("o"));
+  const dr = draftLoad();
+  if (dr && dr.form) {
+    const t = new Date(dr.at);
+    toastAction(`入力途中の${KLABEL[dr.form.kind] || "内容"}（${t.getMonth() + 1}/${t.getDate()} ${t.getHours()}:${pad(t.getMinutes())}）が一時保存されています`, "続きを開く", () => { S.form = dr.form; renderForm(); }, "消す", draftClear);
+  }
+});
+function toastAction(msg, a, fa, b, fb) {
+  const t = document.createElement("div"); t.className = "toast"; t.style.cssText = "display:flex;gap:10px;align-items:center;flex-wrap:wrap;max-width:min(560px,92vw)";
+  t.innerHTML = `<span>${esc(msg)}</span><button class="btn sm primary">${esc(a)}</button><button class="btn sm">${esc(b)}</button>`;
+  const [x, y] = t.querySelectorAll("button");
+  x.onclick = () => { t.remove(); fa(); }; y.onclick = () => { t.remove(); fb(); };
+  document.body.appendChild(t); setTimeout(() => t.remove(), 15000);
+}
+function logout() { localStorage.removeItem("jichi_session"); clearLocal(); S.token = null; S.me = null; google.accounts.id.disableAutoSelect(); closeModal(); renderLogin(); }
+function renderLogin() {
+  $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2 class="brandname">TSUNAGU</h2><div class="tag" style="background:none">連携先・協賛の管理</div>
+    <p>登録されたGoogleアカウントでログインしてください</p><div id="gbtn"></div></div></div>`;
+  google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
+  google.accounts.id.prompt();
+}
+function renderDenied(email) {
+  $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2>まだ登録されていません</h2>
+    <p>${esc(email)} はこのシステムに登録されていません。管理者に登録を依頼してください。</p><button class="btn" onclick="App.logout()">別のアカウントでログイン</button></div></div>`;
+}
+
+// ---------- 画面の骨組み ----------
+const myTasks = () => S.tasks.filter(t => !t.done && t.assignee === S.me.email);
+const TABS = () => {
+  const n = myTasks().filter(t => t.due && t.due <= today()).length;
+  const tabs = [["home", "ホーム"], ["orgs", "団体"], ["contacts", "連絡先"], ["deals", "協賛"], ["tasks", `対応予定${n ? `<span class="count">${n}</span>` : ""}`]];
+  if (S.me?.role === "admin") tabs.push(["admin", "管理"]);
+  return tabs;
+};
+const TITLES = { home: "ホーム", orgs: "団体", contacts: "連絡先", deals: "協賛の進み具合", tasks: "対応予定", admin: "管理" };
+function render() {
+  const me = S.me, tabs = TABS();
+  if (!tabs.some(t => t[0] === S.tab)) S.tab = "home";
+  const views = { home: homeView, orgs: orgsView, contacts: contactsView, deals: dealsView, tasks: tasksView, admin: adminView };
+  const add = { orgs: ["org", "団体を追加"], contacts: ["contact", "連絡先を追加"], deals: ["deal", "協賛を追加"], tasks: ["task", "対応予定を追加"] }[S.tab];
+  $app.innerHTML = `<div class="shell"><aside class="side">
+      <div class="brand"><span class="seal">${SEAL}</span><div><b>TSUNAGU</b><small>連携先・協賛の管理</small></div></div>
+      <nav>${tabs.map(([k, l]) => `<button class="${S.tab === k ? "active" : ""}" onclick="App.go('${k}')">${l}</button>`).join("")}</nav>
+      <div class="me"><div class="n">${esc(me.name)}</div><div class="r">${ROLES[me.role]}</div><button onclick="App.logout()">ログアウト</button></div>
+    </aside><div class="content">
+      <div class="topbar"><h1>${TITLES[S.tab]}</h1><div class="inline">${add ? `<button class="btn sm primary" onclick="App.new('${add[0]}')">＋ ${add[1]}</button>` : ""}<a class="btn sm" href="../tobira/">ポータル</a><button class="btn sm" onclick="App.reload()">最新にする</button><button class="btn sm only-sm" onclick="App.logout()">ログアウト</button></div></div>
+      <main>${views[S.tab]()}</main></div></div>`;
+}
+
+// ---------- ホーム ----------
+function homeView() {
+  const fy = curFy();
+  const won = S.deals.filter(d => d.stage === "won" && d.fy === fy), open = S.deals.filter(d => ["asked", "review"].includes(d.stage));
+  const mine = myTasks().sort((a, b) => (a.due || "9") < (b.due || "9") ? -1 : 1);
+  const soon = mine.filter(t => t.due && t.due <= addDays(today(), 7));
+  const recent = S.acts.slice(0, 8);
+  return `<div class="stats">
+      <div class="stat"><div class="k">${fy}年度の協賛（決定）</div><div class="v money">${(won.reduce((s, d) => s + d.amount, 0)).toLocaleString("ja-JP")}<small>円</small></div><div class="k">${won.length}件</div></div>
+      <div class="stat"><div class="k">依頼中・検討中の協賛</div><div class="v money">${(open.reduce((s, d) => s + d.amount, 0)).toLocaleString("ja-JP")}<small>円</small></div><div class="k">${open.length}件</div></div>
+      <div class="stat"><div class="k">あなたの対応予定（7日以内）</div><div class="v">${soon.length}<small>件</small></div><div class="k">${mine.filter(t => t.due && t.due < today()).length ? `<span class="due-over">期限切れ ${mine.filter(t => t.due && t.due < today()).length}件</span>` : "期限切れはありません"}</div></div>
+      <div class="stat"><div class="k">登録している団体</div><div class="v">${S.orgs.filter(o => !o.archived).length}<small>団体</small></div><div class="k">連絡先 ${S.contacts.filter(c => !c.archived).length}人</div></div>
+    </div>
+    <div class="card"><div class="toolbar"><h2 style="margin:0">あなたの対応予定</h2><button class="btn sm" onclick="App.new('task')">＋ 追加</button></div>
+      ${mine.length ? `<div class="tasks">${mine.slice(0, 8).map(taskRow).join("")}</div>${mine.length > 8 ? `<p style="margin:10px 0 0"><button class="btn sm" onclick="App.go('tasks')">すべて見る（${mine.length}件）</button></p>` : ""}` : `<div class="empty">いまの対応予定はありません</div>`}</div>
+    <div class="card"><div class="toolbar"><h2 style="margin:0">最近のやり取り</h2><button class="btn sm" onclick="App.new('act')">＋ 記録する</button></div>
+      ${recent.length ? actList(recent, true) : `<div class="empty">まだ記録はありません。打ち合わせや電話のあとに「記録する」で残しておくと、引き継ぎのときに役立ちます。</div>`}</div>`;
+}
+
+// ---------- 団体 ----------
+function filterBar(withCat = true) {
+  return `<div class="toolbar2"><input type="search" placeholder="名前・よみがな・タグで探す" value="${esc(S.q)}" oninput="App.search(this.value)" id="q" aria-label="検索">
+    ${withCat ? `<div class="seg" role="group" aria-label="区分">${[["", "すべて"]].concat(Object.entries(S.cats)).map(([k, v]) => `<button class="${S.cat === k ? "on" : ""}" onclick="App.cat('${k}')">${esc(v)}</button>`).join("")}</div>` : ""}
+    <label class="inline muted" style="font-size:13px;gap:6px;margin:0"><input type="checkbox" style="width:auto;margin:0" ${S.showArchived ? "checked" : ""} onchange="App.arch(this.checked)">しまったものも表示</label></div>`;
+}
+function orgsView() {
+  const q = norm(S.q);
+  const list = S.orgs.filter(o => (S.showArchived || !o.archived) && (!S.cat || o.cat === S.cat) && hit(q, o.name, o.kana, o.tags, o.sub))
+    .sort((a, b) => (a.kana || a.name).localeCompare(b.kana || b.name, "ja"));
+  return `${filterBar()}<div class="card" style="padding:8px 14px">${list.length ? `<table class="list wide"><thead><tr><th>団体</th><th>区分</th><th class="hide-sm">担当</th><th class="hide-sm">最後のやり取り</th><th>協賛</th></tr></thead><tbody>
+    ${list.map(o => { const la = lastAct(o.id), ds = S.deals.filter(d => d.orgId === o.id && ["asked", "review"].includes(d.stage));
+      return `<tr onclick="App.openOrg('${esc(o.id)}')" tabindex="0" onkeydown="if(event.key==='Enter')App.openOrg('${esc(o.id)}')"><td><b>${esc(o.name)}</b>${o.archived ? ` <span class="muted" style="font-size:12px">（しまった）</span>` : ""}<div class="sub">${esc([o.sub, o.tags].filter(Boolean).join("　"))}</div></td><td>${catTag(o.cat)}</td><td class="hide-sm">${esc(nameOf(o.owner))}</td><td class="hide-sm">${la ? `${md(la.at)}<div class="sub">${esc(la.summary)}</div>` : `<span class="muted">—</span>`}</td><td>${ds.length ? `${ds.length}件進行中` : ""}</td></tr>`; }).join("")}</tbody></table>`
+    : `<div class="empty">${S.orgs.length ? "条件に合う団体はありません" : "まだ団体が登録されていません"}<br><br><button class="btn primary" onclick="App.new('org')">団体を追加</button></div>`}</div>`;
+}
+function contactsView() {
+  const q = norm(S.q);
+  const list = S.contacts.filter(c => (S.showArchived || !c.archived) && (!S.cat || c.cat === S.cat) && hit(q, c.name, c.kana, c.title, c.dept, org(c.orgId)?.name, c.email))
+    .sort((a, b) => (a.kana || a.name).localeCompare(b.kana || b.name, "ja"));
+  return `${filterBar()}<div class="card" style="padding:8px 14px">${list.length ? `<table class="list wide"><thead><tr><th>氏名</th><th>団体・所属</th><th class="hide-sm">連絡先</th><th class="hide-sm">担当</th></tr></thead><tbody>
+    ${list.map(c => `<tr onclick="App.openContact('${esc(c.id)}')" tabindex="0" onkeydown="if(event.key==='Enter')App.openContact('${esc(c.id)}')"><td><b>${esc(c.name)}</b>${c.archived ? ` <span class="muted" style="font-size:12px">（しまった）</span>` : ""}<div class="sub">${esc([c.title, c.dept].filter(Boolean).join("　"))}</div></td>
+      <td>${c.orgId ? esc(org(c.orgId)?.name || "") : `<span class="muted">個人</span>`}<div class="sub">${catTag(c.cat)}${c.gradYear ? `　${esc(c.gradYear)}卒` : ""}</div></td>
+      <td class="hide-sm">${esc(c.email)}<div class="sub">${esc(c.phone)}</div></td><td class="hide-sm">${esc(nameOf(c.owner))}</td></tr>`).join("")}</tbody></table>`
+    : `<div class="empty">${S.contacts.length ? "条件に合う連絡先はありません" : "まだ連絡先が登録されていません"}<br><br><button class="btn primary" onclick="App.new('contact')">連絡先を追加</button></div>`}</div>`;
+}
+
+// ---------- 協賛（ボード） ----------
+function dealsView() {
+  const fys = [...new Set(S.deals.map(d => d.fy).concat([curFy()]))].sort((a, b) => b - a);
+  const fy = S.fy ?? curFy();
+  const q = norm(S.q);
+  const list = S.deals.filter(d => (fy === "all" || d.fy === fy || (!["won", "lost"].includes(d.stage) && fy === curFy())) && hit(q, d.title, d.event, org(d.orgId)?.name));
+  const won = list.filter(d => d.stage === "won");
+  return `<div class="toolbar2"><input type="search" placeholder="件名・企画・団体で探す" value="${esc(S.q)}" oninput="App.search(this.value)" id="q" aria-label="検索">
+      <select onchange="App.fy(this.value)" aria-label="年度">${fys.map(y => `<option value="${y}" ${fy === y ? "selected" : ""}>${y}年度</option>`).join("")}<option value="all" ${fy === "all" ? "selected" : ""}>すべての年度</option></select>
+      <span class="muted" style="font-size:13px">決定 ${won.length}件・<b class="money" style="color:var(--ink)">${yen(won.reduce((s, d) => s + d.amount, 0))}</b></span>
+      <button class="btn sm" style="margin-left:auto" onclick="App.csv('deals')">CSVで書き出す</button></div>
+    <div class="board">${STAGE_ORDER.map(st => { const ds = list.filter(d => d.stage === st).sort((a, b) => b.updatedAt - a.updatedAt);
+      return `<section class="col" aria-label="${esc(S.stages[st])}"><h3><span>${stageTag(st)} <span class="muted" style="font-weight:500">${ds.length}</span></span><span class="sum money">${ds.some(d => d.amount) ? yen(ds.reduce((s, d) => s + d.amount, 0)) : ""}</span></h3>
+        ${ds.map(d => { const i = STAGE_ORDER.indexOf(st);
+          return `<div class="dcard" onclick="App.openDeal('${esc(d.id)}')"><div class="o">${esc(org(d.orgId)?.name || "")}</div><div class="t">${esc(d.title)}</div>
+            <div class="a">${d.amount ? `<span class="money">${yen(d.amount)}</span>` : ""}${d.kind !== "cash" ? `<span class="muted" style="font-size:12px">${d.amount ? "＋" : ""}${esc(d.goods || S.dealKinds[d.kind])}</span>` : ""}</div>
+            <div class="o">${d.owner ? "担当 " + esc(nameOf(d.owner)) : ""}${d.expected && !["won", "lost"].includes(st) ? `　${md(d.expected)}ごろ` : ""}${st === "won" ? (d.thanks ? "　お礼状 済" : `　<span class="due-today">お礼状 まだ</span>`) : ""}</div>
+            <div class="mv">${i > 0 ? `<button onclick="event.stopPropagation();App.stage('${esc(d.id)}','${STAGE_ORDER[i - 1]}')" aria-label="${esc(S.stages[STAGE_ORDER[i - 1]])}に戻す">← ${esc(S.stages[STAGE_ORDER[i - 1]])}</button>` : "<span></span>"}${i < 4 ? `<button onclick="event.stopPropagation();App.stage('${esc(d.id)}','${STAGE_ORDER[i + 1]}')" aria-label="${esc(S.stages[STAGE_ORDER[i + 1]])}に進める">${esc(S.stages[STAGE_ORDER[i + 1]])} →</button>` : ""}</div></div>`; }).join("")}
+        <button class="btn sm" style="background:transparent;border-style:dashed" onclick="App.new('deal',{stage:'${st}'})">＋ 追加</button></section>`; }).join("")}</div>`;
+}
+
+// ---------- 対応予定 ----------
+function taskRow(t) {
+  const o = org(t.orgId), c = contact(t.contactId);
+  return `<div class="task ${t.done ? "done" : ""}"><input type="checkbox" ${t.done ? "checked" : ""} onchange="App.done('${esc(t.id)}',this.checked)" aria-label="${esc(t.title)}を完了にする">
+    <div class="b"><div class="t" onclick="App.edit('task','${esc(t.id)}')">${esc(t.title)}</div>
+    <div class="m"><span class="${t.done ? "" : dueClass(t.due)}">${t.done ? "完了 " + fmt(t.doneAt) : dueText(t.due)}</span>${o ? `　<a href="#" onclick="event.preventDefault();App.openOrg('${esc(o.id)}')">${esc(o.name)}</a>` : ""}${c ? `　${esc(c.name)}さん` : ""}${t.assignee !== S.me.email ? `　担当 ${esc(nameOf(t.assignee))}` : ""}</div></div></div>`;
+}
+function tasksView() {
+  const list = S.tasks.filter(t => (S.taskWho === "all" || t.assignee === S.me.email) && t.done === S.taskDone);
+  const groups = S.taskDone ? [["完了したもの（直近180日）", list.sort((a, b) => b.doneAt - a.doneAt)]] : [
+    ["期限切れ", list.filter(t => t.due && t.due < today())], ["今日", list.filter(t => t.due === today())],
+    ["7日以内", list.filter(t => t.due > today() && t.due <= addDays(today(), 7))], ["それ以降", list.filter(t => t.due > addDays(today(), 7))], ["期限なし", list.filter(t => !t.due)]
+  ].map(([h, l]) => [h, l.sort((a, b) => (a.due || "") < (b.due || "") ? -1 : 1)]);
+  return `<div class="toolbar2"><div class="seg" role="group" aria-label="だれの"><button class="${S.taskWho === "me" ? "on" : ""}" onclick="App.tw('me')">自分</button><button class="${S.taskWho === "all" ? "on" : ""}" onclick="App.tw('all')">全員</button></div>
+    <div class="seg" role="group" aria-label="状態"><button class="${!S.taskDone ? "on" : ""}" onclick="App.td(false)">未完了</button><button class="${S.taskDone ? "on" : ""}" onclick="App.td(true)">完了</button></div></div>
+    <div class="card">${list.length ? groups.filter(g => g[1].length).map(([h, l]) => `<div class="grp">${h}（${l.length}）</div><div class="tasks">${l.map(taskRow).join("")}</div>`).join("") : `<div class="empty">${S.taskDone ? "完了したものはありません" : "対応予定はありません"}</div>`}</div>
+    <p class="muted" style="font-size:12px;margin:8px 4px">毎朝8時に、今日までの対応予定がある人へまとめてメールでお知らせします。</p>`;
+}
+
+// ---------- やり取りの記録 ----------
+function actList(list, showOrg) {
+  return `<ul class="tl">${list.map(a => { const o = org(a.orgId), c = contact(a.contactId), d = deal(a.dealId);
+    return `<li><div class="when">${md(a.at)}　${esc(S.actTypes[a.type] || "")}　${esc(a.byName || nameOf(a.by))}${showOrg && o ? `　<a href="#" onclick="event.preventDefault();App.openOrg('${esc(o.id)}')">${esc(o.name)}</a>` : ""}${c ? `　${esc(c.name)}さん` : ""}${d ? `　［${esc(d.title)}］` : ""}
+      ${a.createdBy === S.me.email || S.me.role === "admin" ? `<a href="#" style="margin-left:6px" onclick="event.preventDefault();App.edit('act','${esc(a.id)}')">直す</a>` : ""}</div>
+      <div class="what">${esc(a.summary)}</div>${a.detail ? `<div class="det">${esc(a.detail)}</div>` : ""}</li>`; }).join("")}</ul>`;
+}
+
+// ---------- 詳細（右から出る画面） ----------
+function closeModal() { document.getElementById("modal")?.remove(); S.view = null; }
+function sheet(html) {
+  document.getElementById("modal")?.remove();
+  const m = document.createElement("div"); m.className = "modal-bg"; m.id = "modal";
+  m.onclick = ev => { if (ev.target === m) App.close(); };
+  m.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
+  document.body.appendChild(m);
+  m.querySelector("button, input, select, textarea")?.focus({ preventScroll: true });
+}
+const head = (kind, title, sub, btns) => `<div class="inline" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="muted" style="font-size:13px">${KLABEL[kind]}</span><div class="inline">${btns || ""}<button class="btn sm" onclick="App.close()">閉じる</button></div></div>
+  <h2 class="title" style="margin-bottom:4px">${esc(title)}</h2>${sub ? `<div style="margin-bottom:6px">${sub}</div>` : ""}`;
+const dl = rows => `<dl>${rows.filter(r => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+const link = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t || u)}</a>`;
+function openOrg(id) {
+  const o = org(id); if (!o) return; S.view = ["org", id];
+  const cs = S.contacts.filter(c => c.orgId === id && (!c.archived || S.showArchived)), ds = S.deals.filter(d => d.orgId === id).sort((a, b) => b.updatedAt - a.updatedAt);
+  const as = S.acts.filter(a => a.orgId === id), ts = S.tasks.filter(t => t.orgId === id && !t.done);
+  const admin = S.me.role === "admin";
+  sheet(`${head("org", o.name, `${catTag(o.cat)}${o.archived ? ` <span class="muted">（しまった団体）</span>` : ""}`, `<button class="btn sm" onclick="App.edit('org','${esc(id)}')">編集</button>`)}
+    ${dl([["業種・部署", esc(o.sub)], ["よみがな", esc(o.kana)], ["住所", esc(o.address)], ["電話", o.phone ? `<a href="tel:${esc(o.phone.replace(/[^\d+]/g, ""))}">${esc(o.phone)}</a>` : ""], ["メール", o.email ? `<a href="mailto:${esc(o.email)}">${esc(o.email)}</a>` : ""], ["ホームページ", o.url ? link(/^https?:/.test(o.url) ? o.url : "https://" + o.url, o.url) : ""], ["自治会の担当", esc(nameOf(o.owner))], ["タグ", esc(o.tags)], ["メモ", o.note ? `<div style="white-space:pre-wrap">${esc(o.note)}</div>` : ""]])}
+    <div class="dsec"><h3>連絡先（${cs.length}）<button class="btn sm" onclick="App.new('contact',{orgId:'${esc(id)}'})">＋ 追加</button></h3>
+      ${cs.length ? `<div class="mini">${cs.map(c => `<div class="it" onclick="App.openContact('${esc(c.id)}')"><div><b>${esc(c.name)}</b>${c.title ? `　<span class="sub">${esc(c.title)}</span>` : ""}<div class="sub">${esc([c.email, c.phone].filter(Boolean).join("　"))}</div></div><span class="sub">›</span></div>`).join("")}</div>` : `<p class="muted" style="font-size:13px;margin:0">まだ登録されていません</p>`}</div>
+    <div class="dsec"><h3>協賛（${ds.length}）<button class="btn sm" onclick="App.new('deal',{orgId:'${esc(id)}'})">＋ 追加</button></h3>
+      ${ds.length ? `<div class="mini">${ds.map(d => `<div class="it" onclick="App.openDeal('${esc(d.id)}')"><div><b>${esc(d.title)}</b><div class="sub">${d.fy}年度${d.event ? "　" + esc(d.event) : ""}</div></div><div style="text-align:right">${stageTag(d.stage)}<div class="sub money">${d.amount ? yen(d.amount) : ""}</div></div></div>`).join("")}</div>` : `<p class="muted" style="font-size:13px;margin:0">まだありません</p>`}</div>
+    <div class="dsec"><h3>対応予定（${ts.length}）<button class="btn sm" onclick="App.new('task',{orgId:'${esc(id)}'})">＋ 追加</button></h3>
+      ${ts.length ? `<div class="tasks">${ts.map(taskRow).join("")}</div>` : `<p class="muted" style="font-size:13px;margin:0">いまはありません</p>`}</div>
+    <div class="dsec"><h3>やり取りの記録（${as.length}）<button class="btn sm primary" onclick="App.new('act',{orgId:'${esc(id)}'})">＋ 記録する</button></h3>
+      ${as.length ? actList(as, false) : `<p class="muted" style="font-size:13px;margin:0">まだ記録はありません</p>`}</div>
+    <div class="actions" style="margin-top:26px;justify-content:flex-start">
+      <button class="btn sm" onclick="App.archive('org','${esc(id)}',${!o.archived})">${o.archived ? "一覧に戻す" : "しまう（一覧に出さない）"}</button>
+      ${admin ? `<button class="btn sm ng" onclick="App.del('org','${esc(id)}')">削除</button>` : ""}</div>`);
+}
+function openContact(id) {
+  const c = contact(id); if (!c) return; S.view = ["contact", id];
+  const o = org(c.orgId), as = S.acts.filter(a => a.contactId === id), ds = S.deals.filter(d => d.contactId === id), ts = S.tasks.filter(t => t.contactId === id && !t.done);
+  const canDel = c.createdBy === S.me.email || S.me.role === "admin";
+  sheet(`${head("contact", c.name, `${catTag(c.cat)} ${o ? `<a href="#" onclick="event.preventDefault();App.openOrg('${esc(o.id)}')">${esc(o.name)}</a>` : ""}`, `<button class="btn sm" onclick="App.edit('contact','${esc(id)}')">編集</button>`)}
+    ${dl([["よみがな", esc(c.kana)], ["役職", esc(c.title)], ["部署", esc(c.dept)], ["メール", c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ""], ["電話", c.phone ? `<a href="tel:${esc(c.phone.replace(/[^\d+]/g, ""))}">${esc(c.phone)}</a>` : ""], ["卒業年度", esc(c.gradYear)], ["自治会の担当", esc(nameOf(c.owner))], ["メモ", c.note ? `<div style="white-space:pre-wrap">${esc(c.note)}</div>` : ""]])}
+    ${ds.length ? `<div class="dsec"><h3>協賛（${ds.length}）</h3><div class="mini">${ds.map(d => `<div class="it" onclick="App.openDeal('${esc(d.id)}')"><div><b>${esc(d.title)}</b><div class="sub">${d.fy}年度</div></div>${stageTag(d.stage)}</div>`).join("")}</div></div>` : ""}
+    <div class="dsec"><h3>対応予定（${ts.length}）<button class="btn sm" onclick="App.new('task',{orgId:'${esc(c.orgId)}',contactId:'${esc(id)}'})">＋ 追加</button></h3>${ts.length ? `<div class="tasks">${ts.map(taskRow).join("")}</div>` : `<p class="muted" style="font-size:13px;margin:0">いまはありません</p>`}</div>
+    <div class="dsec"><h3>やり取りの記録（${as.length}）<button class="btn sm primary" onclick="App.new('act',{orgId:'${esc(c.orgId)}',contactId:'${esc(id)}'})">＋ 記録する</button></h3>${as.length ? actList(as, false) : `<p class="muted" style="font-size:13px;margin:0">まだ記録はありません</p>`}</div>
+    <div class="actions" style="margin-top:26px;justify-content:flex-start"><button class="btn sm" onclick="App.archive('contact','${esc(id)}',${!c.archived})">${c.archived ? "一覧に戻す" : "しまう（異動・退職など）"}</button>
+      ${canDel ? `<button class="btn sm ng" onclick="App.del('contact','${esc(id)}')">削除</button>` : ""}</div>`);
+}
+function openDeal(id) {
+  const d = deal(id); if (!d) return; S.view = ["deal", id];
+  const o = org(d.orgId), c = contact(d.contactId), as = S.acts.filter(a => a.dealId === id), ts = S.tasks.filter(t => t.dealId === id && !t.done);
+  const canDel = d.createdBy === S.me.email || S.me.role === "admin";
+  sheet(`${head("deal", d.title, `${stageTag(d.stage)} <a href="#" onclick="event.preventDefault();App.openOrg('${esc(o?.id || "")}')">${esc(o?.name || "")}</a>`, `<button class="btn sm" onclick="App.edit('deal','${esc(id)}')">編集</button>`)}
+    <label>段階</label><div class="seg" role="group" aria-label="段階">${STAGE_ORDER.map(s => `<button class="${d.stage === s ? "on" : ""}" onclick="App.stage('${esc(id)}','${s}')">${esc(S.stages[s])}</button>`).join("")}</div>
+    ${d.stage === "won" ? `<label class="inline" style="gap:8px;margin-top:12px;font-weight:500;color:var(--ink)"><input type="checkbox" style="width:auto;margin:0" ${d.thanks ? "checked" : ""} onchange="App.thanks('${esc(id)}',this.checked)">お礼状を送った</label>` : ""}
+    ${dl([["金額", d.amount ? `<b class="money">${yen(d.amount)}</b>` : ""], ["種類", esc(S.dealKinds[d.kind])], ["物品の内容", esc(d.goods)], ["対象の企画", esc(d.event)], ["先方の担当", c ? `<a href="#" onclick="event.preventDefault();App.openContact('${esc(c.id)}')">${esc(c.name)}</a>` : ""], ["自治会の担当", esc(nameOf(d.owner))], ["決定の見込み", d.expected ? ymdFull(d.expected) : ""], ["決まった日", d.closedAt ? fmt(d.closedAt) : ""], ["年度", d.fy + "年度"], ["メモ", d.note ? `<div style="white-space:pre-wrap">${esc(d.note)}</div>` : ""]])}
+    <div class="dsec"><h3>対応予定（${ts.length}）<button class="btn sm" onclick="App.new('task',{orgId:'${esc(d.orgId)}',contactId:'${esc(d.contactId)}',dealId:'${esc(id)}'})">＋ 追加</button></h3>${ts.length ? `<div class="tasks">${ts.map(taskRow).join("")}</div>` : `<p class="muted" style="font-size:13px;margin:0">いまはありません</p>`}</div>
+    <div class="dsec"><h3>やり取りの記録（${as.length}）<button class="btn sm primary" onclick="App.new('act',{orgId:'${esc(d.orgId)}',contactId:'${esc(d.contactId)}',dealId:'${esc(id)}'})">＋ 記録する</button></h3>${as.length ? actList(as, false) : `<p class="muted" style="font-size:13px;margin:0">まだ記録はありません</p>`}</div>
+    ${canDel ? `<div class="actions" style="margin-top:26px;justify-content:flex-start"><button class="btn sm ng" onclick="App.del('deal','${esc(id)}')">削除</button></div>` : ""}`);
+}
+const reopen = () => { const v = S.view; if (!v) return; ({ org: openOrg, contact: openContact, deal: openDeal })[v[0]]?.(v[1]); };
+
+// ---------- 入力フォーム ----------
+const BLANK = {
+  org: () => ({ name: "", kana: "", cat: S.cat || "sponsor", sub: "", address: "", phone: "", email: "", url: "", owner: S.me.email, tags: "", note: "" }),
+  contact: () => ({ orgId: "", cat: S.cat || "sponsor", name: "", kana: "", title: "", dept: "", email: "", phone: "", gradYear: "", owner: S.me.email, note: "" }),
+  deal: () => ({ orgId: "", contactId: "", title: "", event: "", stage: "lead", amount: "", kind: "cash", goods: "", owner: S.me.email, expected: "", thanks: false, note: "" }),
+  act: () => { const n = new Date(); return { orgId: "", contactId: "", dealId: "", type: "meeting", at: `${ymd(n)}T${pad(n.getHours())}:${pad(n.getMinutes())}`, summary: "", detail: "", by: S.me.email }; },
+  task: () => ({ orgId: "", contactId: "", dealId: "", title: "", due: addDays(today(), 7), assignee: S.me.email, note: "" })
+};
+const REC = { org, contact, deal, act: id => S.acts.find(a => a.id === id), task: id => S.tasks.find(t => t.id === id) };
+function setF(k, v) { if (S.form) { S.form.data[k] = v; draftSave(); } }
+function newForm(kind, preset) {
+  const data = Object.assign(BLANK[kind](), preset || {});
+  if (kind === "contact" && data.orgId) data.cat = org(data.orgId)?.cat || data.cat;
+  if (kind === "deal" && !data.orgId && S.cat === "") {}
+  S.form = { kind, id: null, data, back: S.view };
+  renderForm();
+}
+function editForm(kind, id) {
+  const r = REC[kind](id); if (!r) return;
+  const data = Object.assign(BLANK[kind](), r);
+  if (kind === "act") data.at = String(r.at || "").replace(" ", "T");
+  if (kind === "deal") data.amount = r.amount ? String(r.amount) : "";
+  S.form = { kind, id, data, back: S.view };
+  renderForm();
+}
+function memberField(k, label) {
+  const v = S.form.data[k];
+  return `<label>${label}</label>${v ? `<div class="mfield"><span class="pchip" style="margin:0">${esc(nameOf(v))}<button type="button" aria-label="${esc(label)}を外す" onclick="App.setF('${k}','')">×</button></span></div>`
+    : `<input data-f="${k}" data-suggest="pick" data-suggest-src="members" data-suggest-pick="member" placeholder="名前かメールを入力すると候補が出ます" autocomplete="off">`}`;
+}
+function orgField(required) {
+  const v = S.form.data.orgId, o = org(v);
+  return `<label>団体${required ? `<span class="req">*</span>` : "（任意）"}</label>${o ? `<div class="mfield"><span class="pchip" style="margin:0">${esc(o.name)}<button type="button" aria-label="団体を外す" onclick="App.setF('orgId','');App.setF('contactId','');App.setF('dealId','')">×</button></span></div>`
+    : `<input data-f="orgId" data-suggest="pick" data-suggest-src="orgs" data-suggest-pick="org" placeholder="団体名を入力すると候補が出ます" autocomplete="off">${S.form.kind === "contact" ? `<p class="muted" style="font-size:12px;margin:4px 0 0">OB・OG や個人の方は空のままで大丈夫です</p>` : ""}`}`;
+}
+function renderForm() {
+  const f = S.form, d = f.data, k = f.kind;
+  const inp = (key, label, o = {}) => `<div class="${o.full ? "full" : ""}"><label for="f-${key}">${label}${o.req ? `<span class="req">*</span>` : ""}</label>${o.area
+    ? `<textarea id="f-${key}" data-f="${key}" style="min-height:${(o.rows || 3) * 24}px" placeholder="${esc(o.ph || "")}">${esc(d[key])}</textarea>`
+    : `<input id="f-${key}" data-f="${key}" type="${o.type || "text"}" value="${esc(d[key])}" placeholder="${esc(o.ph || "")}" ${o.type === "number" ? `inputmode="numeric" min="0"` : ""} ${o.ac ? `autocomplete="${o.ac}"` : ""}>`}</div>`;
+  const sel = (key, label, map, o = {}) => `<div class="${o.full ? "full" : ""}"><label for="f-${key}">${label}</label><select id="f-${key}" data-f="${key}">${Object.entries(map).map(([v, l]) => `<option value="${esc(v)}" ${d[key] === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>`;
+  const conOpts = () => { const cs = S.contacts.filter(c => c.orgId === d.orgId && !c.archived); return cs.length ? sel("contactId", "先方の担当（任意）", Object.fromEntries([["", "—"]].concat(cs.map(c => [c.id, c.name + (c.title ? "（" + c.title + "）" : "")])))) : ""; };
+  const dealOpts = () => { const ds = S.deals.filter(x => x.orgId === d.orgId); return ds.length ? sel("dealId", "関係する協賛（任意）", Object.fromEntries([["", "—"]].concat(ds.map(x => [x.id, `${x.title}（${x.fy}年度）`])))) : ""; };
+  let body = "";
+  if (k === "org") body = `<div class="fgrid">${inp("name", "団体名", { req: true, full: true, ph: "例：株式会社〇〇／名古屋学院大学 学生課" })}${inp("kana", "よみがな", { ph: "並び替え・検索に使います" })}${sel("cat", "区分", S.cats)}
+    ${inp("sub", "業種・部署", { ph: "例：飲食／学生課" })}${inp("phone", "電話", { type: "tel" })}${inp("email", "代表メール", { type: "email" })}${inp("url", "ホームページ", { type: "url" })}${inp("address", "住所", { full: true })}
+    <div class="full">${memberField("owner", "自治会の担当")}</div>${inp("tags", "タグ", { full: true, ph: "例：学園祭, 地域, 毎年協賛（カンマ区切り）" })}${inp("note", "メモ", { area: true, full: true, rows: 4 })}</div>`;
+  if (k === "contact") body = `<div class="fgrid"><div class="full">${orgField(false)}</div>${inp("name", "氏名", { req: true })}${inp("kana", "よみがな")}${inp("title", "役職")}${inp("dept", "部署")}
+    ${inp("email", "メール", { type: "email" })}${inp("phone", "電話", { type: "tel" })}${d.orgId ? "" : sel("cat", "区分", S.cats)}${(d.cat === "alumni" || !d.orgId) ? inp("gradYear", "卒業年度", { ph: "例：2022年度" }) : ""}
+    <div class="full">${memberField("owner", "自治会の担当")}</div>${inp("note", "メモ", { area: true, full: true, rows: 4, ph: "人柄・好きな連絡手段・引き継ぎで伝えたいことなど" })}</div>`;
+  if (k === "deal") body = `<div class="fgrid"><div class="full">${orgField(true)}</div>${inp("title", "件名", { req: true, full: true, ph: "例：学園祭パンフレット広告" })}${inp("event", "対象の企画", { ph: "例：第60回 学園祭" })}${sel("stage", "段階", S.stages)}
+    ${sel("kind", "種類", S.dealKinds)}${inp("amount", "金額（円）", { type: "number", ph: "例：30000" })}${d.kind !== "cash" ? inp("goods", "物品・サービスの内容", { full: true, ph: "例：飲料 200本" }) : ""}
+    ${inp("expected", "決定の見込み日", { type: "date" })}<div>${memberField("owner", "自治会の担当")}</div>${d.orgId ? conOpts() : ""}${inp("note", "メモ", { area: true, full: true, rows: 4, ph: "条件・掲載内容・お礼の方法など" })}</div>`;
+  if (k === "act") body = `<div class="fgrid"><div class="full">${orgField(false)}</div>${sel("type", "種類", S.actTypes)}${inp("at", "日時", { type: "datetime-local" })}
+    ${d.orgId ? conOpts() : ""}${d.orgId ? dealOpts() : ""}${inp("summary", "要件", { req: true, full: true, ph: "例：協賛のお願いに訪問、前向きに検討いただける" })}${inp("detail", "内容", { area: true, full: true, rows: 6, ph: "話したこと・決まったこと・次にやること" })}
+    <div class="full">${memberField("by", "対応した人")}</div>${f.id ? "" : `<p class="muted full" style="font-size:12.5px;margin:10px 0 0">次にやることがあれば、保存したあとに「対応予定」も追加しておくと忘れません。</p>`}</div>`;
+  if (k === "task") body = `<div class="fgrid">${inp("title", "対応の内容", { req: true, full: true, ph: "例：お礼状を送る／見積もりを送る" })}${inp("due", "期限", { type: "date" })}<div>${memberField("assignee", "担当")}</div>
+    <div class="full">${orgField(false)}</div>${d.orgId ? conOpts() : ""}${d.orgId ? dealOpts() : ""}${inp("note", "メモ", { area: true, full: true, rows: 3 })}</div>`;
+  const canDel = f.id && (REC[k](f.id)?.createdBy === S.me.email || S.me.role === "admin") && k !== "org";
+  sheet(`<div class="inline" style="justify-content:space-between"><span class="muted" style="font-size:13px">${f.id ? "編集" : "新しく追加"}</span><button class="btn sm" onclick="App.cancel()">やめる</button></div>
+    <h2 class="title">${KLABEL[k]}${f.id ? "を編集" : "を追加"}</h2>
+    <form id="form" onsubmit="event.preventDefault();App.save()" oninput="App.fin(event)" onchange="App.fin(event)">${body}
+      <div class="actions" style="margin-top:22px">${canDel ? `<button type="button" class="btn ng" style="margin-right:auto" onclick="App.del('${k}','${esc(f.id)}')">削除</button>` : ""}<button type="button" class="btn" onclick="App.cancel()">やめる</button><button type="submit" class="btn primary">保存する</button></div>
+      <p class="muted" style="font-size:12px;text-align:right;margin:8px 0 0">入力中の内容は、この端末に自動で一時保存されます</p></form>`);
+  const first = document.querySelector("#form input:not([type=hidden]), #form select, #form textarea");
+  if (first && !f.id) first.focus({ preventScroll: true });
+}
+function formInput(e) {
+  const el = e.target, k = el.dataset?.f;
+  if (!k || el.dataset.suggest === "pick") return;
+  setF(k, el.type === "checkbox" ? el.checked : el.value);
+  const re = { deal: ["kind"], contact: ["cat"] }[S.form.kind] || [];
+  if (e.type === "change" && re.includes(k)) renderForm();
+}
+
+// ---------- 管理 ----------
+function adminView() {
+  const opts = sel => Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${sel === k ? "selected" : ""}>${v}</option>`).join("");
+  return `<div class="card"><h2>メンバー（${S.users.length}）</h2>
+    <p class="muted" style="margin:0;font-size:13px">メンバー：すべての記録の閲覧・追加・編集　／　管理者：さらに団体の削除・一括登録・メンバー管理。まとめて管理するなら KAGI が便利です。</p>
+    <div class="grid2"><div><label>メールアドレス</label><input id="u-email" placeholder="example@gmail.com" data-suggest="email" data-suggest-src="newUser" autocomplete="off"></div>
+    <div class="grid2"><div><label>種類</label><select id="u-type"><option value="user">個人</option><option value="group">グループ</option></select></div><div><label>役職</label><select id="u-role">${opts("member")}</select></div></div></div>
+    <div class="actions"><button class="btn primary" onclick="App.addUser()">追加</button></div>
+    <table style="margin-top:12px"><thead><tr><th>表示名</th><th>メール</th><th>役職</th><th></th></tr></thead><tbody>
+    ${S.users.map(u => `<tr><td>${u.type === "group" ? `<span class="badge b-withdrawn">グループ</span>` : (u.name ? esc(u.name) : `<span class="muted">未ログイン</span>`)}</td><td>${esc(u.email)}</td>
+      <td><select onchange="App.setRole('${esc(u.email)}',this.value)" style="max-width:130px">${opts(u.role)}</select></td>
+      <td style="text-align:right">${u.email === S.me.email ? "" : `<button class="btn sm ng" onclick="App.delUser('${esc(u.email)}')">削除</button>`}</td></tr>`).join("")}</tbody></table></div>
+  <div class="card"><h2>一括登録</h2>
+    <p class="muted" style="margin:0;font-size:13px">名刺の一覧や過去の協賛先リストを、表計算ソフトからコピーして貼り付けると、団体と連絡先をまとめて登録できます。1行目に見出しを入れてください（使える見出し：<b>団体名・区分・業種・住所・団体電話・ホームページ・氏名・よみがな・役職・部署・メール・電話・卒業年度・メモ</b>）。区分は「協賛」「学内」「外部」「OB」のどれかの言葉が入っていれば判別します。同じ団体名の行は1つの団体にまとめます。</p>
+    <textarea id="imp" style="min-height:120px;margin-top:10px;font-family:ui-monospace,monospace;font-size:12.5px" placeholder="団体名	区分	氏名	役職	メール&#10;株式会社〇〇	協賛	山田 太郎	広報部長	yamada@example.com"></textarea>
+    <div class="actions"><button class="btn" onclick="App.impPreview()">確認する</button></div><div id="impv"></div></div>
+  <div class="card"><h2>書き出し</h2><p class="muted" style="margin:0 0 10px;font-size:13px">Excel で開ける CSV 形式で保存します。</p>
+    <div class="inline"><button class="btn sm" onclick="App.csv('orgs')">団体</button><button class="btn sm" onclick="App.csv('contacts')">連絡先</button><button class="btn sm" onclick="App.csv('deals')">協賛</button><button class="btn sm" onclick="App.csv('acts')">やり取りの記録</button></div></div>
+  <div class="card"><h2>データ管理</h2><p class="muted" style="margin:0;font-size:13px">毎週月曜3時に自動でバックアップします（ドライブの「学生自治会アプリ／TSUNAGU（連携先・協賛）」）。</p>
+    <p style="font-size:13px">最終バックアップ：${S.lastBackup ? fmt(S.lastBackup) : "まだありません"}</p><button class="btn sm" onclick="App.backup()">今すぐバックアップ</button></div>
+  <div class="card"><h2>操作の記録</h2>${S.audit.length ? `<table class="wide"><thead><tr><th>日時</th><th>操作した人</th><th>操作</th><th>内容</th></tr></thead><tbody>
+    ${S.audit.map(a => `<tr><td style="white-space:nowrap">${fmt(a.at)}</td><td>${esc(a.byName)}</td><td>${esc(a.action)}</td><td>${esc(a.detail)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">まだ記録はありません</div>`}</div>`;
+}
+// 貼り付けた表（タブ区切り）か CSV を読む
+function parseTable(text) {
+  const rows = [], tab = text.includes("\t"), sep = tab ? "\t" : ",";
+  let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (ch === '"') q = false; else cell += ch; continue; }
+    if (ch === '"' && cell === "") q = true;
+    else if (ch === sep) { row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim()));
+}
+const IMP_COLS = { "団体名": "org", "団体": "org", "会社名": "org", "区分": "cat", "業種": "sub", "部署名": "dept", "住所": "address", "団体電話": "orgPhone", "代表電話": "orgPhone", "ホームページ": "url", "URL": "url",
+  "氏名": "name", "名前": "name", "担当者": "name", "よみがな": "kana", "ふりがな": "kana", "フリガナ": "kana", "役職": "title", "部署": "dept", "メール": "email", "メールアドレス": "email", "電話": "phone", "電話番号": "phone", "携帯": "phone", "卒業年度": "gradYear", "メモ": "note", "備考": "note" };
+const catOf = s => /協賛|スポンサ|企業/.test(s) ? "sponsor" : /学内|教職員|大学職員|部署/.test(s) ? "campus" : /OB|OG|卒業/.test(s) ? "alumni" : /外部|他大学|団体/.test(s) ? "external" : "";
+let IMP = [];
+function impPreview() {
+  const t = parseTable(val("imp"));
+  if (t.length < 2) return toast("見出しの行と、1行以上のデータを貼り付けてください");
+  const keys = t[0].map(h => IMP_COLS[h.trim()] || null);
+  if (!keys.includes("org") && !keys.includes("name")) return toast("「団体名」か「氏名」の見出しが見つかりません");
+  IMP = t.slice(1).map(r => { const o = {}; keys.forEach((k, i) => { if (k) o[k] = (r[i] || "").trim(); }); o.cat = catOf(o.cat || "") || "sponsor"; return o; }).filter(o => o.org || o.name);
+  const newOrgs = [...new Set(IMP.map(o => o.org).filter(n => n && !S.orgs.some(x => x.name === n)))];
+  document.getElementById("impv").innerHTML = `<div class="note" style="margin-top:12px">${IMP.length}行を読み取りました。新しい団体 ${newOrgs.length}件・連絡先 ${IMP.filter(o => o.name).length}人を登録します。${t[0].filter(h => !IMP_COLS[h.trim()]).length ? `<br>使わない列：${esc(t[0].filter(h => !IMP_COLS[h.trim()]).join("、"))}` : ""}</div>
+    <div style="overflow:auto;max-height:240px;margin-top:8px"><table class="wide"><thead><tr><th>団体名</th><th>区分</th><th>氏名</th><th>役職</th><th>メール</th></tr></thead><tbody>${IMP.slice(0, 50).map(o => `<tr><td>${esc(o.org)}</td><td>${esc(S.cats[o.cat])}</td><td>${esc(o.name)}</td><td>${esc(o.title)}</td><td>${esc(o.email)}</td></tr>`).join("")}</tbody></table></div>
+    <div class="actions"><button class="btn primary" onclick="App.impRun()">この内容で登録する</button></div>`;
+}
+function csv(kind) {
+  const q = v => { const s = String(v ?? ""); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const sets = {
+    orgs: [["団体名", "よみがな", "区分", "業種・部署", "住所", "電話", "メール", "ホームページ", "担当", "タグ", "メモ", "しまった"], S.orgs.map(o => [o.name, o.kana, S.cats[o.cat], o.sub, o.address, o.phone, o.email, o.url, nameOf(o.owner), o.tags, o.note, o.archived ? "○" : ""])],
+    contacts: [["氏名", "よみがな", "団体名", "区分", "役職", "部署", "メール", "電話", "卒業年度", "担当", "メモ"], S.contacts.map(c => [c.name, c.kana, org(c.orgId)?.name || "", S.cats[c.cat], c.title, c.dept, c.email, c.phone, c.gradYear, nameOf(c.owner), c.note])],
+    deals: [["年度", "団体名", "件名", "対象の企画", "段階", "種類", "金額", "物品の内容", "担当", "決定の見込み", "お礼状", "メモ"], S.deals.map(d => [d.fy, org(d.orgId)?.name || "", d.title, d.event, S.stages[d.stage], S.dealKinds[d.kind], d.amount, d.goods, nameOf(d.owner), d.expected, d.thanks ? "済" : "", d.note])],
+    acts: [["日時", "種類", "団体名", "相手", "要件", "内容", "対応した人"], S.acts.map(a => [a.at, S.actTypes[a.type], org(a.orgId)?.name || "", contact(a.contactId)?.name || "", a.summary, a.detail, a.byName])]
+  };
+  const [h, rows] = sets[kind];
+  const text = "﻿" + [h].concat(rows).map(r => r.map(q).join(",")).join("\r\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  a.download = `TSUNAGU_${{ orgs: "団体", contacts: "連絡先", deals: "協賛", acts: "やり取り" }[kind]}_${today()}.csv`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ---------- 操作 ----------
+const after = (msg) => { render(); reopen(); if (msg) toast(msg); };
+window.App = {
+  logout,
+  // 入力中に閉じたときは、内容をこの端末に残しておく（次に開いたときに「続きを開く」で戻せる）
+  close: () => { if (S.form) { S.form = null; if (draftLoad()) toast("入力中の内容は一時保存しました"); } closeModal(); },
+  go: t => { S.tab = t; S.q = ""; closeModal(); render(); window.scrollTo(0, 0); },
+  reload: safe(async () => { await api("list", {}, "最新の情報を読み込んでいます…"); render(); reopen(); }),
+  search: v => { S.q = v; render(); const el = document.getElementById("q"); el.focus(); el.setSelectionRange(v.length, v.length); },
+  cat: c => { S.cat = c; render(); }, arch: on => { S.showArchived = on; render(); },
+  fy: v => { S.fy = v === "all" ? "all" : Number(v); render(); },
+  tw: v => { S.taskWho = v; render(); }, td: v => { S.taskDone = v; render(); },
+  openOrg, openContact, openDeal,
+  new: (k, preset) => newForm(k, preset), edit: (k, id) => editForm(k, id),
+  setF: (k, v) => { setF(k, v); renderForm(); }, fin: formInput,
+  cancel: () => { const back = S.form?.back; S.form = null; draftClear(); closeModal(); if (back) { S.view = back; reopen(); } },
+  save: safe(async () => {
+    const f = S.form; if (!f) return;
+    document.querySelectorAll("#form [data-f]").forEach(el => { if (el.dataset.suggest !== "pick") f.data[el.dataset.f] = el.type === "checkbox" ? el.checked : el.value; });
+    const out = await api("save", { kind: f.kind, id: f.id || undefined, data: f.data }, "保存しています…");
+    const kind = f.kind, back = f.back; S.form = null; draftClear(); closeModal(); render();
+    if (kind === "org") openOrg(out.savedId); else if (kind === "contact") openContact(out.savedId); else if (kind === "deal") openDeal(out.savedId); else if (back) { S.view = back; reopen(); }
+    toast(f.id ? "保存しました" : `${KLABEL[kind]}を追加しました`);
+  }),
+  stage: safe(async (id, st) => { await api("stage", { id, stage: st }, "更新しています…"); after(st === "won" ? "決定にしました。お礼状を送ったらチェックを入れてください" : `「${S.stages[st]}」にしました`); }),
+  thanks: safe(async (id, on) => { const d = deal(id); await api("stage", { id, stage: d.stage, thanks: on }, "更新しています…"); after(); }),
+  done: safe(async (id, on) => { await api("done", { id, done: on }, on ? "完了にしています…" : "戻しています…"); after(on ? "完了にしました" : "未完了に戻しました"); }),
+  archive: safe(async (kind, id, on) => { await api("archive", { kind, id, on }, "更新しています…"); after(on ? "しまいました（「しまったものも表示」で見られます）" : "一覧に戻しました"); }),
+  del: safe(async (kind, id) => {
+    const r = REC[kind](id); if (!r) return;
+    const extra = kind === "org" ? `\n\nこの団体の連絡先・協賛・やり取りの記録・対応予定もすべて削除されます。使わなくなっただけなら「しまう」を使ってください。` : "";
+    if (!confirm(`「${r.name || r.title || r.summary}」を削除します。元に戻せません。よろしいですか？${extra}`)) return;
+    await api("delete", { kind, id }, "削除しています…");
+    S.form = null; draftClear(); closeModal(); render(); toast("削除しました");
+  }),
+  impPreview, impRun: safe(async () => { if (!IMP.length) return; await api("import", { rows: IMP }, "登録しています…"); IMP = []; render(); toast("一括登録しました"); }),
+  csv,
+  addUser: safe(async () => { await api("addUser", { email: val("u-email"), role: val("u-role"), type: val("u-type") }); render(); toast("追加しました"); }),
+  setRole: safe(async (email, role) => { await api("setRole", { email, role }); render(); toast("変更しました"); }),
+  delUser: safe(async email => { if (!confirm(email + " を削除しますか？")) return; await api("delUser", { email }); render(); toast("削除しました"); }),
+  backup: safe(async () => { await api("backup", {}, "バックアップしています…"); render(); toast("バックアップしました"); }),
+};
+document.addEventListener("keydown", e => { if (e.key === "Escape" && document.getElementById("modal") && !Sug.items.length) { if (S.form) App.cancel(); else App.close(); } });
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
+boot();
+</script>
+</body>
+</html>

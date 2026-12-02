@@ -292,6 +292,10 @@ APPS.push({ key: "tsudoi", name: "TSUDOI", sub: "出欠・日程調整", seal: "
   api: "https://script.google.com/macros/s/AKfycbyJmcDJsVSAmawg8jcROg7pr80RbTajdfgXEZKy3R868W1tzmoK0CxYVkPoQSNRJA/exec",
   text: "候補日を出して○△×で日程を決めたり、決まった予定の出欠をとったりします。決まった日はGoogleカレンダーに入れられます。",
   roles: { member: "メンバー", admin: "管理者" } });
+APPS.push({ key: "tsunagu", name: "TSUNAGU", sub: "連携先・協賛の管理", seal: "繋", color: "#E6F1EE", path: "tsunagu/", store: "idt_tsunagu", action: "todo",
+  api: "https://script.google.com/macros/s/AKfycbzSc8Qln44g5GbKp2ceUdaDIMOLR_e1po7XcfHFDy-AuieXh540TWlaIuORtHLyuNZMVg/exec",
+  text: "協賛企業・学内の部署・他大学や外部団体・OB/OG の連絡先と、やり取りの記録・次の対応・協賛の進み具合をまとめて管理します。",
+  roles: { member: "メンバー", admin: "管理者" } });
 const KAGI = { name: "KAGI", sub: "権限管理", seal: "鍵", color: "#E3E9EE", path: "kagi/", store: "idt_kagi", text: "各アプリのメンバーと役職を、まとめて追加・変更・削除します。" };
 // 外部サービス（ログインした全員に表示・別タブで開く）
 const LINKS = [
@@ -385,6 +389,8 @@ function todos(key) {
     if (d.count) out.push(`未読 ${d.count}`);
   } else if (key === "tsudoi") {
     if (d.count) out.push(`未回答 ${d.count}`);
+  } else if (key === "tsunagu") {
+    if (d.count) out.push(`今日までの対応 ${d.count}`);
   } else if (key === "fumi") {
     const n = (d.docs || []).filter(x => x.status === "draft" && x.createdBy === me.email).length;
     if (n) out.push(`下書き ${n}`);

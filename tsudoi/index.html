@@ -273,7 +273,115 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 </head>
 <body>
 <div id="app"><div class="center muted">読み込み中…</div></div>
+<style>
+.sug{position:absolute;z-index:2000;display:none;background:var(--surface,#fff);border:1px solid var(--line-2,#CDD3DE);border-radius:10px;box-shadow:0 10px 28px rgba(20,30,50,.16);padding:4px;max-height:300px;overflow:auto}
+.sug-i{display:flex;flex-direction:column;gap:0;padding:7px 10px;border-radius:7px;cursor:pointer;line-height:1.35}
+.sug-i b{font-weight:600;font-size:14px;color:var(--ink,#1B2540)}
+.sug-i.on,.sug-i:hover{background:var(--sunken,#EEF1F6)}
+.sug-m{font-size:12px;color:var(--muted,#7A8297);font-weight:400}
+.pchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.pchip{display:inline-flex;align-items:center;gap:4px;padding:3px 6px 3px 10px;border-radius:999px;background:var(--sunken,#EEF1F6);border:1px solid var(--line,#E1E5EC);font-size:13px;line-height:1.5}
+.pchip button{border:0;background:none;cursor:pointer;color:var(--muted,#7A8297);font-size:15px;line-height:1;padding:0 3px;border-radius:50%}
+.pchip button:hover{color:var(--ink,#1B2540);background:rgba(0,0,0,.06)}
+</style>
 <script>
+// ---------- 自治会メンバーの入力候補（全アプリ共通） ----------
+// 入力欄に data-suggest を付けると、名前・メールの入力に合わせて自治会メンバーの候補を出す。
+//   data-suggest="name"   … 選ぶと氏名を入れる
+//   data-suggest="email"  … 選ぶとメールアドレスを入れる
+//   data-suggest="emails" … 複数行・カンマ区切りの最後の1件を置き換える
+//   data-suggest="pick"   … 選ぶと data-suggest-pick で指定した処理を呼ぶ（あて先の追加など）
+//   data-suggest-src      … 候補の出どころ（Sug.sources のキー。省略時は "all"）
+// 候補は、このアプリのメンバーに加えて、同じ端末で開いたほかの自治会アプリのメンバーも使う。
+const PeopleDir = {
+  KEY: "jichi_people",
+  load() { try { return JSON.parse(localStorage.getItem(this.KEY) || "{}") || {}; } catch (e) { return {}; } },
+  remember(list) {
+    try {
+      const d = this.load(); let changed = false;
+      (list || []).forEach(p => {
+        if (!p || !p.email || !/@/.test(p.email) || p.type === "group") return;
+        const e = String(p.email).trim().toLowerCase(), n = String(p.name || (d[e] && d[e].name) || "");
+        if (!d[e] || d[e].name !== n) { d[e] = { name: n }; changed = true; }
+      });
+      if (changed) localStorage.setItem(this.KEY, JSON.stringify(d));
+    } catch (e) {}
+  },
+  all(extra) {
+    const d = this.load();
+    (extra || []).forEach(p => { if (p && p.email && p.type !== "group") { const e = String(p.email).toLowerCase(); d[e] = { name: p.name || (d[e] && d[e].name) || "" }; } });
+    return Object.keys(d).map(email => ({ email, name: d[email].name || "" }));
+  }
+};
+const Sug = {
+  sources: { all: () => PeopleDir.all() },
+  onPick: {},
+  box: null, input: null, items: [], idx: 0, mute: false,
+  norm: s => String(s || "").normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/\s+/g, ""),
+  term(el) {
+    if (el.dataset.suggest !== "emails") return el.value;
+    const v = el.value.slice(0, el.selectionStart ?? el.value.length);
+    return v.split(/[\n,、;；\s]/).pop();
+  },
+  find(q, el) {
+    q = this.norm(q); if (!q) return [];
+    const known = PeopleDir.load();   // 名前が未登録の人は、ほかのアプリで分かっている名前を使う
+    const src = (this.sources[el.dataset.suggestSrc || "all"] || this.sources.all)().map(p => p && !p.name && p.sub === undefined && known[p.email] && known[p.email].name ? Object.assign({}, p, { name: known[p.email].name }) : p);
+    const seen = {}, out = [];
+    src.forEach(p => {
+      if (!p || !p.email || seen[p.email]) return; seen[p.email] = 1;
+      const n = this.norm(p.name + " " + (p.kana || "")), e = p.sub === undefined ? String(p.email).toLowerCase() : this.norm(p.sub), i = n.indexOf(q), j = e.indexOf(q);
+      if (i < 0 && j < 0) return;
+      out.push([i === 0 || j === 0 ? 0 : 1, p]);
+    });
+    return out.sort((a, b) => a[0] - b[0] || (a[1].name || a[1].email).localeCompare(b[1].name || b[1].email, "ja")).slice(0, 8).map(x => x[1]);
+  },
+  update(el) {
+    this.input = el; this.items = this.find(this.term(el), el); this.idx = 0;
+    if (!this.items.length) return this.hide();
+    if (!this.box) {
+      this.box = document.createElement("div"); this.box.className = "sug"; this.box.setAttribute("role", "listbox");
+      this.box.addEventListener("mousedown", e => { const li = e.target.closest("[data-i]"); if (li) { e.preventDefault(); this.choose(Number(li.dataset.i)); } });
+      document.body.appendChild(this.box);
+    }
+    const h = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    this.box.innerHTML = this.items.map((p, i) => `<div class="sug-i${i === this.idx ? " on" : ""}" role="option" data-i="${i}"><b>${p.name ? h(p.name) : `<span class="sug-m">（名前未登録）</span>`}</b><span class="sug-m">${h(p.sub === undefined ? p.email : p.sub)}</span></div>`).join("");
+    const r = el.getBoundingClientRect();
+    Object.assign(this.box.style, { left: r.left + window.scrollX + "px", top: r.bottom + window.scrollY + 4 + "px", width: Math.max(r.width, 240) + "px", display: "block" });
+  },
+  paint() { if (this.box) [...this.box.children].forEach((c, i) => c.classList.toggle("on", i === this.idx)); },
+  hide() { if (this.box) this.box.style.display = "none"; this.items = []; },
+  choose(i) {
+    const p = this.items[i], el = this.input; if (!p || !el) return;
+    const m = el.dataset.suggest;
+    this.mute = true;
+    if (m === "name") el.value = p.name || p.email;
+    else if (m === "email") el.value = p.email;
+    else if (m === "emails") {
+      const pos = el.selectionStart ?? el.value.length, before = el.value.slice(0, pos), after = el.value.slice(pos);
+      const t = before.split(/[\n,、;；\s]/).pop();
+      el.value = before.slice(0, before.length - t.length) + p.email + (after.startsWith("\n") ? "" : "\n") + after;
+    } else el.value = "";
+    if (m !== "pick") el.dispatchEvent(new Event("input", { bubbles: true }));
+    this.mute = false;
+    this.hide();
+    const fn = this.onPick[el.dataset.suggestPick];
+    if (fn) fn(p, el); else el.focus();
+  }
+};
+document.addEventListener("input", e => { const el = e.target; if (el && el.dataset && el.dataset.suggest && !Sug.mute) Sug.update(el); });
+document.addEventListener("focusin", e => { const el = e.target; if (el && el.dataset && el.dataset.suggest && el.value) Sug.update(el); });
+document.addEventListener("focusout", e => { if (e.target === Sug.input) setTimeout(() => Sug.hide(), 120); });
+document.addEventListener("keydown", e => {
+  if (!Sug.items.length || e.target !== Sug.input || e.isComposing) return;
+  if (e.key === "ArrowDown") { Sug.idx = (Sug.idx + 1) % Sug.items.length; Sug.paint(); e.preventDefault(); }
+  else if (e.key === "ArrowUp") { Sug.idx = (Sug.idx - 1 + Sug.items.length) % Sug.items.length; Sug.paint(); e.preventDefault(); }
+  else if (e.key === "Enter" || e.key === "Tab") { Sug.choose(Sug.idx); e.preventDefault(); }
+  else if (e.key === "Escape") Sug.hide();
+}, true);
+window.addEventListener("resize", () => Sug.hide());
+document.addEventListener("scroll", e => { if (Sug.box && e.target !== Sug.box) Sug.hide(); }, true);
+
 // ===================== 設定 =====================
 const CLIENT_ID = "751643991085-c1pqpijii6r6lf5pmvkdvttu4s6r8ek5.apps.googleusercontent.com";
 const API_URL   = "https://script.google.com/macros/s/AKfycbyJmcDJsVSAmawg8jcROg7pr80RbTajdfgXEZKy3R868W1tzmoK0CxYVkPoQSNRJA/exec";
@@ -349,9 +457,14 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const fmt = ms => ms ? new Date(ms).toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 const val = id => document.getElementById(id)?.value ?? "";
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-const md = s => { if (!s) return ""; const [y, m, d] = s.split("-").map(Number); return `${m}/${d}（${W[new Date(y, m - 1, d).getDay()]}）`; };
+const md = s => { if (!s) return ""; const [ymd, hm] = String(s).split(/[T ]/); const [y, m, d] = ymd.split("-").map(Number); return `${m}/${d}（${W[new Date(y, m - 1, d).getDay()]}）${hm ? " " + hm : ""}`; };
+/** 入力欄（datetime-local）用：2026-12-05 17:00 → 2026-12-05T17:00。日付だけの古い期限は 23:59 */
+const dlInput = s => !s ? "" : /T|\s/.test(s) ? String(s).replace(" ", "T").slice(0, 16) : s + "T23:59";
 const optLabel = o => [o.date ? md(o.date) : "", o.start ? `${o.start}〜${o.end || ""}` : "", o.label].filter(Boolean).join(" ");
-const nameOf = e => S.people.find(p => p.email === e)?.name || e;
+Sug.sources.newUser = () => PeopleDir.all().filter(p => !(S.users || []).some(u => u.email === p.email));
+Sug.sources.targets = () => S.people.filter(p => !(S.form?.targets || []).includes(p.email));
+Sug.onPick.targets = p => { App.pick(p.email, true); setTimeout(() => document.getElementById("f-pq")?.focus(), 0); };
+const nameOf = e => S.people.find(p => p.email === e)?.name || PeopleDir.load()[e]?.name || e;
 function toast(m) { const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3400); }
 function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch { return null; } }
 
@@ -373,7 +486,7 @@ async function api(action, payload = {}, msg) {
       if (j.error === "NOT_MEMBER") { renderDenied(jwt(S.token)?.email || "このアカウント"); throw null; }
       throw new Error(j.error);
     }
-    if (j.data?.events) { S.me = j.data.me; S.events = j.data.events; S.people = j.data.people; S.users = j.data.users; S.audit = j.data.audit; S.lastBackup = j.data.lastBackup; }
+    if (j.data?.events) { PeopleDir.remember(j.data.users); PeopleDir.remember(j.data.people); S.me = j.data.me; S.events = j.data.events; S.people = j.data.people; S.users = j.data.users; S.audit = j.data.audit; S.lastBackup = j.data.lastBackup; }
     return j.data;
   } finally { inFlight = false; unbusy(); }
 }
@@ -452,7 +565,7 @@ function formView() {
   const f = S.form || (S.form = blank());
   const att = f.kind === "attend";
   const q = (f.pq || "").trim().toLowerCase();
-  const people = S.people.filter(p => !q || (p.name + p.email).toLowerCase().includes(q));
+  const people = S.people;
   return `<div class="card">
     ${S.editId ? "" : `<label>種類</label><div class="kindsw"><button class="${!att ? "on" : ""}" onclick="App.kind('schedule')">日程調整（候補から決める）</button><button class="${att ? "on" : ""}" onclick="App.kind('attend')">出欠確認（日時は決まっている）</button></div>`}
     <label for="f-title">タイトル<span class="req">*</span></label><input id="f-title" value="${esc(f.title)}" placeholder="${att ? "例：12月定例会" : "例：新春交流会の打ち合わせ"}">
@@ -461,11 +574,12 @@ function formView() {
     <label>${att ? "日時" : "候補日"}<span class="req">*</span></label>
     <div class="rows">${f.options.map((o, i) => `<div class="orow"><input type="date" class="o-d" value="${esc(o.date)}" aria-label="日付"><input type="time" class="o-s" value="${esc(o.start)}" aria-label="開始"><input type="time" class="o-e" value="${esc(o.end)}" aria-label="終了"><input class="o-l" value="${esc(o.label)}" placeholder="メモ（任意）例：昼休み" aria-label="メモ">${att ? "<span></span>" : `<button class="x" title="削除" aria-label="この候補を削除" onclick="App.optDel(${i})">×</button>`}</div>`).join("")}</div>
     ${att ? "" : `<div class="actions" style="margin-top:10px"><button class="btn sm" onclick="App.optAdd(false)">＋ 候補を追加</button><button class="btn sm" onclick="App.optAdd(true)">＋ 翌日・同じ時刻で追加</button></div>`}
-    <div class="grid2"><div><label for="f-deadline">回答期限（任意）</label><input type="date" id="f-deadline" value="${esc(f.deadline)}"></div><div></div></div>
+    <div class="grid2"><div><label for="f-deadline">回答期限（任意）</label><input type="datetime-local" step="60" id="f-deadline" value="${esc(dlInput(f.deadline))}"><p class="muted" style="font-size:12px;margin:4px 0 0">分単位で指定できます。この時刻を過ぎると回答を受け付けません。</p></div><div></div></div>
     <label>答えてもらう人</label>
     <label class="allbox"><input type="checkbox" ${f.all ? "checked" : ""} onchange="App.setAll(this.checked)">TSUDOI に登録された全員</label>
-    ${f.all ? "" : `<input placeholder="名前・メールで絞り込み" value="${esc(f.pq)}" oninput="App.pq(this.value)" id="f-pq" style="margin-bottom:8px">
-      <div class="picker">${people.map(p => `<label><input type="checkbox" ${f.targets.includes(p.email) ? "checked" : ""} onchange="App.pick('${esc(p.email)}',this.checked)"><span>${p.name ? esc(p.name) : `<span class="muted">（名前未登録）</span>`} <span class="muted" style="font-size:12px">${esc(p.email)}</span></span></label>`).join("")}</div>
+    ${f.all ? "" : `<div class="pchips">${f.targets.length ? f.targets.map(e => `<span class="pchip">${esc(nameOf(e))}<button type="button" aria-label="${esc(nameOf(e))}を外す" onclick="App.pick('${esc(e)}',false)">×</button></span>`).join("") : `<span class="muted" style="font-size:13px">まだ選んでいません</span>`}</div>
+      <input placeholder="名前かメールを入力すると候補が出ます" id="f-pq" data-suggest="pick" data-suggest-src="targets" data-suggest-pick="targets" autocomplete="off" style="margin-bottom:8px">
+      <details><summary class="muted" style="font-size:13px;cursor:pointer;margin-bottom:6px">一覧から選ぶ</summary><div class="picker">${people.map(p => `<label><input type="checkbox" ${f.targets.includes(p.email) ? "checked" : ""} onchange="App.pick('${esc(p.email)}',this.checked)"><span>${p.name ? esc(p.name) : `<span class="muted">（名前未登録）</span>`} <span class="muted" style="font-size:12px">${esc(p.email)}</span></span></label>`).join("")}</div></details>
       <p class="muted" style="font-size:12px;margin:6px 0 0">${f.targets.length}人を選択中</p>`}
     <label class="allbox"><input type="checkbox" ${f.guest ? "checked" : ""} onchange="App.setGuest(this.checked)">外部の人も回答できるようにする（ログイン不要のリンクを発行）</label>
     ${f.guest ? `<p class="muted" style="font-size:12px;margin:-4px 0 8px 30px">リンクを開いた人は、名前（と所属）を入れて回答できます。外部の人には、ほかの人の名前は見えず、候補ごとの人数だけが見えます。</p>` : ""}
@@ -476,7 +590,7 @@ function usersView() {
   const opts = sel => Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${sel === k ? "selected" : ""}>${v}</option>`).join("");
   return `<div class="card"><h2>メンバー（${S.users.length}）</h2>
     <p class="muted" style="margin:0;font-size:13px">メンバー：予定の作成・回答　／　管理者：さらにすべての予定の編集・削除。まとめて管理するなら KAGI が便利です。</p>
-    <div class="grid2"><div><label>メールアドレス</label><input id="u-email" placeholder="example@gmail.com"></div>
+    <div class="grid2"><div><label>メールアドレス</label><input id="u-email" placeholder="example@gmail.com" data-suggest="email" data-suggest-src="newUser" autocomplete="off"></div>
     <div class="grid2"><div><label>種類</label><select id="u-type"><option value="user">個人</option><option value="group">グループ</option></select></div><div><label>役職</label><select id="u-role">${opts("member")}</select></div></div></div>
     <div class="actions"><button class="btn primary" onclick="App.addUser()">追加</button></div>
     <table style="margin-top:12px"><thead><tr><th>表示名</th><th>メール</th><th>役職</th><th></th></tr></thead><tbody>
@@ -485,7 +599,7 @@ function usersView() {
       <td style="text-align:right">${u.email === S.me.email ? "" : `<button class="btn sm ng" onclick="App.delUser('${esc(u.email)}')">削除</button>`}</td></tr>`).join("")}</tbody></table></div>`;
 }
 function dataView() {
-  return `<div class="card"><h2>データ管理</h2><p class="muted" style="margin:0;font-size:13px">毎週月曜3時に自動でバックアップします。回答期限の前日の朝9時に、まだ答えていない人へお知らせメールが届きます（1日あたり約100人分まで）。</p>
+  return `<div class="card"><h2>データ管理</h2><p class="muted" style="margin:0;font-size:13px">毎週月曜3時に自動でバックアップします。回答期限の24時間前を切ると、まだ答えていない人へお知らせメールが1回届きます。</p>
     <p style="font-size:13px">最終バックアップ：${S.lastBackup ? fmt(S.lastBackup) : "まだありません"}</p><button class="btn sm" onclick="App.backup()">今すぐバックアップ</button></div>
     <div class="card"><h2>操作の記録</h2>${S.audit.length ? `<table class="wide"><thead><tr><th>日時</th><th>操作した人</th><th>操作</th><th>内容</th></tr></thead><tbody>
     ${S.audit.map(a => `<tr><td style="white-space:nowrap">${fmt(a.at)}</td><td>${esc(a.byName)}</td><td>${esc(a.action)}</td><td>${esc(a.detail)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">まだ記録はありません</div>`}</div>`;
@@ -589,7 +703,7 @@ window.App = {
   pick: (e, on) => { const f = collect(); if (on && !f.targets.includes(e)) f.targets.push(e); if (!on) f.targets = f.targets.filter(x => x !== e); const y = window.scrollY; render(); window.scrollTo(0, y); },
   clear: () => { draftClear(); S.form = null; render(); },
   cancelEdit: () => { draftClear(); S.editId = null; S.form = null; S.tab = "all"; render(); },
-  edit: id => { const e = S.events.find(x => x.id === id); const all = e.targets.length === 1 && e.targets[0] === "*"; S.editId = id; S.form = { kind: e.kind, title: e.title, place: e.place, note: e.note, deadline: e.deadline, options: JSON.parse(JSON.stringify(e.options)), all, targets: all ? [] : [...e.targets], mail: false, guest: e.guest, pq: "" }; S.tab = "new"; closeModal(); render(); window.scrollTo(0, 0); },
+  edit: id => { const e = S.events.find(x => x.id === id); const all = e.targets.length === 1 && e.targets[0] === "*"; S.editId = id; S.form = { kind: e.kind, title: e.title, place: e.place, note: e.note, deadline: dlInput(e.deadline), options: JSON.parse(JSON.stringify(e.options)), all, targets: all ? [] : [...e.targets], mail: false, guest: e.guest, pq: "" }; S.tab = "new"; closeModal(); render(); window.scrollTo(0, 0); },
   mark: (id, opt, m) => { const d = S.draft[id]; d.a[opt] = d.a[opt] === m ? undefined : m; if (!d.a[opt]) delete d.a[opt]; const sc = document.querySelector(".modal")?.scrollTop; openEvent(id); const md = document.querySelector(".modal"); if (md) md.scrollTop = sc; },
   cmt: (id, v) => { S.draft[id].comment = v; },
   save: safe(save), answer: safe(answer), fix: safe(fix),

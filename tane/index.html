@@ -232,8 +232,118 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 </head>
 <body>
 <div id="app"><div class="center muted">読み込み中…</div></div>
+<style>
+.sug{position:absolute;z-index:2000;display:none;background:var(--surface,#fff);border:1px solid var(--line-2,#CDD3DE);border-radius:10px;box-shadow:0 10px 28px rgba(20,30,50,.16);padding:4px;max-height:300px;overflow:auto}
+.sug-i{display:flex;flex-direction:column;gap:0;padding:7px 10px;border-radius:7px;cursor:pointer;line-height:1.35}
+.sug-i b{font-weight:600;font-size:14px;color:var(--ink,#1B2540)}
+.sug-i.on,.sug-i:hover{background:var(--sunken,#EEF1F6)}
+.sug-m{font-size:12px;color:var(--muted,#7A8297);font-weight:400}
+.pchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.pchip{display:inline-flex;align-items:center;gap:4px;padding:3px 6px 3px 10px;border-radius:999px;background:var(--sunken,#EEF1F6);border:1px solid var(--line,#E1E5EC);font-size:13px;line-height:1.5}
+.pchip button{border:0;background:none;cursor:pointer;color:var(--muted,#7A8297);font-size:15px;line-height:1;padding:0 3px;border-radius:50%}
+.pchip button:hover{color:var(--ink,#1B2540);background:rgba(0,0,0,.06)}
+</style>
 <script>
+// ---------- 自治会メンバーの入力候補（全アプリ共通） ----------
+// 入力欄に data-suggest を付けると、名前・メールの入力に合わせて自治会メンバーの候補を出す。
+//   data-suggest="name"   … 選ぶと氏名を入れる
+//   data-suggest="email"  … 選ぶとメールアドレスを入れる
+//   data-suggest="emails" … 複数行・カンマ区切りの最後の1件を置き換える
+//   data-suggest="pick"   … 選ぶと data-suggest-pick で指定した処理を呼ぶ（あて先の追加など）
+//   data-suggest-src      … 候補の出どころ（Sug.sources のキー。省略時は "all"）
+// 候補は、このアプリのメンバーに加えて、同じ端末で開いたほかの自治会アプリのメンバーも使う。
+const PeopleDir = {
+  KEY: "jichi_people",
+  load() { try { return JSON.parse(localStorage.getItem(this.KEY) || "{}") || {}; } catch (e) { return {}; } },
+  remember(list) {
+    try {
+      const d = this.load(); let changed = false;
+      (list || []).forEach(p => {
+        if (!p || !p.email || !/@/.test(p.email) || p.type === "group") return;
+        const e = String(p.email).trim().toLowerCase(), n = String(p.name || (d[e] && d[e].name) || "");
+        if (!d[e] || d[e].name !== n) { d[e] = { name: n }; changed = true; }
+      });
+      if (changed) localStorage.setItem(this.KEY, JSON.stringify(d));
+    } catch (e) {}
+  },
+  all(extra) {
+    const d = this.load();
+    (extra || []).forEach(p => { if (p && p.email && p.type !== "group") { const e = String(p.email).toLowerCase(); d[e] = { name: p.name || (d[e] && d[e].name) || "" }; } });
+    return Object.keys(d).map(email => ({ email, name: d[email].name || "" }));
+  }
+};
+const Sug = {
+  sources: { all: () => PeopleDir.all() },
+  onPick: {},
+  box: null, input: null, items: [], idx: 0, mute: false,
+  norm: s => String(s || "").normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/\s+/g, ""),
+  term(el) {
+    if (el.dataset.suggest !== "emails") return el.value;
+    const v = el.value.slice(0, el.selectionStart ?? el.value.length);
+    return v.split(/[\n,、;；\s]/).pop();
+  },
+  find(q, el) {
+    q = this.norm(q); if (!q) return [];
+    const known = PeopleDir.load();   // 名前が未登録の人は、ほかのアプリで分かっている名前を使う
+    const src = (this.sources[el.dataset.suggestSrc || "all"] || this.sources.all)().map(p => p && !p.name && p.sub === undefined && known[p.email] && known[p.email].name ? Object.assign({}, p, { name: known[p.email].name }) : p);
+    const seen = {}, out = [];
+    src.forEach(p => {
+      if (!p || !p.email || seen[p.email]) return; seen[p.email] = 1;
+      const n = this.norm(p.name + " " + (p.kana || "")), e = p.sub === undefined ? String(p.email).toLowerCase() : this.norm(p.sub), i = n.indexOf(q), j = e.indexOf(q);
+      if (i < 0 && j < 0) return;
+      out.push([i === 0 || j === 0 ? 0 : 1, p]);
+    });
+    return out.sort((a, b) => a[0] - b[0] || (a[1].name || a[1].email).localeCompare(b[1].name || b[1].email, "ja")).slice(0, 8).map(x => x[1]);
+  },
+  update(el) {
+    this.input = el; this.items = this.find(this.term(el), el); this.idx = 0;
+    if (!this.items.length) return this.hide();
+    if (!this.box) {
+      this.box = document.createElement("div"); this.box.className = "sug"; this.box.setAttribute("role", "listbox");
+      this.box.addEventListener("mousedown", e => { const li = e.target.closest("[data-i]"); if (li) { e.preventDefault(); this.choose(Number(li.dataset.i)); } });
+      document.body.appendChild(this.box);
+    }
+    const h = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    this.box.innerHTML = this.items.map((p, i) => `<div class="sug-i${i === this.idx ? " on" : ""}" role="option" data-i="${i}"><b>${p.name ? h(p.name) : `<span class="sug-m">（名前未登録）</span>`}</b><span class="sug-m">${h(p.sub === undefined ? p.email : p.sub)}</span></div>`).join("");
+    const r = el.getBoundingClientRect();
+    Object.assign(this.box.style, { left: r.left + window.scrollX + "px", top: r.bottom + window.scrollY + 4 + "px", width: Math.max(r.width, 240) + "px", display: "block" });
+  },
+  paint() { if (this.box) [...this.box.children].forEach((c, i) => c.classList.toggle("on", i === this.idx)); },
+  hide() { if (this.box) this.box.style.display = "none"; this.items = []; },
+  choose(i) {
+    const p = this.items[i], el = this.input; if (!p || !el) return;
+    const m = el.dataset.suggest;
+    this.mute = true;
+    if (m === "name") el.value = p.name || p.email;
+    else if (m === "email") el.value = p.email;
+    else if (m === "emails") {
+      const pos = el.selectionStart ?? el.value.length, before = el.value.slice(0, pos), after = el.value.slice(pos);
+      const t = before.split(/[\n,、;；\s]/).pop();
+      el.value = before.slice(0, before.length - t.length) + p.email + (after.startsWith("\n") ? "" : "\n") + after;
+    } else el.value = "";
+    if (m !== "pick") el.dispatchEvent(new Event("input", { bubbles: true }));
+    this.mute = false;
+    this.hide();
+    const fn = this.onPick[el.dataset.suggestPick];
+    if (fn) fn(p, el); else el.focus();
+  }
+};
+document.addEventListener("input", e => { const el = e.target; if (el && el.dataset && el.dataset.suggest && !Sug.mute) Sug.update(el); });
+document.addEventListener("focusin", e => { const el = e.target; if (el && el.dataset && el.dataset.suggest && el.value) Sug.update(el); });
+document.addEventListener("focusout", e => { if (e.target === Sug.input) setTimeout(() => Sug.hide(), 120); });
+document.addEventListener("keydown", e => {
+  if (!Sug.items.length || e.target !== Sug.input || e.isComposing) return;
+  if (e.key === "ArrowDown") { Sug.idx = (Sug.idx + 1) % Sug.items.length; Sug.paint(); e.preventDefault(); }
+  else if (e.key === "ArrowUp") { Sug.idx = (Sug.idx - 1 + Sug.items.length) % Sug.items.length; Sug.paint(); e.preventDefault(); }
+  else if (e.key === "Enter" || e.key === "Tab") { Sug.choose(Sug.idx); e.preventDefault(); }
+  else if (e.key === "Escape") Sug.hide();
+}, true);
+window.addEventListener("resize", () => Sug.hide());
+document.addEventListener("scroll", e => { if (Sug.box && e.target !== Sug.box) Sug.hide(); }, true);
+
 // ===================== 設定 =====================
+Sug.sources.newUser = () => PeopleDir.all().filter(p => !(S.users || []).some(u => u.email === p.email));
+Sug.sources.members = () => (S.users || []).filter(u => u.type !== "group" && u.name);
 const CLIENT_ID = "751643991085-c1pqpijii6r6lf5pmvkdvttu4s6r8ek5.apps.googleusercontent.com";
 const API_URL   = "https://script.google.com/macros/s/AKfycbx8Y6Bwb2jTqpKlqh_9tFgbb5leBSSIqK_JiONRQMmTyyLpS6Agsok1ZMbjVKJ4xdQmJA/exec";
 const MAX_FILES = 10, MAX_BYTES = 1024 * 1024 * 1024;
@@ -338,7 +448,7 @@ async function call(action, payload = {}) {
     throw new Error(j.error);
   }
   if (j.data?.me) {
-    S.me = j.data.me; S.users = j.data.users; S.doc = j.data.doc || {}; S.audit = j.data.audit || [];
+    PeopleDir.remember(j.data.users); PeopleDir.remember(j.data.people); S.me = j.data.me; S.users = j.data.users; S.doc = j.data.doc || {}; S.audit = j.data.audit || [];
     S.lastBackup = j.data.lastBackup || null; S.folderUrl = j.data.folderUrl || "";
     OLD.years = j.data.olderYears || [];
     S.props = keepOld(j.data.proposals).sort((a, b) => (b.submittedAt || b.updatedAt) - (a.submittedAt || a.updatedAt));
@@ -526,14 +636,14 @@ function formView() {
   const d = S.form || (S.form = blank());
   const t = (k, label, o = {}) => `<label for="f-${k}">${label}${o.req ? `<span class="req">*</span>` : ""}</label>${o.area
     ? `<textarea id="f-${k}" data-k="${k}" ${o.rows ? `style="min-height:${o.rows * 24}px"` : ""} placeholder="${esc(o.ph || "")}">${esc(d[k])}</textarea>`
-    : `<input id="f-${k}" data-k="${k}" type="${o.type || "text"}" ${o.type === "number" ? `min="0" inputmode="numeric"` : ""} value="${esc(d[k])}" placeholder="${esc(o.ph || "")}">`}`;
+    : `<input id="f-${k}" data-k="${k}" type="${o.type || "text"}" ${o.type === "number" ? `min="0" inputmode="numeric"` : ""} value="${esc(d[k])}" placeholder="${esc(o.ph || "")}" ${o.sug ? `data-suggest="${o.sug}" data-suggest-src="members" autocomplete="off"` : ""}>`}`;
   const sec = (h, inner) => `<section class="fsec"><h2>${h}</h2><div>${inner}</div></section>`;
   const total = d.budget.reduce((s, x) => s + (Number(x.amount) || 0), 0);
   const ed = S.editId && S.props.find(x => x.id === S.editId);
   const back = ed?.status === "returned" ? ed.history.slice().reverse().find(h => h.action === "差戻し") : null;
   return `${back ? `<div class="note" style="margin:0 0 16px;background:#FDF6EA"><b>差戻しの内容</b>（${esc(back.byName)}）<div style="white-space:pre-wrap">${esc(back.comment)}</div></div>` : ""}
   ${sec("基本情報", `${t("title", "プロジェクト名", { req: 1 })}
-    <div class="grid2"><div>${t("pmName", "PM 氏名")}</div><div>${t("pmStudentId", "PM 学籍番号")}</div></div>
+    <div class="grid2"><div>${t("pmName", "PM 氏名", { sug: "name" })}</div><div>${t("pmStudentId", "PM 学籍番号")}</div></div>
     ${t("pmFaculty", "PM 学部学科（学年）", { ph: "例：経済学部 経済学科（2年）" })}
     ${t("partners", "共催・協力団体（任意）")}
     <p class="hint">提出日は「提出する」を押した日が自動で入ります。</p>`)}
@@ -574,7 +684,7 @@ function usersView() {
     <p class="muted" style="margin:0">登録したGoogleアカウント、または登録したGoogleグループのメンバーだけが利用できます。表示名はログイン時にGoogleアカウントの名前が自動で入ります。</p>
     <div class="grid2"><div><label>種類</label><select id="u-type"><option value="user">個人（Googleアカウント）</option><option value="group">Googleグループ（メンバー全員）</option></select></div>
     <div><label>役職</label><select id="u-role">${opts("member")}</select></div></div>
-    <label>メールアドレス</label><input id="u-email" placeholder="example@gmail.com ／ group-name@googlegroups.com">
+    <label>メールアドレス</label><input id="u-email" placeholder="example@gmail.com ／ group-name@googlegroups.com" data-suggest="email" data-suggest-src="newUser" autocomplete="off">
     <div class="actions"><button class="btn primary" onclick="App.addUser()">追加</button></div></div>
     <div class="card"><h2>登録ユーザー（${S.users.length}）</h2>
     <p class="muted" style="margin-top:0;font-size:12px">一般：作成・提出・取下げ　／　委員長・副委員長：さらに承認・差戻し・却下（委員長1人＋副委員長1人の承認で「承認済」）　／　個人登録の役職はグループより優先されます</p>
@@ -590,7 +700,7 @@ function docView() {
     <p class="muted" style="margin:0;font-size:13px">PDFの冒頭に入る文面です。差出人の氏名を空にすると、委員長として登録された人の名前が入ります。</p>
     <label>宛先（改行できます）</label><textarea id="d-addr" style="min-height:60px">${esc(d.addressee)}</textarea>
     <div class="grid2"><div><label>団体名</label><input id="d-org" value="${esc(d.org)}"></div>
-    <div class="grid2"><div><label>役職</label><input id="d-ct" value="${esc(d.chairTitle)}"></div><div><label>氏名</label><input id="d-cn" value="${esc(d.chairName)}"></div></div></div>
+    <div class="grid2"><div><label>役職</label><input id="d-ct" value="${esc(d.chairTitle)}"></div><div><label>氏名</label><input id="d-cn" value="${esc(d.chairName)}" data-suggest="name" data-suggest-src="members" autocomplete="off"></div></div></div>
     <div class="actions"><button class="btn primary" onclick="App.saveDoc()">保存</button></div></div>`;
 }
 function dataView() {
