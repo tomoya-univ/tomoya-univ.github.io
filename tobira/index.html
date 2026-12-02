@@ -296,6 +296,15 @@ APPS.push({ key: "tsunagu", name: "TSUNAGU", sub: "連携先・協賛の管理",
   api: "https://script.google.com/macros/s/AKfycbzSc8Qln44g5GbKp2ceUdaDIMOLR_e1po7XcfHFDy-AuieXh540TWlaIuORtHLyuNZMVg/exec",
   text: "協賛企業・学内の部署・他大学や外部団体・OB/OG の連絡先と、やり取りの記録・次の対応・協賛の進み具合をまとめて管理します。",
   roles: { member: "メンバー", admin: "管理者" } });
+APPS.push({ key: "shiori", name: "SHIORI", sub: "引き継ぎ資料", seal: "栞", color: "#EEEBF6", path: "shiori/", store: "idt_shiori", action: "todo",
+  api: "https://script.google.com/macros/s/AKfycbw9mMdqEzKSl5fdFXpV5RnSRHfaC2Bmz7xuS6zHYS3X87eo7C9iOlEaeHu3dPemttlOBA/exec",
+  text: "行事の進め方・業務の手順・役職の仕事を、メンバー全員で書いて次の代に残します。何月にやるかを付けると、その月にやることが分かります。",
+  roles: { member: "メンバー", admin: "管理者" } });
+// SOROBAN は登録された人（会計・副委員長・委員長）にだけ表示する
+APPS.push({ key: "soroban", name: "SOROBAN", sub: "会計", seal: "算", color: "#F5EEDF", path: "soroban/", store: "idt_soroban", action: "todo", private: true,
+  api: "https://script.google.com/macros/s/AKfycbxYiFaOM2rp7G_t-lq0GtFkExvEmBkfGIS1cwqGmo8Y9MSPXl5M7r_daYMIuvVSV4wEQA/exec",
+  text: "出納帳・口座の残高・予算と実績・企画ごとの収支・決算書。HANKO で精算済みになった稟議は自動で支出に入ります。",
+  roles: { accountant: "会計", vice: "副委員長", chair: "委員長" } });
 const KAGI = { name: "KAGI", sub: "権限管理", seal: "鍵", color: "#E3E9EE", path: "kagi/", store: "idt_kagi", text: "各アプリのメンバーと役職を、まとめて追加・変更・削除します。" };
 // 外部サービス（ログインした全員に表示・別タブで開く）
 const LINKS = [
@@ -391,6 +400,10 @@ function todos(key) {
     if (d.count) out.push(`未回答 ${d.count}`);
   } else if (key === "tsunagu") {
     if (d.count) out.push(`今日までの対応 ${d.count}`);
+  } else if (key === "shiori") {
+    if (d.count) out.push(`今月やること ${d.count}`);
+  } else if (key === "soroban") {
+    if (d.count) out.push(`入金待ちの協賛 ${d.count}`);
   } else if (key === "fumi") {
     const n = (d.docs || []).filter(x => x.status === "draft" && x.createdBy === me.email).length;
     if (n) out.push(`下書き ${n}`);
@@ -413,11 +426,11 @@ function render() {
   const name = S.me.name || S.me.email;
   const h = new Date().getHours(), greet = h < 11 ? "おはようございます" : h < 18 ? "こんにちは" : "おつかれさまです";
   const isAdmin = APPS.some(a => { const m = S.data[a.key]?.me; return m && (m.isAdmin || m.role === "admin"); });
-  const total = APPS.reduce((s, a) => s + todos(a.key).filter(t => !t.startsWith("受付中") && !t.startsWith("下書き")).reduce((x, t) => x + Number(t.split(" ").pop()), 0), 0);
+  const total = APPS.reduce((s, a) => s + todos(a.key).filter(t => !/^(受付中|下書き|今月)/.test(t)).reduce((x, t) => x + Number(t.split(" ").pop()), 0), 0);
   const card = (a, on, roleLabel, tags) => `<a class="appc ${on ? "" : "off"}" style="--c:${a.color}" href="${on ? (a.url || BASE + a.path) : "#"}" ${a.url ? `target="_blank" rel="noopener"` : ""} ${on ? "" : `aria-disabled="true" tabindex="-1"`}>
       <div class="h"><span class="seal">${a.seal}</span><div><div class="nm">${a.name}</div><div class="ds">${a.sub}</div></div></div>
       <p class="tx">${a.text}</p>
-      <div class="ft"><span>${roleLabel}</span><span class="todo">${tags.map(t => `<span class="pill ${t.startsWith("受付中") || t.startsWith("下書き") ? "q" : ""}">${esc(t)}</span>`).join("")}</span></div></a>`;
+      <div class="ft"><span>${roleLabel}</span><span class="todo">${tags.map(t => `<span class="pill ${/^(受付中|下書き|今月)/.test(t) ? "q" : ""}">${esc(t)}</span>`).join("")}</span></div></a>`;
   $app.innerHTML = `<div class="ptop"><div class="in">
       <div class="row"><div class="brand"><span class="seal">扉</span><div><b>TOBIRA</b><small>学生自治会ポータル</small></div></div>
       <div class="who">${esc(S.me.email)}<br><button onclick="App.logout()">ログアウト</button></div></div>
@@ -425,6 +438,7 @@ function render() {
     <div class="pmain">${noticePanel()}<div class="apps">
       ${APPS.map(a => {
         const d = S.data[a.key];
+        if (a.private && !d) return "";
         if (!d && S.loading && !S.err[a.key]) return card(a, true, "確認中…", []);
         if (!d) return card(a, false, S.err[a.key] === "NOT_MEMBER" ? "利用登録されていません" : "読み込めませんでした", []);
         return card(a, true, `あなたの役職：${a.roles[d.me.role] || d.me.role}${d.me.isAdmin ? "・管理者" : ""}`, todos(a.key));

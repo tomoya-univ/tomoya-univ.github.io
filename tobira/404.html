@@ -41,7 +41,7 @@ a.btn:focus-visible{outline:3px solid #9DB0E0;outline-offset:2px}
 </main></div>
 <script>
 // どのアプリのページを開こうとしたかに合わせて、戻り先のボタンを出す
-const APPS = { ringi: "HANKO（稟議）", tane: "TANE（企画書）", utsusu: "UTSUSU（撮影許諾）", fumi: "FUMI（文書発行）", shirase: "SHIRASE（通知）", tsudoi: "TSUDOI（出欠・日程調整）", tsunagu: "TSUNAGU（連携先・協賛）", kagi: "KAGI（権限管理）" };
+const APPS = { ringi: "HANKO（稟議）", tane: "TANE（企画書）", utsusu: "UTSUSU（撮影許諾）", fumi: "FUMI（文書発行）", shirase: "SHIRASE（通知）", tsudoi: "TSUDOI（出欠・日程調整）", tsunagu: "TSUNAGU（連携先・協賛）", soroban: "SOROBAN（会計）", shiori: "SHIORI（引き継ぎ資料）", kagi: "KAGI（権限管理）" };
 const from = new URLSearchParams(location.search).get("from") || "";
 const app = (from.split("/")[1] || "").toLowerCase();
 if (from) document.getElementById("path").textContent = "開こうとしたページ：" + from;
