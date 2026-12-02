@@ -278,8 +278,21 @@ const APPS = [
     api: "https://script.google.com/macros/s/AKfycbwG89klkjYo-sPfCH3xx2t6cVIwWKDXmYn3_jkTm0Mr64zVQidRX_Vtf3xYzYeb3wv_/exec",
     text: "撮影ごとにQRコードを発行し、映り込む一般の方にスマホで撮影許諾書へ署名してもらいます。",
     roles: { member: "メンバー", admin: "管理者" } },
+  { key: "fumi", name: "FUMI", sub: "文書発行システム", seal: "文", color: "#F1ECE3", path: "fumi/", store: "idt_fumi",
+    api: "https://script.google.com/macros/s/AKfycbx8ZctAC7vjFkCwC1vk8qqbdhDdU2whGaApVKE3_PJ4Y2WD4OXPvPcQkrCdiblnzUZX/exec",
+    text: "依頼文・案内文などの自治会の公式文書を作成し、文書番号を発番して文書台帳で管理します。",
+    roles: { member: "メンバー", admin: "管理者" } },
 ];
-const KAGI = { name: "KAGI", sub: "権限管理", seal: "鍵", color: "#E3E9EE", path: "kagi/", store: "idt_kagi", text: "3つのアプリのメンバーと役職を、まとめて追加・変更・削除します。" };
+// SHIRASE は軽い "unread" で未読だけ取る
+APPS.push({ key: "shirase", name: "SHIRASE", sub: "通知・ファイル共有", seal: "知", color: "#E5EFF4", path: "shirase/", store: "idt_shirase", action: "unread",
+  api: "https://script.google.com/macros/s/AKfycbx9FrmK-n5D2CJDqUVmUg1Lrrye_h2iMiUwgmRF92Xzjp08z9lTTGVUSv-my2DKjQwVHw/exec",
+  text: "個人あて・全員あての通知を送ります。委員長・副委員長以外の通知は承認後に届きます。添付ファイルはあて先の人だけが開けます。",
+  roles: { member: "メンバー", vice: "副委員長", chair: "委員長" } });
+APPS.push({ key: "tsudoi", name: "TSUDOI", sub: "出欠・日程調整", seal: "集", color: "#E8EBF4", path: "tsudoi/", store: "idt_tsudoi", action: "todo",
+  api: "https://script.google.com/macros/s/AKfycbyJmcDJsVSAmawg8jcROg7pr80RbTajdfgXEZKy3R868W1tzmoK0CxYVkPoQSNRJA/exec",
+  text: "候補日を出して○△×で日程を決めたり、決まった予定の出欠をとったりします。決まった日はGoogleカレンダーに入れられます。",
+  roles: { member: "メンバー", admin: "管理者" } });
+const KAGI = { name: "KAGI", sub: "権限管理", seal: "鍵", color: "#E3E9EE", path: "kagi/", store: "idt_kagi", text: "各アプリのメンバーと役職を、まとめて追加・変更・削除します。" };
 // 外部サービス（ログインした全員に表示・別タブで開く）
 const LINKS = [
   { name: "MAIL", sub: "自治会Webメール", seal: "便", color: "#FBEDEC", url: "https://webmail1031.onamae.ne.jp/",
@@ -293,7 +306,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch { return null; } }
 
 async function call(app) {
-  const res = await fetch(app.api, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action: "list", payload: {} }) });
+  const res = await fetch(app.api, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action: app.action || "list", payload: {} }) });
   const j = await res.json();
   if (j.session) localStorage.setItem("jichi_session", j.session);
   if (!j.ok) throw new Error(j.error);
@@ -310,19 +323,30 @@ async function boot() {
   if (p && p.exp * 1000 > Date.now() + 60000) return onToken(saved);
   renderLogin();
 }
+const sessInfo = () => { try { const b = localStorage.getItem("jichi_session").split(".")[0]; return JSON.parse(decodeURIComponent(escape(atob(b.replace(/-/g, "+").replace(/_/g, "/"))))); } catch { return null; } };
 async function onToken(t) {
   S.token = t; S.me = jwt(t) || {};
-  $app.innerHTML = `<div class="center muted">確認しています…</div>`;
-  await Promise.all(APPS.map(a => call(a).then(d => { S.data[a.key] = d; delete S.err[a.key]; }).catch(e => { delete S.data[a.key]; S.err[a.key] = e.message; })));
+  const si = sessInfo();
+  if (!t && si) S.me = { email: si.e, name: si.n };
+  // 前回の内容があればすぐ表示。なければ先に画面だけ出して、各アプリの件数はあとから入れる
+  S.loading = true; S.err = {};
+  try { const c = JSON.parse(localStorage.getItem("cache_tobira") || "null"); if (c && c.email === S.me.email) S.data = c.data; } catch (e) {}
+  if (S.me.email) render(); else $app.innerHTML = `<div class="center muted">確認しています…</div>`;
+  const fresh = {};
+  await Promise.all(APPS.map(a => call(a).then(d => { fresh[a.key] = d; S.data[a.key] = d; delete S.err[a.key]; if (S.me.email) render(); })
+    .catch(e => { delete S.data[a.key]; S.err[a.key] = e.message; })));
+  S.loading = false; S.data = fresh;
   if (APPS.some(a => (S.err[a.key] || "").startsWith("AUTH"))) { sessionStorage.removeItem("idt_tobira"); localStorage.removeItem("jichi_session"); return renderLogin("ログインの有効期限が切れました。もう一度ログインしてください。"); }
   if (!APPS.some(a => S.data[a.key])) return renderDenied();
   { const m = APPS.map(a => S.data[a.key]?.me).find(Boolean); S.me = { email: m.email, name: m.name }; }
+  try { localStorage.setItem("cache_tobira", JSON.stringify({ email: S.me.email, at: Date.now(), data: S.data })); } catch (e) {}
   // 同じタブで各アプリを開いたとき、ログインし直さなくて済むように共有する
   if (t) ["idt_tobira", ...APPS.map(a => a.store), KAGI.store].forEach(k => sessionStorage.setItem(k, t));
   render();
 }
 function logout() {
   localStorage.removeItem("jichi_session");
+  Object.keys(localStorage).filter(k => /^(cache_|draft_)/.test(k)).forEach(k => localStorage.removeItem(k));
   ["idt_tobira", ...APPS.map(a => a.store), KAGI.store].forEach(k => sessionStorage.removeItem(k));
   S.token = null; S.data = {}; google.accounts.id.disableAutoSelect(); renderLogin();
 }
@@ -356,6 +380,14 @@ function todos(key) {
     const n2 = P.filter(r => r.applicantEmail === me.email && r.status === "returned").length;
     const n3 = P.filter(r => r.applicantEmail === me.email && r.status === "draft").length;
     if (n1) out.push(`承認待ち ${n1}`); if (n2) out.push(`差戻し ${n2}`); if (n3) out.push(`下書き ${n3}`);
+  } else if (key === "shirase") {
+    if (d.pending) out.push(`承認待ち ${d.pending}`);
+    if (d.count) out.push(`未読 ${d.count}`);
+  } else if (key === "tsudoi") {
+    if (d.count) out.push(`未回答 ${d.count}`);
+  } else if (key === "fumi") {
+    const n = (d.docs || []).filter(x => x.status === "draft" && x.createdBy === me.email).length;
+    if (n) out.push(`下書き ${n}`);
   } else if (key === "utsusu") {
     const n = (d.shoots || []).filter(s => s.open).length;
     if (n) out.push(`受付中の撮影 ${n}`);
@@ -363,6 +395,14 @@ function todos(key) {
   return out;
 }
 
+function noticePanel() {
+  const d = S.data.shirase; if (!d || !d.count) return "";
+  const w = ms => new Date(ms).toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" });
+  return `<div class="card" style="margin-bottom:16px;position:relative"><div class="toolbar" style="margin-bottom:6px"><h2 style="margin:0">新しいお知らせ（未読 ${d.count}件）</h2><a class="btn sm" href="${BASE}shirase/">すべて見る</a></div>
+    ${d.latest.map(n => `<a href="${BASE}shirase/?n=${encodeURIComponent(n.id)}" style="display:flex;justify-content:space-between;gap:12px;padding:10px 4px;border-top:1px solid var(--line);color:var(--ink);text-decoration:none">
+      <span>${n.important ? `<span class="pill" style="margin-right:6px">重要</span>` : ""}<b style="font-weight:600">${esc(n.title)}</b>${n.files ? `<span class="muted" style="font-size:12px">　添付${n.files}</span>` : ""}<span class="muted" style="font-size:12.5px">　${esc(n.fromName)}</span></span>
+      <span class="muted" style="font-size:12px;white-space:nowrap">${w(n.createdAt)}</span></a>`).join("")}</div>`;
+}
 function render() {
   const name = S.me.name || S.me.email;
   const h = new Date().getHours(), greet = h < 11 ? "おはようございます" : h < 18 ? "こんにちは" : "おつかれさまです";
@@ -375,17 +415,18 @@ function render() {
   $app.innerHTML = `<div class="ptop"><div class="in">
       <div class="row"><div class="brand"><span class="seal">扉</span><div><b>TOBIRA</b><small>学生自治会ポータル</small></div></div>
       <div class="who">${esc(S.me.email)}<br><button onclick="App.logout()">ログアウト</button></div></div>
-      <div class="hello"><h1>${greet}、${esc(name)}さん</h1><p>${total ? `あなたの対応を待っているものが ${total} 件あります。` : "いま対応が必要なものはありません。"}</p></div></div></div>
-    <div class="pmain"><div class="apps">
+      <div class="hello"><h1>${greet}、${esc(name)}さん</h1><p>${total ? `あなたの対応を待っているものが ${total} 件あります。` : S.loading ? "各アプリの状況を確認しています…" : "いま対応が必要なものはありません。"}${S.loading && total ? "（確認中）" : ""}</p></div></div></div>
+    <div class="pmain">${noticePanel()}<div class="apps">
       ${APPS.map(a => {
         const d = S.data[a.key];
+        if (!d && S.loading && !S.err[a.key]) return card(a, true, "確認中…", []);
         if (!d) return card(a, false, S.err[a.key] === "NOT_MEMBER" ? "利用登録されていません" : "読み込めませんでした", []);
         return card(a, true, `あなたの役職：${a.roles[d.me.role] || d.me.role}${d.me.isAdmin ? "・管理者" : ""}`, todos(a.key));
       }).join("")}
     </div>
     ${LINKS.length ? `<div class="sec-t">ほかのサービス</div><div class="apps">${LINKS.map(l => card(l, true, "別のタブで開きます ↗", [])).join("")}</div>` : ""}
     ${isAdmin ? `<div class="sec-t">管理者メニュー</div><div class="apps">${card(KAGI, true, "管理者のみ", [])}</div>` : ""}
-    <p class="muted" style="font-size:12px;margin-top:28px">一度ログインすると、このブラウザでは30日間ログインしたままになり、HANKO・TANE・UTSUSU・KAGIにもそのまま入れます。共用のパソコンでは使い終わったら「ログアウト」してください。</p></div>`;
+    <p class="muted" style="font-size:12px;margin-top:28px">一度ログインすると、このブラウザでは30日間ログインしたままになり、すべての自治会アプリにそのまま入れます。共用のパソコンでは使い終わったら「ログアウト」してください。</p></div>`;
 }
 
 window.App = { logout };

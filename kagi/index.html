@@ -256,6 +256,15 @@ const APPS = [
   { key: "utsusu", name: "UTSUSU", sub: "撮影許諾", color: "#3A2742", url: "https://tomoya-univ.github.io/utsusu/",
     api: "https://script.google.com/macros/s/AKfycbwG89klkjYo-sPfCH3xx2t6cVIwWKDXmYn3_jkTm0Mr64zVQidRX_Vtf3xYzYeb3wv_/exec",
     roles: { member: "メンバー", admin: "管理者" } },
+  { key: "shirase", name: "SHIRASE", sub: "通知", color: "#1E3A4A", url: "https://tomoya-univ.github.io/shirase/",
+    api: "https://script.google.com/macros/s/AKfycbx9FrmK-n5D2CJDqUVmUg1Lrrye_h2iMiUwgmRF92Xzjp08z9lTTGVUSv-my2DKjQwVHw/exec",
+    roles: { member: "メンバー", vice: "副委員長", chair: "委員長" } },
+  { key: "tsudoi", name: "TSUDOI", sub: "出欠・日程", color: "#2E3B5C", url: "https://tomoya-univ.github.io/tsudoi/",
+    api: "https://script.google.com/macros/s/AKfycbyJmcDJsVSAmawg8jcROg7pr80RbTajdfgXEZKy3R868W1tzmoK0CxYVkPoQSNRJA/exec",
+    roles: { member: "メンバー", admin: "管理者" } },
+  { key: "fumi", name: "FUMI", sub: "文書発行", color: "#3B3226", url: "https://tomoya-univ.github.io/fumi/",
+    api: "https://script.google.com/macros/s/AKfycbx8ZctAC7vjFkCwC1vk8qqbdhDdU2whGaApVKE3_PJ4Y2WD4OXPvPcQkrCdiblnzUZX/exec",
+    roles: { member: "メンバー", admin: "管理者" } },
 ];
 const OWNER = "30l0044.ngu@gmail.com";
 // ================================================
@@ -285,7 +294,7 @@ async function call(app, action, payload = {}) {
 }
 const isAdminIn = k => { const d = S.data[k]; return d && (d.me.isAdmin || d.me.role === "admin"); };
 async function loadAll() {
-  busy("3つのアプリから読み込み中…");
+  busy("各アプリから読み込み中…");
   try {
     await Promise.all(APPS.map(a => call(a, "list").then(() => { delete S.err[a.key]; }).catch(e => { S.err[a.key] = e.message; delete S.data[a.key]; })));
   } finally { unbusy(); }
@@ -315,7 +324,7 @@ async function onToken(t) {
 function logout() { localStorage.removeItem("jichi_session"); S.token = null; sessionStorage.removeItem("idt_kagi"); google.accounts.id.disableAutoSelect(); renderLogin(); }
 function renderLogin() {
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal">鍵</div><h2 class="brandname">KAGI</h2><div class="tag">自治会アプリの権限管理</div>
-    <p>HANKO・TANE・UTSUSU のメンバーと役職を、ここでまとめて管理します。管理者のGoogleアカウントでログインしてください。</p><div id="gbtn"></div></div></div>`;
+    <p>自治会アプリのメンバーと役職を、ここでまとめて管理します。管理者のGoogleアカウントでログインしてください。</p><div id="gbtn"></div></div></div>`;
   google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
   google.accounts.id.prompt();
 }
@@ -355,7 +364,7 @@ function render() {
         <p class="muted" style="margin:0;font-size:13px">メールアドレスは改行で区切ると複数まとめて追加できます。使うアプリだけ役職を選んでください。Googleグループのアドレスを入れると、グループのメンバー全員が使えます。</p>
         <div class="grid2"><div><label for="n-emails">メールアドレス</label><textarea id="n-emails" style="min-height:64px" placeholder="taro@gmail.com&#10;hanako@gmail.com"></textarea></div>
         <div><label for="n-type">種類</label><select id="n-type"><option value="user">個人（Googleアカウント）</option><option value="group">Googleグループ（メンバー全員）</option></select></div></div>
-        <div class="grid2" style="grid-template-columns:repeat(${APPS.length},1fr)">${APPS.map(a => `<div><label>${a.name}（${a.sub}）</label>${roleSelect(a, null)}</div>`).join("")}</div>
+        <div class="grid2" style="grid-template-columns:repeat(auto-fill,minmax(180px,1fr))">${APPS.map(a => `<div><label>${a.name}（${a.sub}）</label>${roleSelect(a, null)}</div>`).join("")}</div>
         <div class="actions"><button class="btn primary" onclick="App.add()">追加する</button></div></div>
       <div class="card"><div class="toolbar"><h2 style="margin:0">登録されている人（${list.length}）</h2>
         <input style="max-width:260px" placeholder="名前・メールで絞り込み" value="${esc(S.q)}" oninput="App.search(this.value)" id="q"></div>
@@ -368,7 +377,10 @@ function render() {
       <div class="card"><h2>役職でできること</h2><table><tbody>
         <tr><td style="width:110px"><b>HANKO</b></td><td class="sub">一般：申請・取下げ　／　会計担当・委員長：承認・差戻し・却下（2人の承認で承認済）、会計担当は精算も</td></tr>
         <tr><td><b>TANE</b></td><td class="sub">一般：作成・提出・取下げ　／　委員長・副委員長：承認・差戻し・却下（委員長＋副委員長の2人の承認で承認済）</td></tr>
-        <tr><td><b>UTSUSU</b></td><td class="sub">メンバー：撮影の登録・同意の確認・撤回の記録　／　管理者：メンバー管理・撮影の削除も</td></tr></tbody></table></div>
+        <tr><td><b>UTSUSU</b></td><td class="sub">メンバー：撮影の登録・同意の確認・撤回の記録　／　管理者：メンバー管理・撮影の削除も</td></tr>
+        <tr><td><b>SHIRASE</b></td><td class="sub">メンバー：通知を作ると委員長か副委員長の承認後に届く　／　委員長・副委員長：そのまま送信・承認／差戻し・メンバー管理</td></tr>
+        <tr><td><b>TSUDOI</b></td><td class="sub">メンバー：日程調整・出欠確認の作成と回答　／　管理者：すべての予定の編集・削除も</td></tr>
+        <tr><td><b>FUMI</b></td><td class="sub">メンバー：文書の作成・発番・自分が発番した文書の取消　／　管理者：文書番号の書式などの設定・全文書の編集と取消も</td></tr></tbody></table></div>
       </main></div></div>`;
 }
 

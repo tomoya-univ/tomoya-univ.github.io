@@ -240,6 +240,64 @@ const MAX_FILES = 10, MAX_BYTES = 1024 * 1024 * 1024;
 // ================================================
 
 const $app = document.getElementById("app");
+// ---------- 前回の画面をすぐ表示・作成途中の一時保存（自治会アプリ共通） ----------
+// 開いた瞬間は前回の内容（この端末に保存）で画面を出し、裏で最新を取り直す。ログアウトすると消える。
+const FAST = { app: "tane", key: "proposals", cached: null, refreshing: null, quiet: false, restored: false };
+const sessEmail = () => { try { const b = localStorage.getItem("jichi_session").split(".")[0]; return JSON.parse(decodeURIComponent(escape(atob(b.replace(/-/g, "+").replace(/_/g, "/"))))).e; } catch { return null; } };
+const _fetch = window.fetch.bind(window);
+window.fetch = async (url, opt) => {
+  if (url === API_URL && FAST.cached) {
+    let a = null; try { a = JSON.parse(opt.body).action; } catch {}
+    if (a === "list") { const j = FAST.cached; FAST.cached = null; return { json: async () => j }; }
+  }
+  let act = null; try { act = JSON.parse(opt.body).action; } catch {}
+  const res = await _fetch(url, opt);
+  if (url === API_URL && !/^(file|fileChunk|uploadStart|pub|sign|verify|listYear)/.test(act || "")) res.clone().json().then(j => {
+    if (j && j.ok && j.data && j.data.me && j.data[FAST.key]) { try { const c = { ok: true, data: j.data }; localStorage.setItem("cache_" + FAST.app, JSON.stringify({ email: j.data.me.email, at: Date.now(), j: c })); } catch (e) {} }
+  }).catch(() => {});
+  return res;
+};
+function fastBoot() {
+  try { const c = JSON.parse(localStorage.getItem("cache_" + FAST.app) || "null"); if (c && c.email && c.email === sessEmail()) { FAST.cached = c.j; return true; } } catch {}
+  return false;
+}
+async function fastRefresh() {
+  FAST.quiet = true;
+  const pill = document.createElement("div"); pill.className = "toast"; pill.style.cssText = "top:14px;bottom:auto;opacity:.9"; pill.textContent = "最新の情報を確認中…"; document.body.appendChild(pill);
+  try { FAST.refreshing = api("list"); await FAST.refreshing; } catch (e) { if (e) toast(e.message || String(e)); }
+  finally { FAST.quiet = false; FAST.refreshing = null; pill.remove(); }
+  if (S.me && S.tab !== DRAFT.tab) render();
+}
+const clearLocal = () => Object.keys(localStorage).filter(k => /^(cache_|draft_)/.test(k)).forEach(k => localStorage.removeItem(k));
+// 一時保存：作成画面の入力を、この端末に自動で保存する（添付ファイルは除く）
+const draftKey = () => `draft_${FAST.app}_${S.me?.email || ""}`;
+let draftT = null;
+function draftSave() {
+  if (!S.me || S.tab !== DRAFT.tab) return;
+  clearTimeout(draftT);
+  draftT = setTimeout(() => { try { const st = DRAFT.get(); if (st) localStorage.setItem(draftKey(), JSON.stringify({ at: Date.now(), st })); else localStorage.removeItem(draftKey()); } catch (e) {} }, 500);
+}
+function draftClear() { clearTimeout(draftT); try { localStorage.removeItem(draftKey()); } catch (e) {} }
+function draftRestore() {
+  if (FAST.restored) return; FAST.restored = true;
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey()) || "null"); if (!d) return;
+    DRAFT.set(d.st);
+    const t = new Date(d.at);
+    toast(`作成途中の内容（${t.getMonth() + 1}/${t.getDate()} ${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")}）が一時保存されています。「${DRAFT.label}」から続きを書けます`);
+  } catch (e) {}
+}
+function draftHint() {
+  if (S.tab !== DRAFT.tab) return;
+  const m = document.querySelector("main");
+  if (m && !m.querySelector(".draft-hint")) m.insertAdjacentHTML("beforeend", `<p class="muted draft-hint" style="font-size:12px;text-align:right;margin:10px 4px 0">入力中の内容は、この端末に自動で一時保存されます（添付ファイルは除く）</p>`);
+}
+document.addEventListener("input", e => { if (e.target.closest && e.target.closest("main")) draftSave(); }, true);
+document.addEventListener("change", e => { if (e.target.closest && e.target.closest("main")) draftSave(); }, true);
+const DRAFT = { tab: "new", label: "新規作成",
+  get: () => { const f = collect(); return f && (f.title || f.purpose || f.detail || f.background) ? { f, editId: S.editId } : null; },
+  set: st => { S.form = st.f; S.editId = st.editId && S.props.some(p => p.id === st.editId && ["draft", "returned"].includes(p.status)) ? st.editId : null; } };
+
 const ROLES = { member: "一般", vice: "副委員長", chair: "委員長" };
 const APPROVERS = ["chair", "vice"];
 const STATUS = { draft: "下書き", pending: "申請中", returned: "差戻し", approved: "承認済", rejected: "却下", withdrawn: "取下げ" };
@@ -258,13 +316,14 @@ function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split
 
 // ---------- 通信 ----------
 let busyEl = null;
-function busy(msg) {
+function busy(msg) { if (FAST.quiet) return;
   if (!busyEl) { busyEl = document.createElement("div"); busyEl.className = "busy"; document.body.appendChild(busyEl); }
   busyEl.textContent = msg || "処理中…";
 }
 function unbusy() { busyEl?.remove(); busyEl = null; }
 let inFlight = false;
 async function api(action, payload = {}) {
+  if (inFlight && FAST.refreshing) { try { await FAST.refreshing; } catch (e) {} }
   if (inFlight) throw null;
   inFlight = true; const own = !busyEl; if (own) busy();
   try { return await call(action, payload); } finally { inFlight = false; if (own) unbusy(); }
@@ -281,9 +340,26 @@ async function call(action, payload = {}) {
   if (j.data?.me) {
     S.me = j.data.me; S.users = j.data.users; S.doc = j.data.doc || {}; S.audit = j.data.audit || [];
     S.lastBackup = j.data.lastBackup || null; S.folderUrl = j.data.folderUrl || "";
-    S.props = j.data.proposals.sort((a, b) => (b.submittedAt || b.updatedAt) - (a.submittedAt || a.updatedAt));
+    OLD.years = j.data.olderYears || [];
+    S.props = keepOld(j.data.proposals).sort((a, b) => (b.submittedAt || b.updatedAt) - (a.submittedAt || a.updatedAt));
   }
   return j.data;
+}
+
+// 古い年度は、選んだときにだけ読み込む（ふだんの読み込みを軽くするため）
+const OLD = { years: [], loaded: {} };
+const keepOld = fresh => { const ids = new Set(fresh.map(x => x.id)); return fresh.concat(S.props.filter(x => OLD.loaded[x.fiscalYear] && !ids.has(x.id))); };
+async function ensureYear(y) {
+  y = Number(y);
+  if (!y || !OLD.years.includes(y) || OLD.loaded[y]) return;
+  busy(`${y}年度のデータを読み込み中…`);
+  try {
+    const res = await _fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action: "listYear", payload: { year: y } }) });
+    const j = await res.json(); if (!j.ok) throw new Error(j.error);
+    OLD.loaded[y] = true;
+    const ids = new Set(S.props.map(x => x.id));
+    S.props = S.props.concat(j.data.proposals.filter(x => !ids.has(x.id)));
+  } catch (e) { toast(e.message || String(e)); } finally { unbusy(); }
 }
 const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e) { console.error(e); toast(e.message || String(e)); } } };
 
@@ -321,7 +397,7 @@ function waitGis() { return new Promise(r => { const t = setInterval(() => { if 
 async function boot() {
   await waitGis();
   google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => onToken(r.credential), auto_select: true });
-  if (localStorage.getItem("jichi_session")) return onToken(null);
+  if (localStorage.getItem("jichi_session")) { const fast = fastBoot(); await onToken(null); if (fast && S.me) fastRefresh(); return; }
   const saved = sessionStorage.getItem("idt_tane");
   const p = saved && jwt(saved);
   if (p && p.exp * 1000 > Date.now() + 60000) return onToken(saved);
@@ -330,6 +406,7 @@ async function boot() {
 const onToken = safe(async t => {
   S.token = t; sessionStorage.setItem("idt_tane", t);
   await api("list");
+  draftRestore();
   S.tab = isApprover() && S.props.some(needsApproval) ? "inbox" : "mine";
   render();
 });
@@ -407,7 +484,7 @@ function table(list) {
     <td class="hide-sm">${esc((r.data?.schedule || "").split("\n")[0].slice(0, 24))}</td><td>${badge(r)}</td>
     <td class="hide-sm">${r.submittedAt ? fmtD(r.submittedAt) : `<span class="muted">未提出</span>`}</td></tr>`).join("")}</tbody></table>`;
 }
-function years() { const ys = new Set(S.props.map(r => r.fiscalYear)); return [...ys].sort((a, b) => b - a); }
+function years() { const ys = new Set([...S.props.map(r => r.fiscalYear), ...OLD.years]); return [...ys].sort((a, b) => b - a); }
 function listView(base, title, withApplicant) {
   const f = S.f, opt = (v, sel, label) => `<option value="${esc(v)}" ${String(sel ?? "") === String(v) ? "selected" : ""}>${esc(label)}</option>`;
   const q = (f.q || "").trim().toLowerCase();
@@ -701,7 +778,7 @@ async function save(submit) {
     busy(); const files = await uploadFiles("f-files");
     busy(submit ? "提出しています…" : "保存しています…");
     const out = await api("save", { id: S.editId || undefined, data: d, files, submit, comment: val("f-comment").trim() });
-    if (submit) { S.form = null; S.editId = null; S.tab = "mine"; render(); toast("提出しました"); }
+    if (submit) { draftClear(); S.form = null; S.editId = null; S.tab = "mine"; render(); toast("提出しました"); }
     else { S.editId = out.savedId; S.form = null; S.form = formFrom(S.props.find(x => x.id === out.savedId)); render(); toast("下書きを保存しました"); }
   } finally { unbusy(); }
 }
@@ -761,16 +838,18 @@ async function saveDoc() {
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
 window.addEventListener("beforeunload", e => { if (S.tab === "new" && document.getElementById("f-title")) { const d = collect(); if (d && (d.title || d.purpose || d.detail)) { e.preventDefault(); e.returnValue = ""; } } });
 
+
+{ const r0 = render; render = function () { r0.apply(this, arguments); draftHint(); draftSave(); }; }
 window.App = {
-  logout, open: openDetail, close: closeModal, print: printProp, csv: exportCsv, preview: previewForm,
+  logout: () => { clearLocal(); logout(); }, open: openDetail, close: closeModal, print: printProp, csv: exportCsv, preview: previewForm,
   reload: safe(async () => { if (S.tab === "new") collect(); await api("list"); render(); toast("最新の状態にしました"); }),
   go: k => { if (S.tab === "new") collect(); S.tab = k; closeModal(); render(); window.scrollTo(0, 0); },
-  setF: (k, v) => { S.f[k] = v; render(); },
+  setF: async (k, v) => { S.f[k] = v; if (k === "year") await ensureYear(v); render(); },
   rowAdd: k => { const d = collect(); d[k].push(k === "risks" ? { risk: "", measure: "" } : { item: "", amount: "" }); render(); },
   rowDel: (k, i) => { const d = collect(); d[k].splice(i, 1); render(); },
   sum: () => { const t = [...document.querySelectorAll(".bd-a")].reduce((s, el) => s + (Number(el.value) || 0), 0); document.getElementById("f-total").textContent = yen(t); },
-  clearForm: () => { if (confirm("入力内容をすべて消します。よろしいですか？")) { S.form = null; render(); } },
-  cancelEdit: () => { if (confirm("保存していない変更は失われます。編集をやめますか？")) { S.editId = null; S.form = null; S.tab = "mine"; render(); } },
+  clearForm: () => { if (confirm("入力内容をすべて消します。よろしいですか？")) { draftClear(); S.form = null; render(); } },
+  cancelEdit: () => { if (confirm("保存していない変更は失われます。編集をやめますか？")) { draftClear(); S.editId = null; S.form = null; S.tab = "mine"; render(); } },
   edit: id => { const r = S.props.find(x => x.id === id); S.editId = id; S.form = formFrom(r); S.tab = "new"; closeModal(); render(); window.scrollTo(0, 0); },
   copy: id => { const r = S.props.find(x => x.id === id); S.editId = null; S.form = formFrom(r); S.form.title = r.title + "（コピー）"; S.form.pmName = S.me.name; S.tab = "new"; closeModal(); render(); window.scrollTo(0, 0); toast("内容を複製しました。日程などを直して保存してください"); },
   save: safe(save), act: safe(act), comment: safe(comment), dl: safe(download),

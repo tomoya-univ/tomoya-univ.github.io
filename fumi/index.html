@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#3B3226">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FUMI">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<title>FUMI｜文書発行システム</title>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&display=swap" rel="stylesheet">
+<style>
+/* ===== 稟議：紙・藍・朱 ===== */
+:root{
+  --paper:#F4F6F9; --surface:#FFFFFF; --sunken:#EEF1F5;
+  --ink:#1B2540; --band:#3B3226; --ink-2:#4A5470; --muted:#7A8297; --line:#E1E5EC; --line-2:#CDD3DE;
+  --ai:#25408F; --ai-2:#1B3175; --ai-soft:#E8EDF8;
+  --shu:#C7302B; --shu-soft:#FBEDEC;
+  --ok:#1F7A4D; --warn:#A8620B; --ng:#A8243B;
+  --r-s:6px; --r:10px; --r-l:16px;
+  --sans:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic UI",sans-serif;
+  --mincho:"Zen Old Mincho","Hiragino Mincho ProN","Yu Mincho",serif;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:var(--sans);font-size:14.5px;line-height:1.7;color:var(--ink);background:var(--paper);font-feature-settings:"palt"}
+:focus-visible{outline:2px solid var(--ai);outline-offset:2px;border-radius:4px}
+a{color:var(--ai)}
+.muted{color:var(--muted)}
+
+/* ---- レイアウト：左に藍の帯 ---- */
+.shell{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+.side{background:var(--band);color:#E6DCCD;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;padding:22px 14px}
+.brand{display:flex;align-items:center;gap:10px;padding:0 8px 22px}
+.brand .seal{width:38px;height:38px;border-radius:50%;border:2px solid var(--shu);color:var(--shu);display:grid;place-items:center;font-family:var(--mincho);font-weight:900;font-size:18px;background:#fff;transform:rotate(-8deg)}
+.brand b{font-family:var(--mincho);font-weight:900;color:#fff;font-size:18px;letter-spacing:.14em}
+.brand small{display:block;font-size:11px;color:#C9BBA6;letter-spacing:.02em;font-weight:400}
+.side nav{display:flex;flex-direction:column;gap:2px}
+.side nav button{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-radius:8px;color:#E6DCCD;font-size:14px}
+.side nav button:hover{background:rgba(255,255,255,.06);color:#fff}
+.side nav button.active{background:#fff;color:var(--ink);font-weight:700}
+.side nav button:focus-visible{outline:2px solid #fff}
+.side .me{margin-top:auto;padding:14px 10px 0;border-top:1px solid rgba(255,255,255,.1);font-size:13px}
+.side .me .n{color:#fff;font-weight:500}
+.side .me .r{font-size:12px;color:#C9BBA6}
+.side .me button{all:unset;cursor:pointer;margin-top:8px;font-size:12px;color:#E6DCCD;text-decoration:underline;text-underline-offset:3px}
+.content{min-width:0;display:flex;flex-direction:column}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:26px 40px 6px}
+.topbar h1{margin:0;font-family:var(--mincho);font-weight:900;font-size:26px;letter-spacing:.04em}
+main{padding:14px 40px 60px;max-width:1080px;width:100%}
+
+/* ---- 面 ---- */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);padding:22px 24px;margin-bottom:18px}
+.card h2{font-size:15px;font-weight:700;margin:0 0 12px}
+.empty{color:var(--muted);text-align:center;padding:36px 0;font-size:14px}
+
+/* ---- 表 ---- */
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;font-weight:500;color:var(--muted);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:13px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr:last-child td{border-bottom:0}
+tr.row{cursor:pointer}
+tr.row:hover td{background:#F8F9FC}
+tr.row td:first-child{font-variant-numeric:tabular-nums;color:var(--ink-2);font-size:13px;white-space:nowrap}
+.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sub{font-size:12px;color:var(--muted)}
+
+/* ---- 状態 ---- */
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;white-space:nowrap;color:var(--ink-2)}
+.badge::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.b-pending{color:var(--ai)}.b-returned{color:var(--warn)}.b-approved{color:var(--ok)}
+.b-purchased{color:#1C6E8C}.b-settled{color:#4A5A6A}.b-rejected{color:var(--ng)}.b-withdrawn{color:var(--muted)}
+.count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--shu);color:#fff;font-size:11px;font-weight:700}
+.side nav button.active .count{background:var(--shu)}
+.lock{display:inline-block;font-size:11px;padding:0 7px;border-radius:4px;border:1px solid var(--line-2);color:var(--ink-2);margin-left:6px;vertical-align:1px}
+.due{font-size:11px;font-weight:700;color:var(--warn);background:#FDF3E2;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:1px;white-space:nowrap}
+.due.past{color:#fff;background:var(--ng)}
+.clip{font-size:11px;color:var(--ink-2);border:1px solid var(--line-2);border-radius:4px;padding:0 5px;margin-left:6px;vertical-align:1px}
+
+/* ---- 入力 ---- */
+label{display:block;font-size:12.5px;color:var(--ink-2);margin:16px 0 6px;font-weight:500}
+input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line-2);border-radius:var(--r-s);font:inherit;font-size:14px;color:var(--ink);background:#fff;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--ai);box-shadow:0 0 0 3px var(--ai-soft)}
+input[type=file]{padding:8px;background:var(--sunken);border-style:dashed}
+textarea{min-height:96px;resize:vertical}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.inline{display:flex;gap:8px;align-items:center}
+
+/* ---- ボタン ---- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line-2);background:#fff;color:var(--ink);padding:9px 16px;border-radius:var(--r-s);cursor:pointer;font:inherit;font-size:14px;font-weight:500;white-space:nowrap;transition:background .15s,border-color .15s}
+.btn:hover{background:var(--sunken)}
+.btn.primary{background:var(--ai);border-color:var(--ai);color:#fff}.btn.primary:hover{background:var(--ai-2)}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}.btn.ok:hover{filter:brightness(.93)}
+.btn.warn{background:#fff;border-color:#E3C9A0;color:var(--warn)}.btn.warn:hover{background:#FDF6EA}
+.btn.ng{background:#fff;border-color:#E8BEC6;color:var(--ng)}.btn.ng:hover{background:#FCF1F3}
+.btn.sm{padding:5px 11px;font-size:13px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+
+/* ---- 判子（承認の印） ---- */
+.stamps{display:flex;gap:18px;margin:6px 0 4px;flex-wrap:wrap}
+.stamp{width:92px;height:92px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.25}
+.stamp .role{font-size:11px}
+.stamp .who{font-family:var(--mincho);font-weight:900;font-size:17px;margin:2px 0}
+.stamp .when{font-size:10px}
+.stamp.done{border:3px double var(--shu);color:var(--shu);background:var(--shu-soft);transform:rotate(-7deg)}
+.stamp.done:nth-child(2){transform:rotate(5deg)}
+.stamp.wait{border:2px dashed var(--line-2);color:var(--muted)}
+.stamp.wait .who{font-family:var(--sans);font-weight:500;font-size:13px}
+@media (prefers-reduced-motion:no-preference){.stamp.done.fresh{animation:press .45s cubic-bezier(.2,1.6,.4,1)}}
+@keyframes press{0%{transform:scale(1.5) rotate(-18deg);opacity:0}100%{transform:scale(1) rotate(-7deg);opacity:1}}
+
+/* ---- 詳細：右から出るシート ---- */
+.modal-bg{position:fixed;inset:0;background:rgba(19,26,46,.38);display:flex;justify-content:flex-end;z-index:10}
+.modal{background:var(--surface);width:min(680px,100%);height:100%;overflow:auto;padding:30px 34px 40px;box-shadow:-20px 0 50px rgba(19,26,46,.18)}
+@media (prefers-reduced-motion:no-preference){.modal{animation:slide .22s ease-out}.modal-bg{animation:fade .2s}}
+@keyframes slide{from{transform:translateX(40px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes fade{from{opacity:0}}
+.modal h2.title{font-family:var(--mincho);font-weight:900;font-size:24px;line-height:1.4;margin:8px 0 18px}
+dl{display:grid;grid-template-columns:96px 1fr;gap:10px 16px;margin:0;font-size:14px}
+dt{color:var(--muted);font-size:12.5px;padding-top:2px}dd{margin:0;white-space:pre-wrap;word-break:break-word}
+dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.hist{position:relative;margin-top:6px;padding-left:18px}
+.hist::before{content:"";position:absolute;left:4px;top:6px;bottom:6px;width:1px;background:var(--line-2)}
+.hist>div{position:relative;margin-bottom:12px;font-size:13.5px}
+.hist>div::before{content:"";position:absolute;left:-18px;top:8px;width:9px;height:9px;border-radius:50%;background:#fff;border:2px solid var(--ai)}
+.hist .c{margin-top:2px;padding:8px 12px;background:var(--sunken);border-radius:var(--r-s);white-space:pre-wrap}
+.section{border-top:1px solid var(--line);margin-top:22px;padding-top:6px}
+.section h3{font-size:14px;margin:12px 0 0}
+.note{background:var(--sunken);border-radius:var(--r);padding:12px 14px;font-size:13px;margin-top:12px}
+.files{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.file{display:flex;align-items:center;gap:8px;font-size:13.5px}
+.file .tag{font-size:11px;padding:0 6px;border-radius:4px;border:1px solid var(--line-2);color:var(--ink-2)}
+.file .tag.receipt{border-color:#B9D6E2;color:#1C6E8C}
+.route{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+
+/* ---- 一覧の上 ---- */
+.toolbar{display:flex;gap:10px;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+.toolbar h2{margin:0}
+.filters{display:grid;grid-template-columns:2fr repeat(4,1fr);gap:8px;margin-bottom:8px;padding:12px;background:var(--sunken);border-radius:var(--r)}
+.filters input,.filters select{padding:7px 10px;font-size:13px}
+
+/* ---- 予算・集計 ---- */
+.bar{height:6px;background:var(--sunken);border-radius:3px;overflow:hidden;min-width:80px}
+.bar>div{height:100%;background:var(--ai);border-radius:3px}
+.bar.over>div{background:var(--ng)}
+.over-t{color:var(--ng);font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);padding:16px 18px}
+.tile .k{font-size:12.5px;color:var(--muted)}
+.tile .v{font-size:26px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.vchart{display:flex;align-items:flex-end;gap:2px;height:190px;border-bottom:1px solid var(--line-2);padding-top:8px}
+.vchart .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
+.vchart .col .b{width:62%;max-width:34px;background:var(--ai);border-radius:4px 4px 0 0}
+.vchart .col:hover .b{background:var(--ai-2)}
+.vlabels{display:flex;gap:2px}.vlabels span{flex:1;text-align:center;font-size:11px;color:var(--muted);padding-top:6px}
+.hrow{display:grid;grid-template-columns:96px 1fr 110px;gap:10px;align-items:center;margin:8px 0;font-size:13.5px}
+.hrow .t{background:var(--sunken);border-radius:4px;height:12px;overflow:hidden}
+.hrow .t>div{height:100%;background:var(--ai);border-radius:0 4px 4px 0}
+.hrow:hover .t>div{background:var(--ai-2)}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:#fff;font-size:12px;padding:6px 9px;border-radius:6px;z-index:40;display:none;white-space:nowrap}
+
+/* ---- ログイン ---- */
+.center{min-height:100vh;display:grid;place-items:center;padding:24px}
+.login{width:100%;max-width:400px;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:44px 32px 36px}
+.login .seal{width:84px;height:84px;margin:0 auto 18px;border-radius:50%;border:3px double var(--shu);color:var(--shu);display:grid;place-items:center;font-family:var(--mincho);font-weight:900;font-size:34px;background:var(--shu-soft);transform:rotate(-8deg)}
+.login h2{font-family:var(--mincho);font-weight:900;font-size:24px;margin:0 0 6px;letter-spacing:.06em}
+.login h2.brandname{font-size:34px;letter-spacing:.22em;margin:0 0 2px;padding-left:.22em}
+.login .tag{font-size:12.5px;color:var(--ink-2);letter-spacing:.1em;margin-bottom:18px}
+.login p{color:var(--muted);font-size:13.5px;margin:0 0 22px}
+#gbtn{display:flex;justify-content:center}
+
+/* ---- 通知・処理中 ---- */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:999px;z-index:30;font-size:13.5px;box-shadow:0 8px 24px rgba(19,26,46,.25)}
+.busy{position:fixed;inset:0;background:rgba(244,246,249,.6);display:grid;place-items:center;z-index:25;font-weight:500;color:var(--ink-2);backdrop-filter:blur(1px)}
+
+/* ---- スマホ ---- */
+@media(max-width:860px){
+  .shell{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .side{position:sticky;top:0;height:auto;z-index:5;padding:10px 12px;flex-direction:row;align-items:center;gap:10px;overflow-x:auto}
+  .brand{padding:0}.brand div{display:none}
+  .side nav{flex-direction:row}
+  .side nav button{white-space:nowrap;padding:7px 10px;gap:6px}
+  .side .me{display:none}
+  .topbar{padding:18px 16px 4px}.topbar h1{font-size:21px}
+  main{padding:10px 16px 40px}
+  .card{padding:16px;border-radius:var(--r)}
+  .grid2,.tiles{grid-template-columns:1fr 1fr}
+  .filters{grid-template-columns:1fr 1fr}
+  .hide-sm{display:none}
+  .card{overflow-x:auto}
+  table.wide{min-width:640px}
+  table.wide td:first-child{white-space:nowrap}
+  td,th{padding-left:6px;padding-right:6px}
+  tr.row td:nth-child(2){min-width:150px}
+  dl{grid-template-columns:1fr;gap:2px}dt{margin-top:8px}
+  .modal{padding:22px 18px 32px}
+}
+.only-sm{display:none}
+@media(max-width:860px){.only-sm{display:inline-flex}}
+@media(max-width:520px){.grid2{grid-template-columns:1fr}}
+</style>
+
+<style>
+/* ---- TANE 追加 ---- */
+.fsec{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);padding:6px 24px 22px;margin-bottom:16px;display:grid;grid-template-columns:120px 1fr;gap:0 22px}
+.fsec>h2{grid-column:1;font-family:var(--mincho);font-weight:900;font-size:16px;margin:18px 0 0;line-height:1.5;color:var(--band)}
+.fsec>div{grid-column:2;min-width:0}
+.fsec .hint{font-size:12.5px;color:var(--muted);margin:16px 0 0}
+.rows{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.rowi{display:grid;grid-template-columns:1fr 1fr 34px;gap:8px;align-items:start}
+.rowi.b{grid-template-columns:1fr 160px 34px}
+.rowi textarea{min-height:60px}
+.x{all:unset;cursor:pointer;width:34px;height:38px;display:grid;place-items:center;border-radius:6px;color:var(--muted);font-size:18px}
+.x:hover{background:var(--sunken);color:var(--ng)}
+.total{display:flex;justify-content:flex-end;gap:12px;margin-top:10px;font-size:14px}
+.total b{font-size:18px;font-variant-numeric:tabular-nums}
+.sticky-bar{position:sticky;bottom:0;background:linear-gradient(transparent,var(--paper) 30%);padding:18px 0 10px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.req{color:var(--shu);margin-left:3px}
+.dsec{margin-top:18px}
+.dsec h3{font-family:var(--mincho);font-weight:900;font-size:15px;margin:0 0 6px;padding-bottom:4px;border-bottom:1px solid var(--line);color:var(--band)}
+.b-draft{color:var(--muted)}
+.ev{font-size:11px;font-weight:700;color:var(--band);background:#F1ECE3;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:1px;white-space:nowrap}
+@media(max-width:860px){.fsec{grid-template-columns:1fr;padding:4px 16px 18px}.fsec>h2,.fsec>div{grid-column:1}.rowi,.rowi.b{grid-template-columns:1fr 34px}.rowi>:nth-child(2){grid-column:1}.rowi .x{grid-row:1;grid-column:2}}
+</style>
+<style>
+.b-issued{color:var(--ok)}.b-canceled{color:var(--ng)}.b-draft{color:var(--muted)}
+.numcell{font-family:var(--mincho);font-weight:700;white-space:nowrap}
+.tpl{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.tpl button{all:unset;cursor:pointer;border:1px solid var(--line-2);border-radius:999px;padding:6px 14px;font-size:13px;background:#fff}
+.tpl button:hover{border-color:var(--band)}
+.tpl button.on{background:var(--band);color:#fff;border-color:var(--band)}
+.numprev{font-family:var(--mincho);font-weight:700;font-size:15px;background:var(--sunken);border-radius:6px;padding:8px 12px;display:inline-block;margin-top:6px}
+.cancelled td{color:var(--muted)}
+.cancelled .numcell{text-decoration:line-through}
+</style>
+<style>
+.pubwrap{max-width:860px;margin:0 auto;padding:20px 16px 60px}
+.pubbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.pubbar .brand{padding:0}.pubbar .brand b{color:var(--ink)}.pubbar .brand small{color:var(--muted)}
+.docframe{background:#fff;border:1px solid var(--line);border-radius:var(--r-l);overflow:hidden}
+.docframe iframe{width:100%;border:0;display:block}
+.vcard{max-width:560px;margin:40px auto;text-align:center}
+.vmark{width:92px;height:92px;margin:0 auto 14px;border-radius:50%;display:grid;place-items:center;font-family:var(--mincho);font-weight:900;font-size:22px;transform:rotate(-8deg)}
+.vmark.ok{border:3px double var(--ok);color:var(--ok);background:#EAF6EF}
+.vmark.ng{border:3px double var(--shu);color:var(--shu);background:var(--shu-soft)}
+.vcard dl{text-align:left}
+.sharebox{background:var(--sunken);border-radius:var(--r);padding:12px 14px;margin-top:8px}
+.sharebox .url{font-size:12.5px;word-break:break-all;margin:6px 0}
+</style>
+</head>
+<body>
+<div id="app"><div class="center muted">読み込み中…</div></div>
+<script>
+// ===================== 設定 =====================
+const CLIENT_ID = "751643991085-c1pqpijii6r6lf5pmvkdvttu4s6r8ek5.apps.googleusercontent.com";
+const API_URL   = "https://script.google.com/macros/s/AKfycbx8ZctAC7vjFkCwC1vk8qqbdhDdU2whGaApVKE3_PJ4Y2WD4OXPvPcQkrCdiblnzUZX/exec";
+const APP_URL   = "https://tomoya-univ.github.io/fumi/";
+// ================================================
+
+const $app = document.getElementById("app");
+// ---------- 前回の画面をすぐ表示・作成途中の一時保存（自治会アプリ共通） ----------
+// 開いた瞬間は前回の内容（この端末に保存）で画面を出し、裏で最新を取り直す。ログアウトすると消える。
+const FAST = { app: "fumi", key: "docs", cached: null, refreshing: null, quiet: false, restored: false };
+const sessEmail = () => { try { const b = localStorage.getItem("jichi_session").split(".")[0]; return JSON.parse(decodeURIComponent(escape(atob(b.replace(/-/g, "+").replace(/_/g, "/"))))).e; } catch { return null; } };
+const _fetch = window.fetch.bind(window);
+window.fetch = async (url, opt) => {
+  if (url === API_URL && FAST.cached) {
+    let a = null; try { a = JSON.parse(opt.body).action; } catch {}
+    if (a === "list") { const j = FAST.cached; FAST.cached = null; return { json: async () => j }; }
+  }
+  let act = null; try { act = JSON.parse(opt.body).action; } catch {}
+  const res = await _fetch(url, opt);
+  if (url === API_URL && !/^(file|fileChunk|uploadStart|pub|sign|verify|listYear)/.test(act || "")) res.clone().json().then(j => {
+    if (j && j.ok && j.data && j.data.me && j.data[FAST.key]) { try { const c = { ok: true, data: j.data }; localStorage.setItem("cache_" + FAST.app, JSON.stringify({ email: j.data.me.email, at: Date.now(), j: c })); } catch (e) {} }
+  }).catch(() => {});
+  return res;
+};
+function fastBoot() {
+  try { const c = JSON.parse(localStorage.getItem("cache_" + FAST.app) || "null"); if (c && c.email && c.email === sessEmail()) { FAST.cached = c.j; return true; } } catch {}
+  return false;
+}
+async function fastRefresh() {
+  FAST.quiet = true;
+  const pill = document.createElement("div"); pill.className = "toast"; pill.style.cssText = "top:14px;bottom:auto;opacity:.9"; pill.textContent = "最新の情報を確認中…"; document.body.appendChild(pill);
+  try { FAST.refreshing = api("list"); await FAST.refreshing; } catch (e) { if (e) toast(e.message || String(e)); }
+  finally { FAST.quiet = false; FAST.refreshing = null; pill.remove(); }
+  if (S.me && S.tab !== DRAFT.tab) render();
+}
+const clearLocal = () => Object.keys(localStorage).filter(k => /^(cache_|draft_)/.test(k)).forEach(k => localStorage.removeItem(k));
+// 一時保存：作成画面の入力を、この端末に自動で保存する（添付ファイルは除く）
+const draftKey = () => `draft_${FAST.app}_${S.me?.email || ""}`;
+let draftT = null;
+function draftSave() {
+  if (!S.me || S.tab !== DRAFT.tab) return;
+  clearTimeout(draftT);
+  draftT = setTimeout(() => { try { const st = DRAFT.get(); if (st) localStorage.setItem(draftKey(), JSON.stringify({ at: Date.now(), st })); else localStorage.removeItem(draftKey()); } catch (e) {} }, 500);
+}
+function draftClear() { clearTimeout(draftT); try { localStorage.removeItem(draftKey()); } catch (e) {} }
+function draftRestore() {
+  if (FAST.restored) return; FAST.restored = true;
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey()) || "null"); if (!d) return;
+    DRAFT.set(d.st);
+    const t = new Date(d.at);
+    toast(`作成途中の内容（${t.getMonth() + 1}/${t.getDate()} ${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")}）が一時保存されています。「${DRAFT.label}」から続きを書けます`);
+  } catch (e) {}
+}
+function draftHint() {
+  if (S.tab !== DRAFT.tab) return;
+  const m = document.querySelector("main");
+  if (m && !m.querySelector(".draft-hint")) m.insertAdjacentHTML("beforeend", `<p class="muted draft-hint" style="font-size:12px;text-align:right;margin:10px 4px 0">入力中の内容は、この端末に自動で一時保存されます（添付ファイルは除く）</p>`);
+}
+document.addEventListener("input", e => { if (e.target.closest && e.target.closest("main")) draftSave(); }, true);
+document.addEventListener("change", e => { if (e.target.closest && e.target.closest("main")) draftSave(); }, true);
+const DRAFT = { tab: "new", label: "新しい文書",
+  get: () => { const f = collect(); const k = KINDS[f?.kind] || {}; return f && (f.toOrg || f.toName || f.subject !== k.subj || f.body !== k.body) ? { f, editId: S.editId } : null; },
+  set: st => { S.form = st.f; S.editId = st.editId && S.docs.some(d => d.id === st.editId && d.status === "draft") ? st.editId : null; } };
+
+const SEAL = "文";
+const ROLES = { member: "メンバー", admin: "管理者" };
+const STATUS = { draft: "下書き", issued: "発番済", canceled: "取消" };
+const S = { token: null, me: null, docs: [], conf: {}, users: [], audit: [], lastBackup: null, tab: "list", form: null, editId: null, f: {} };
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = ms => ms ? new Date(ms).toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+const val = id => document.getElementById(id)?.value ?? "";
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const wareki = s => { if (!s) return ""; const [y, m, d] = s.split("-").map(Number); const r = y - 2018; return `令和${r === 1 ? "元" : r}年${m}月${d}日`; };
+const fyOf = s => { const [y, m] = s.split("-").map(Number); return m >= 4 ? y : y - 1; };
+function toast(m) { const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3400); }
+function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch { return null; } }
+
+// ---------- 通信 ----------
+let busyEl = null;
+function busy(msg) { if (FAST.quiet) return; if (!busyEl) { busyEl = document.createElement("div"); busyEl.className = "busy"; document.body.appendChild(busyEl); } busyEl.textContent = msg || "処理中…"; }
+function unbusy() { busyEl?.remove(); busyEl = null; }
+let inFlight = false;
+async function api(action, payload = {}, msg) {
+  if (inFlight && FAST.refreshing) { try { await FAST.refreshing; } catch (e) {} }
+  if (inFlight) throw null;
+  inFlight = true; busy(msg);
+  try {
+    const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action, payload }) });
+    const j = await res.json();
+    if (j.session) localStorage.setItem("jichi_session", j.session);
+    if (!j.ok) {
+      if (j.error.startsWith("AUTH")) { logout(); throw new Error("ログインの有効期限が切れました。もう一度ログインしてください"); }
+      if (j.error === "NOT_MEMBER") { renderDenied(jwt(S.token)?.email || "このアカウント"); throw null; }
+      throw new Error(j.error);
+    }
+    if (j.data?.me) { OLD.years = j.data.olderYears || []; S.me = j.data.me; S.docs = keepOld(j.data.docs); S.conf = j.data.conf; S.users = j.data.users; S.audit = j.data.audit; S.lastBackup = j.data.lastBackup; }
+    return j.data;
+  } finally { inFlight = false; unbusy(); }
+}
+
+// 古い年度は、選んだときにだけ読み込む（ふだんの読み込みを軽くするため）
+const OLD = { years: [], loaded: {} };
+const keepOld = fresh => { const ids = new Set(fresh.map(x => x.id)); return fresh.concat(S.docs.filter(x => OLD.loaded[x.fiscalYear] && !ids.has(x.id))); };
+async function ensureYear(y) {
+  y = Number(y);
+  if (!y || !OLD.years.includes(y) || OLD.loaded[y]) return;
+  busy(`${y}年度のデータを読み込み中…`);
+  try {
+    const res = await _fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action: "listYear", payload: { year: y } }) });
+    const j = await res.json(); if (!j.ok) throw new Error(j.error);
+    OLD.loaded[y] = true;
+    const ids = new Set(S.docs.map(x => x.id));
+    S.docs = S.docs.concat(j.data.docs.filter(x => !ids.has(x.id)));
+  } catch (e) { toast(e.message || String(e)); } finally { unbusy(); }
+}
+const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e) { console.error(e); toast(e.message || String(e)); } } };
+
+// ---------- ログイン ----------
+function waitGis() { return new Promise(r => { const t = setInterval(() => { if (window.google?.accounts?.id) { clearInterval(t); r(); } }, 50); }); }
+async function boot() {
+  await waitGis();
+  google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => onToken(r.credential), auto_select: true });
+  if (localStorage.getItem("jichi_session")) { const fast = fastBoot(); await onToken(null); if (fast && S.me) fastRefresh(); return; }
+  renderLogin();
+}
+const onToken = safe(async t => { S.token = t; await api("list", {}, "読み込み中…"); draftRestore(); render(); });
+function logout() { localStorage.removeItem("jichi_session"); S.token = null; S.me = null; google.accounts.id.disableAutoSelect(); closeModal(); renderLogin(); }
+function renderLogin() {
+  $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2 class="brandname">FUMI</h2><div class="tag">文書発行システム</div>
+    <p>登録されたGoogleアカウントでログインしてください</p><div id="gbtn"></div></div></div>`;
+  google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
+  google.accounts.id.prompt();
+}
+function renderDenied(email) {
+  $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2>まだ登録されていません</h2>
+    <p>${esc(email)} はこのシステムに登録されていません。管理者に登録を依頼してください。</p><button class="btn" onclick="App.logout()">別のアカウントでログイン</button></div></div>`;
+}
+
+// ---------- 文書のひな形 ----------
+const SEASON = ["厳寒の候", "余寒の候", "早春の候", "陽春の候", "新緑の候", "初夏の候", "盛夏の候", "残暑の候", "初秋の候", "秋涼の候", "晩秋の候", "師走の候"];
+const KINDS = {
+  "依頼": { subj: "〇〇について（ご依頼）", body: "さて、このたび学生自治会では、下記のとおり〇〇を実施することとなりました。\nつきましては、ご多用のところ誠に恐縮ではございますが、〇〇につきましてご協力を賜りたく、お願い申し上げます。", close: "まずは略儀ながら書中をもってご依頼申し上げます。" },
+  "案内": { subj: "〇〇の開催について（ご案内）", body: "さて、学生自治会では、下記のとおり〇〇を開催する運びとなりました。\nご多用中とは存じますが、ぜひご参加くださいますようご案内申し上げます。", close: "まずは略儀ながら書中をもってご案内申し上げます。" },
+  "お知らせ": { subj: "〇〇について（お知らせ）", body: "下記のとおり〇〇をお知らせいたします。", close: "", greeting: "none" },
+  "通知": { subj: "〇〇について（通知）", body: "下記のとおり〇〇となりましたので、通知いたします。", close: "", greeting: "none" },
+  "御礼": { subj: "〇〇について（御礼）", body: "さて、先日の〇〇に際しましては、格別のご高配を賜り、誠にありがとうございました。\nおかげさまで、〇〇を無事に終えることができました。今後とも変わらぬご支援を賜りますよう、お願い申し上げます。", close: "まずは略儀ながら書中をもって御礼申し上げます。" },
+  "回答": { subj: "〇〇について（回答）", body: "令和〇年〇月〇日付でお問い合わせいただきました〇〇について、下記のとおり回答いたします。", close: "" },
+  "報告": { subj: "〇〇について（報告）", body: "下記のとおり〇〇について報告いたします。", close: "", greeting: "none" },
+  "その他": { subj: "", body: "", close: "" },
+};
+const openingFor = (date, kind) => `${SEASON[(Number((date || today()).split("-")[1]) || 1) - 1]}、貴団体におかれましては、ますますご清栄のこととお慶び申し上げます。\n平素より学生自治会の活動に格別のご理解とご協力を賜り、厚く御礼申し上げます。`;
+function blank(kind = "依頼") {
+  const k = KINDS[kind], c = S.conf, date = today();
+  return { kind, subject: k.subj, toOrg: "", toTitle: "", toName: "", honorific: "様", fromOrg: c.org || "", fromTitle: c.senderTitle || "", fromName: c.senderName || "",
+    greeting: k.greeting || "haikei", opening: k.greeting === "none" ? "" : openingFor(date, kind), body: k.body, closing: k.close,
+    items: [{ label: "日時", value: "" }, { label: "場所", value: "" }, { label: "内容", value: "" }], attachmentsText: "", contact: c.contact || "", cc: "", sealOmit: true, issueDate: date };
+}
+
+// ---------- 画面 ----------
+function render() {
+  const me = S.me, tabs = [["list", "文書台帳"], ["new", S.editId ? "文書を編集" : "新しい文書"]];
+  if (me.role === "admin") tabs.push(["admin", "管理"]);
+  if (!tabs.some(t => t[0] === S.tab)) S.tab = "list";
+  const titles = { list: "文書台帳", new: S.editId ? "文書を編集" : "新しい文書を作成", admin: "管理" };
+  const body = S.tab === "list" ? listView() : S.tab === "new" ? formView() : confView() + usersView() + dataView();
+  $app.innerHTML = `<div class="shell"><aside class="side">
+      <div class="brand"><span class="seal">${SEAL}</span><div><b>FUMI</b><small>文書発行システム</small></div></div>
+      <nav>${tabs.map(([k, l]) => `<button class="${S.tab === k ? "active" : ""}" onclick="App.go('${k}')">${l}</button>`).join("")}</nav>
+      <div class="me"><div class="n">${esc(me.name)}</div><div class="r">${ROLES[me.role]}</div><button onclick="App.logout()">ログアウト</button></div>
+    </aside><div class="content">
+      <div class="topbar"><h1>${titles[S.tab]}</h1><div class="inline"><a class="btn sm" href="../tobira/">ポータル</a><button class="btn sm" onclick="App.reload()">最新にする</button><button class="btn sm only-sm" onclick="App.logout()">ログアウト</button></div></div>
+      <main>${body}</main></div></div>`;
+}
+function listView() {
+  const f = S.f, q = (f.q || "").trim().toLowerCase();
+  const years = [...new Set([...S.docs.filter(d => d.fiscalYear).map(d => d.fiscalYear), ...OLD.years])].sort((a, b) => b - a);
+  const list = S.docs.filter(d => (!f.status || d.status === f.status) && (!f.year || d.fiscalYear === Number(f.year))
+    && (!q || [d.number, d.subject, d.toText, d.kind, d.createdByName].some(x => String(x || "").toLowerCase().includes(q))))
+    .sort((a, b) => (a.status === "draft") - (b.status === "draft") || (b.fiscalYear || 0) - (a.fiscalYear || 0) || (b.seq || 0) - (a.seq || 0) || b.updatedAt - a.updatedAt);
+  const opt = (v, sel, l) => `<option value="${esc(v)}" ${String(sel ?? "") === String(v) ? "selected" : ""}>${esc(l)}</option>`;
+  const fy = fyOf(today()), next = S.docs.filter(d => d.status !== "draft" && d.fiscalYear === fy).reduce((m, d) => Math.max(m, d.seq || 0), 0) + 1;
+  return `<div class="card"><div class="toolbar"><h2 style="margin:0">文書台帳（${list.length}件）</h2>
+      <div class="inline"><button class="btn sm" onclick="App.csv()">CSV出力</button><button class="btn sm primary" onclick="App.go('new')">新しい文書を作成</button></div></div>
+    <p class="muted" style="margin:0 0 10px;font-size:13px">次に発番される番号（${fy}年度）：<b class="numcell" style="color:var(--ink)">${esc(numberOf(next, fy))}</b>　下書きは番号を使いません。「発番」した時点で番号が確定します。</p>
+    <div class="filters" style="grid-template-columns:2fr 1fr 1fr">
+      <input placeholder="文書番号・件名・宛先で検索" value="${esc(f.q)}" onchange="App.setF('q',this.value)">
+      <select onchange="App.setF('status',this.value)">${opt("", f.status, "すべての状態")}${Object.entries(STATUS).map(([k, v]) => opt(k, f.status, v)).join("")}</select>
+      <select onchange="App.setF('year',this.value)">${opt("", f.year, "すべての年度")}${years.map(y => opt(y, f.year, y + "年度")).join("")}</select></div>
+    ${list.length ? `<table><thead><tr><th>文書番号</th><th class="hide-sm">発信日</th><th>件名</th><th class="hide-sm">宛先</th><th>状態</th><th class="hide-sm">作成</th></tr></thead><tbody>
+      ${list.map(d => `<tr class="row ${d.status === "canceled" ? "cancelled" : ""}" onclick="App.open('${esc(d.id)}')">
+        <td class="numcell">${d.number ? esc(d.number) : `<span class="muted" style="font-weight:400">（未発番）</span>`}</td>
+        <td class="hide-sm" style="white-space:nowrap">${esc(wareki(d.issueDate))}</td>
+        <td><span style="font-weight:500">${esc(d.subject)}</span><div class="sub">${esc(d.kind)}</div></td>
+        <td class="hide-sm">${esc(d.toText)}</td><td><span class="badge b-${d.status}">${STATUS[d.status]}</span></td>
+        <td class="hide-sm sub">${esc(d.createdByName)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">まだ文書はありません<br><br><button class="btn primary" onclick="App.go('new')">新しい文書を作成</button></div>`}</div>`;
+}
+const numberOf = (n, fy) => { const p = (v, k) => String(v).padStart(k, "0"); return String(S.conf.numberFormat || "第{n}号").replace(/\{nnn\}/g, p(n, 3)).replace(/\{nn\}/g, p(n, 2)).replace(/\{n\}/g, n).replace(/\{fy\}/g, fy).replace(/\{r\}/g, fy - 2018); };
+
+function collect() {
+  if (!document.getElementById("f-subject")) return S.form;
+  const d = S.form;
+  document.querySelectorAll("[data-k]").forEach(el => d[el.dataset.k] = el.type === "checkbox" ? el.checked : el.value);
+  d.items = [...document.querySelectorAll(".it")].map(r => ({ label: r.querySelector(".it-l").value, value: r.querySelector(".it-v").value }));
+  return d;
+}
+function formView() {
+  const d = S.form || (S.form = blank());
+  const t = (k, label, o = {}) => `<label for="f-${k}">${label}${o.req ? `<span class="req">*</span>` : ""}</label>${o.area
+    ? `<textarea id="f-${k}" data-k="${k}" style="min-height:${(o.rows || 3) * 24}px" placeholder="${esc(o.ph || "")}">${esc(d[k])}</textarea>`
+    : `<input id="f-${k}" data-k="${k}" type="${o.type || "text"}" value="${esc(d[k])}" placeholder="${esc(o.ph || "")}">`}`;
+  const sec = (h, inner) => `<section class="fsec"><h2>${h}</h2><div>${inner}</div></section>`;
+  const hon = ["様", "殿", "御中", "各位", ""].map(h => `<option value="${h}" ${d.honorific === h ? "selected" : ""}>${h || "（なし）"}</option>`).join("");
+  const gre = [["haikei", "拝啓 ～ 敬具"], ["kinkei", "謹啓 ～ 謹白（改まった相手）"], ["none", "なし（お知らせ・通知など）"]].map(([k, l]) => `<option value="${k}" ${d.greeting === k ? "selected" : ""}>${l}</option>`).join("");
+  return `${S.editId ? "" : sec("文書の種類", `<p class="hint" style="margin-top:12px">選ぶと件名・本文のひな形が入ります（入力中の内容は置き換わります）。</p>
+      <div class="tpl">${Object.keys(KINDS).map(k => `<button class="${d.kind === k ? "on" : ""}" onclick="App.kind('${k}')">${k}</button>`).join("")}</div>`)}
+    ${sec("宛先", `${t("toOrg", "団体名・所属", { ph: "例：名古屋学院大学 学生課" })}
+      <div class="grid2"><div>${t("toTitle", "役職", { ph: "例：課長" })}</div><div>${t("toName", "氏名", { ph: "例：名古屋 太郎" })}</div></div>
+      <label for="f-honorific">敬称</label><select id="f-honorific" data-k="honorific" style="max-width:200px">${hon}</select>`)}
+    ${sec("発信者", `<div class="grid2"><div>${t("issueDate", "発信日", { type: "date" })}</div><div></div></div>
+      ${t("fromOrg", "団体名")}<div class="grid2"><div>${t("fromTitle", "役職")}</div><div>${t("fromName", "氏名")}</div></div>
+      <label class="chip" style="margin-top:12px;display:inline-flex;gap:8px;align-items:center;font-size:13.5px;cursor:pointer"><input type="checkbox" data-k="sealOmit" ${d.sealOmit ? "checked" : ""} style="width:auto;margin:0">「（公印省略）」と入れる</label>`)}
+    ${sec("本文", `${t("subject", "件名", { req: 1 })}
+      <label for="f-greeting">頭語・結語</label><select id="f-greeting" data-k="greeting" style="max-width:320px">${gre}</select>
+      ${t("opening", "前文（時候のあいさつなど）", { area: 1, rows: 3 })}
+      <div class="actions" style="margin-top:6px"><button class="btn sm" onclick="App.season()">発信日の月で時候のあいさつを入れ直す</button></div>
+      ${t("body", "主文", { area: 1, rows: 8, req: 1 })}${t("closing", "末文", { area: 1, rows: 2, ph: "例：まずは略儀ながら書中をもってご依頼申し上げます。" })}`)}
+    ${sec("記（別記）", `<p class="hint" style="margin-top:12px">日時・場所などを箇条書きにします。空の行は書類に出ません。</p>
+      <div class="rows">${d.items.map((x, i) => `<div class="rowi it" style="grid-template-columns:140px 1fr 34px"><input class="it-l" placeholder="項目" value="${esc(x.label)}" aria-label="項目${i + 1}"><textarea class="it-v" placeholder="内容" aria-label="内容${i + 1}" style="min-height:42px">${esc(x.value)}</textarea><button class="x" title="削除" aria-label="この行を削除" onclick="App.rowDel(${i})">×</button></div>`).join("")}</div>
+      <div class="actions" style="margin-top:10px"><button class="btn sm" onclick="App.rowAdd()">＋ 項目を追加</button></div>`)}
+    ${sec("その他", `${t("attachmentsText", "添付資料（任意）", { area: 1, rows: 2, ph: "例：1. 企画概要　1部" })}
+      ${t("contact", "担当・連絡先（任意）", { area: 1, rows: 3, ph: "担当：学生自治会執行委員会 〇〇\nメール：〇〇@〇〇" })}${t("cc", "写し送付先（任意）", { ph: "例：学生課長" })}`)}
+    <div class="sticky-bar">${S.editId ? `<button class="btn" onclick="App.cancelEdit()">編集をやめる</button>` : `<button class="btn" onclick="App.clear()">入力をクリア</button>`}
+      <button class="btn" onclick="App.preview()">書類を確認</button><button class="btn" onclick="App.save(false)">下書き保存</button>
+      <button class="btn primary" onclick="App.save(true)">保存して発番</button></div>`;
+}
+function confView() {
+  const c = S.conf, fy = fyOf(today());
+  return `<div class="card"><h2>文書番号と発信者</h2>
+    <label for="c-fmt">文書番号の書式</label><input id="c-fmt" value="${esc(c.numberFormat)}" oninput="document.getElementById('c-ex').textContent=App.fmtEx(this.value)">
+    <p class="muted" style="font-size:12.5px;margin:6px 0 0">{n} 通し番号　{nn}・{nnn} 2桁・3桁ゼロ埋め　{r} 令和の年度　{fy} 西暦の年度　／　番号は毎年4月に1からになります</p>
+    <div class="numprev" id="c-ex">${esc(App.fmtEx(c.numberFormat))}</div>
+    <label for="c-org">団体名（発信者の初期値）</label><input id="c-org" value="${esc(c.org)}">
+    <div class="grid2"><div><label for="c-st">役職</label><input id="c-st" value="${esc(c.senderTitle)}"></div><div><label for="c-sn">氏名</label><input id="c-sn" value="${esc(c.senderName)}"></div></div>
+    <label for="c-contact">担当・連絡先（初期値）</label><textarea id="c-contact" style="min-height:70px">${esc(c.contact)}</textarea>
+    <p class="muted" style="font-size:12.5px">書式を変えても、発番済みの文書の番号は変わりません。${fy}年度の途中で変えた場合は、次の番号から新しい書式になります。</p>
+    <div class="actions"><button class="btn primary" onclick="App.saveConf()">保存</button></div></div>`;
+}
+function usersView() {
+  const opts = sel => Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${sel === k ? "selected" : ""}>${v}</option>`).join("");
+  return `<div class="card"><h2>メンバー（${S.users.length}）</h2>
+    <p class="muted" style="margin:0;font-size:13px">メンバー：文書の作成・発番・自分が発番した文書の取消　／　管理者：さらに設定・全文書の編集と取消。まとめて管理するなら KAGI が便利です。</p>
+    <div class="grid2"><div><label>メールアドレス</label><input id="u-email" placeholder="example@gmail.com"></div>
+    <div class="grid2"><div><label>種類</label><select id="u-type"><option value="user">個人</option><option value="group">グループ</option></select></div><div><label>役職</label><select id="u-role">${opts("member")}</select></div></div></div>
+    <div class="actions"><button class="btn primary" onclick="App.addUser()">追加</button></div>
+    <table style="margin-top:12px"><thead><tr><th>表示名</th><th>メール</th><th>役職</th><th></th></tr></thead><tbody>
+    ${S.users.map(u => `<tr><td>${u.type === "group" ? `<span class="badge b-draft">グループ</span>` : (u.name ? esc(u.name) : `<span class="muted">未ログイン</span>`)}</td><td>${esc(u.email)}</td>
+      <td><select onchange="App.setRole('${esc(u.email)}',this.value)" style="max-width:130px">${opts(u.role)}</select></td>
+      <td style="text-align:right">${u.email === S.me.email ? "" : `<button class="btn sm ng" onclick="App.delUser('${esc(u.email)}')">削除</button>`}</td></tr>`).join("")}</tbody></table></div>`;
+}
+function dataView() {
+  return `<div class="card"><h2>データ管理</h2><p class="muted" style="margin:0;font-size:13px">毎週月曜3時に文書台帳を自動でバックアップします（ドライブの「学生自治会アプリ／FUMI（文書発行）」に最新8世代）。</p>
+    <p style="font-size:13px">最終バックアップ：${S.lastBackup ? fmt(S.lastBackup) : "まだありません"}</p><button class="btn sm" onclick="App.backup()">今すぐバックアップ</button></div>
+    <div class="card"><h2>操作の記録</h2>${S.audit.length ? `<table class="wide"><thead><tr><th>日時</th><th>操作した人</th><th>操作</th><th>内容</th></tr></thead><tbody>
+    ${S.audit.map(a => `<tr><td style="white-space:nowrap">${fmt(a.at)}</td><td>${esc(a.byName)}</td><td>${esc(a.action)}</td><td>${esc(a.detail)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">まだ記録はありません</div>`}</div>`;
+}
+
+// ---------- 詳細 ----------
+function openDoc(id) {
+  const d = S.docs.find(x => x.id === id); if (!d) return;
+  const me = S.me, mine = d.createdBy === me.email, admin = me.role === "admin", did = esc(d.id);
+  const btns = [`<button class="btn primary" onclick="App.print('${did}')">PDFで保存・印刷</button>`];
+  if (d.status === "draft" && (mine || admin)) btns.push(`<button class="btn" onclick="App.edit('${did}')">編集</button>`, `<button class="btn ok" onclick="App.issue('${did}')">発番する</button>`);
+  btns.push(`<button class="btn" onclick="App.copy('${did}')">複製して新規作成</button>`);
+  if (d.status === "issued" && (d.issuedBy === me.email || admin)) btns.push(`<button class="btn ng" onclick="App.cancel('${did}')">取消（欠番にする）</button>`);
+  if (d.status === "draft" && (mine || admin)) btns.push(`<button class="btn ng" onclick="App.del('${did}')">下書きを削除</button>`);
+  closeModal();
+  const m = document.createElement("div"); m.className = "modal-bg"; m.id = "modal";
+  m.onclick = e => { if (e.target === m) m.remove(); };
+  m.innerHTML = `<div class="modal">
+    <div class="inline" style="justify-content:space-between"><span class="badge b-${d.status}">${STATUS[d.status]}</span><button class="btn sm" onclick="App.close()">閉じる</button></div>
+    <h2 class="title">${esc(d.subject)}</h2>
+    <dl><dt>文書番号</dt><dd class="numcell">${d.number ? esc(d.number) : "（未発番）"}</dd><dt>発信日</dt><dd>${esc(wareki(d.issueDate)) || "—"}</dd>
+    <dt>宛先</dt><dd>${esc(d.toText) || "—"}</dd><dt>種類</dt><dd>${esc(d.kind)}</dd>
+    <dt>作成</dt><dd>${esc(d.createdByName)}　${fmt(d.createdAt)}</dd>${d.issuedAt ? `<dt>発番</dt><dd>${esc(d.issuedByName)}　${fmt(d.issuedAt)}</dd>` : ""}
+    ${d.status === "canceled" ? `<dt>取消の理由</dt><dd>${esc(d.cancelNote)}</dd>` : ""}</dl>
+    <div style="border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin-top:14px;height:420px"><iframe title="書類のプレビュー" style="width:100%;height:100%;border:0" srcdoc="${esc(docPage(d.data, d))}"></iframe></div>
+    ${d.status !== "draft" ? `<label>共有（ログインなしで見られるリンク）</label><div class="sharebox">
+      ${d.shareOn ? `<div style="font-size:13px">このリンクを知っている人は、ログインなしでこの文書を見て、署名付きのPDFを保存できます。</div><div class="url">${esc(shareUrl(d))}</div>
+        <div class="inline"><button class="btn sm primary" onclick="App.copyShare('${did}')">リンクをコピー</button><button class="btn sm" onclick="window.open('${esc(shareUrl(d))}','_blank')">開いてみる</button>${canShare(d) ? `<button class="btn sm ng" onclick="App.share('${did}',false)">共有をやめる</button>` : ""}</div>`
+      : `<div style="font-size:13px">まだ共有していません。リンクを発行すると、学外の方にも tomoya-univ.github.io のURLで送れます。</div>${canShare(d) ? `<div class="actions" style="margin-top:8px"><button class="btn sm primary" onclick="App.share('${did}',true)">共有リンクを発行</button></div>` : ""}`}
+      <div class="muted" style="font-size:12px;margin-top:8px">電子署名：<b>${esc(d.sig)}</b>　真正性の確認ページ：<a href="${esc(verifyUrl(d))}" target="_blank" rel="noopener">開く</a></div></div>` : ""}
+    <label>履歴</label><div class="hist">${(d.history || []).map(h => `<div><b>${esc(h.action)}</b>　${esc(h.byName)}　<span class="muted">${fmt(h.at)}</span>${h.note ? `<div class="c">${esc(h.note)}</div>` : ""}</div>`).join("")}</div>
+    <div class="actions">${btns.join("")}</div></div>`;
+  document.body.appendChild(m);
+}
+const shareUrl = d => `${APP_URL}?s=${d.shareId}`;
+const canShare = d => d.createdBy === S.me.email || d.issuedBy === S.me.email || S.me.role === "admin";
+function closeModal() { document.getElementById("modal")?.remove(); }
+
+// ---------- 書類（ビジネス文書の体裁） ----------
+const DOC_CSS = `@import url("https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@400;600;900&family=Zen+Kaku+Gothic+New:wght@400;500&display=swap");
+@page{size:A4;margin:22mm 22mm 20mm}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font-family:"Zen Old Mincho","Hiragino Mincho ProN","Yu Mincho",serif;color:#111;font-size:10.5pt;line-height:1.85;background:#E9ECF1}
+.page{width:210mm;min-height:297mm;margin:16mm auto;background:#fff;padding:22mm 22mm 20mm;box-shadow:0 4px 24px rgba(0,0,0,.12);position:relative}
+@media print{body{background:#fff}.page{margin:0;width:auto;min-height:auto;padding:0;box-shadow:none}.noprint{display:none}}
+.r{text-align:right}.c{text-align:center}
+.no{text-align:right;line-height:1.7}
+.to{margin:8mm 0 6mm;font-size:11pt;line-height:1.7}
+.from{text-align:right;line-height:1.7}
+.omit{font-size:9pt}
+h1{text-align:center;font-weight:600;font-size:12.5pt;margin:10mm 0 7mm;letter-spacing:.04em}
+p{margin:0;text-indent:1em;white-space:pre-wrap}
+p.ni{text-indent:0}
+.ki{text-align:center;margin:7mm 0 4mm}
+.items{margin:0 0 0 6mm;border-collapse:collapse}
+.items td{padding:1mm 0;vertical-align:top;white-space:pre-wrap}
+.items td:first-child{white-space:nowrap;padding-right:6mm}
+.ijo{text-align:right;margin-top:4mm}
+.att{margin-top:6mm}
+.contact{margin-top:10mm;margin-left:auto;width:max-content;max-width:90mm;border:.6pt solid #333;padding:2.5mm 4mm;font-size:9.5pt;white-space:pre-wrap;line-height:1.7}
+.cc{margin-top:4mm;font-size:9.5pt}
+.wm{position:absolute;top:120mm;left:0;right:0;text-align:center;font-size:64pt;font-weight:900;color:rgba(199,48,43,.12);transform:rotate(-18deg);letter-spacing:.3em;pointer-events:none}
+.esig{margin-top:12mm;display:flex;gap:4mm;align-items:center;border-top:.5pt solid #999;padding-top:3mm;font-family:"Zen Kaku Gothic New",sans-serif;font-size:7.5pt;color:#333;line-height:1.6;page-break-inside:avoid}
+.esig .q svg{width:20mm;height:20mm;display:block}
+.esig b{font-size:9pt;letter-spacing:.06em;font-family:ui-monospace,Menlo,monospace}
+.esig .u{word-break:break-all;color:#555}
+.noprint{position:fixed;top:12px;right:12px;display:flex;gap:8px;z-index:2}
+.noprint button{font:13px "Zen Kaku Gothic New",sans-serif;padding:8px 14px;border-radius:6px;border:1px solid #CDD3DE;background:#fff;cursor:pointer}
+.noprint button.p{background:#3B3226;color:#fff;border-color:#3B3226}`;
+function docBody(x, d) {
+  const status = d?.status || "draft";
+  const head = x.greeting === "kinkei" ? ["謹啓", "謹白"] : x.greeting === "haikei" ? ["拝啓", "敬具"] : ["", ""];
+  const toLine2 = [x.toTitle, x.toName].filter(Boolean).join("　");
+  const items = (x.items || []).filter(i => i.label || i.value);
+  const num = d?.number || "（文書番号は発番時に決まります）";
+  const paras = s => String(s || "").split(/\n+/).filter(Boolean).map(t => `<p>${esc(t)}</p>`).join("");
+  return `<div class="page">${status === "draft" ? `<div class="wm">下書き</div>` : status === "canceled" ? `<div class="wm">取消</div>` : ""}
+    <div class="no">${esc(num)}<br>${esc(wareki(x.issueDate)) || "令和　年　月　日"}</div>
+    <div class="to">${esc(x.toOrg)}${x.toOrg && (toLine2 || x.honorific) ? "<br>" : ""}${toLine2 ? esc(toLine2) + "　" : ""}${esc(x.honorific)}</div>
+    <div class="from">${esc(x.fromOrg)}<br>${esc([x.fromTitle, x.fromName].filter(Boolean).join("　"))}${x.sealOmit ? `<br><span class="omit">（公印省略）</span>` : ""}</div>
+    <h1>${esc(x.subject)}</h1>
+    ${head[0] ? `<p>${head[0]}　${esc(String(x.opening || "").split(/\n+/)[0] || "")}</p>${paras(String(x.opening || "").split(/\n+/).slice(1).join("\n"))}` : paras(x.opening)}
+    ${paras(x.body)}${paras(x.closing)}
+    ${head[1] ? `<div class="r">${head[1]}</div>` : ""}
+    ${items.length ? `<div class="ki">記</div><table class="items">${items.map((i, n) => `<tr><td>${n + 1}．${esc(i.label)}</td><td>${esc(i.value)}</td></tr>`).join("")}</table>` : ""}
+    ${x.attachmentsText ? `<div class="att">添付資料<br><span style="white-space:pre-wrap">${esc(x.attachmentsText)}</span></div>` : ""}
+    ${items.length || x.attachmentsText ? `<div class="ijo">以上</div>` : ""}
+    ${x.cc ? `<div class="cc">写し送付先：${esc(x.cc)}</div>` : ""}
+    ${x.contact ? `<div class="contact">${esc(x.contact)}</div>` : ""}
+    ${d?.sig ? sigBlock(d) : ""}</div>`;
+}
+const verifyUrl = d => `${APP_URL}?v=${d.verifyId}&c=${d.sig}`;
+function qrSvg(text, cell) { if (typeof qrcode !== "function") return ""; const q = qrcode(0, "M"); q.addData(text); q.make(); return q.createSvgTag({ cellSize: cell || 3, margin: 0, scalable: true }); }
+const sigBlock = d => `<div class="esig"><div class="q">${qrSvg(verifyUrl(d))}</div><div>電子署名　<b>${esc(d.sig)}</b>${d.status === "canceled" ? "　<span style='color:#C7302B'>※この文書は取り消されています</span>" : ""}<br>
+  この文書は ${esc(d.data?.fromOrg || "")} が文書番号 ${esc(d.number)} として発行したものです。内容が正しいかは、QRコードまたは次のURLで確認できます。<br><span class="u">${esc(verifyUrl(d))}</span></div></div>`;
+const docPage = (x, d) => `<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><style>${DOC_CSS}</style></head><body style="zoom:.62">${docBody(x, d)}</body></html>`;
+function openPrint(title, body) {
+  const w = window.open("", "_blank");
+  if (!w) return toast("ポップアップがブロックされました。許可してから再度お試しください");
+  w.document.write(`<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${DOC_CSS}</style></head><body>
+  <div class="noprint"><button class="p" onclick="print()">PDFで保存 / 印刷</button><button onclick="close()">閉じる</button></div>${body}
+  <script>document.fonts.ready.then(()=>setTimeout(()=>print(),300))<\/script></body></html>`);
+  w.document.close();
+}
+
+// ---------- 操作 ----------
+async function save(issue) {
+  const d = collect();
+  if (!d.subject.trim()) return toast("件名を入力してください");
+  if (!d.body.trim()) return toast("主文を入力してください");
+  if (issue) {
+    const fy = fyOf(d.issueDate || today()), next = S.docs.filter(x => x.status !== "draft" && x.fiscalYear === fy).reduce((m, x) => Math.max(m, x.seq || 0), 0) + 1;
+    if (!confirm(`保存して発番します。文書番号は「${numberOf(next, fy)}」になる予定です（同時に発番した人がいればずれます）。\n発番後は編集できません（取消して欠番にすることはできます）。よろしいですか？`)) return;
+  }
+  const out = await api("save", { id: S.editId || undefined, data: d }, "保存しています…");
+  const id = out.savedId;
+  if (issue) await api("issue", { id, issueDate: d.issueDate }, "発番しています…");
+  draftClear(); S.form = null; S.editId = null; S.tab = "list"; render();
+  const doc = S.docs.find(x => x.id === id);
+  toast(issue ? `発番しました：${doc?.number}` : "下書きを保存しました");
+  openDoc(id);
+}
+async function issue(id) {
+  const d = S.docs.find(x => x.id === id);
+  const date = d.issueDate || today(), fy = fyOf(date), next = S.docs.filter(x => x.status !== "draft" && x.fiscalYear === fy).reduce((m, x) => Math.max(m, x.seq || 0), 0) + 1;
+  if (!confirm(`発信日 ${wareki(date)} で発番します。文書番号は「${numberOf(next, fy)}」になる予定です。\n発番後は編集できません。よろしいですか？`)) return;
+  await api("issue", { id, issueDate: date }, "発番しています…");
+  render(); toast(`発番しました：${S.docs.find(x => x.id === id)?.number}`); openDoc(id);
+}
+async function cancel(id) {
+  const d = S.docs.find(x => x.id === id);
+  const note = prompt(`${d.number} を取り消します。番号は欠番として台帳に残ります。\n取消の理由を入力してください。`, "");
+  if (note === null) return;
+  if (!note.trim()) return toast("取消の理由を入力してください");
+  await api("cancel", { id, note }); render(); openDoc(id); toast("取り消しました");
+}
+function csv() {
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const rows = [["文書番号", "年度", "発信日", "種類", "件名", "宛先", "状態", "作成者", "発番者", "取消の理由"],
+    ...S.docs.filter(d => d.status !== "draft").sort((a, b) => a.fiscalYear - b.fiscalYear || a.seq - b.seq)
+      .map(d => [d.number, d.fiscalYear, d.issueDate, d.kind, d.subject, d.toText, STATUS[d.status], d.createdByName, d.issuedByName, d.cancelNote])];
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv" })); a.download = `文書台帳_${today()}.csv`; a.click();
+}
+
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+
+{ const r0 = render; render = function () { r0.apply(this, arguments); draftHint(); draftSave(); }; }
+window.App = {
+  logout: () => { clearLocal(); logout(); }, close: closeModal, open: openDoc, csv,
+  fmtEx: f => { const fy = fyOf(today()); const p = (v, k) => String(v).padStart(k, "0"); return "例：" + String(f).replace(/\{nnn\}/g, p(1, 3)).replace(/\{nn\}/g, p(1, 2)).replace(/\{n\}/g, 1).replace(/\{fy\}/g, fy).replace(/\{r\}/g, fy - 2018); },
+  go: k => { if (S.tab === "new") collect(); if (k !== "new" && S.editId) { S.editId = null; S.form = null; } S.tab = k; closeModal(); render(); window.scrollTo(0, 0); },
+  reload: safe(async () => { if (S.tab === "new") collect(); await api("list"); render(); toast("最新の状態にしました"); }),
+  setF: async (k, v) => { S.f[k] = v; if (k === "year") await ensureYear(v); render(); },
+  kind: k => { const cur = collect(); const b = blank(k); ["toOrg", "toTitle", "toName", "honorific", "issueDate", "fromOrg", "fromTitle", "fromName", "contact", "cc", "sealOmit"].forEach(f => b[f] = cur[f]); if (cur.items.some(i => i.value)) b.items = cur.items; if (b.greeting !== "none") b.opening = openingFor(b.issueDate, k); S.form = b; render(); },
+  season: () => { const d = collect(); d.opening = openingFor(d.issueDate, d.kind); render(); },
+  rowAdd: () => { const d = collect(); d.items.push({ label: "", value: "" }); render(); },
+  rowDel: i => { const d = collect(); d.items.splice(i, 1); render(); },
+  clear: () => { if (confirm("入力内容をすべて消します。よろしいですか？")) { draftClear(); S.form = null; render(); } },
+  cancelEdit: () => { draftClear(); S.editId = null; S.form = null; S.tab = "list"; render(); },
+  edit: id => { const d = S.docs.find(x => x.id === id); S.editId = id; S.form = JSON.parse(JSON.stringify(d.data)); S.form.kind = d.kind; S.tab = "new"; closeModal(); render(); window.scrollTo(0, 0); },
+  copy: id => { const d = S.docs.find(x => x.id === id); S.editId = null; S.form = JSON.parse(JSON.stringify(d.data)); S.form.kind = d.kind; S.form.issueDate = today(); S.tab = "new"; closeModal(); render(); window.scrollTo(0, 0); toast("内容を複製しました。日付や宛先を直して保存してください"); },
+  preview: () => { const d = collect(); openPrint(`確認_${d.subject}`, docBody({ ...d }, null)); },
+  print: id => { const d = S.docs.find(x => x.id === id); openPrint(`${d.number || "下書き"}_${d.subject}`, docBody(d.data, d)); },
+  save: safe(save), issue: safe(issue), cancel: safe(cancel),
+  share: safe(async (id, on) => { if (!on && !confirm("共有をやめます。このリンクは開けなくなります（文書番号・電子署名の確認ページは残ります）。よろしいですか？")) return; await api("share", { id, on }); render(); openDoc(id); toast(on ? "共有リンクを発行しました" : "共有をやめました"); }),
+  copyShare: id => navigator.clipboard.writeText(shareUrl(S.docs.find(x => x.id === id))).then(() => toast("リンクをコピーしました")),
+  del: safe(async id => { if (!confirm("この下書きを削除します。よろしいですか？")) return; await api("delete", { id }); closeModal(); render(); toast("削除しました"); }),
+  saveConf: safe(async () => { await api("setConf", { numberFormat: val("c-fmt"), org: val("c-org"), senderTitle: val("c-st"), senderName: val("c-sn"), contact: val("c-contact") }); render(); toast("保存しました"); }),
+  addUser: safe(async () => { await api("addUser", { email: val("u-email"), role: val("u-role"), type: val("u-type") }); render(); toast("追加しました"); }),
+  setRole: safe(async (email, role) => { await api("setRole", { email, role }); render(); toast("変更しました"); }),
+  delUser: safe(async email => { if (!confirm(`${email} を削除します。よろしいですか？`)) return; await api("delUser", { email }); render(); toast("削除しました"); }),
+  backup: safe(async () => { await api("backup"); render(); toast("バックアップしました"); }),
+};
+// ---------- ログイン不要のページ（共有リンク・真正性の確認） ----------
+async function pubCall(action, payload) {
+  const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action, payload }) });
+  const j = await res.json(); if (!j.ok) throw new Error(j.error); return j.data;
+}
+const pubHead = `<div class="pubbar"><div class="brand"><span class="seal">${SEAL}</span><div><b>FUMI</b><small>名古屋学院大学学生自治会執行委員会 文書発行システム</small></div></div>`;
+async function bootShare(id) {
+  $app.innerHTML = `<div class="center muted">読み込み中…</div>`;
+  try {
+    const d = await pubCall("pubDoc", { s: id });
+    d.data = d.data || {};
+    const page = `<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><style>${DOC_CSS}</style></head><body style="background:#fff">${docBody(d.data, d)}</body></html>`;
+    $app.innerHTML = `<div class="pubwrap">${pubHead}<div class="inline"><button class="btn primary" onclick="App.pubPrint()">PDFで保存・印刷</button><a class="btn" href="${esc(verifyUrl(d))}" target="_blank" rel="noopener">真正性を確認</a></div></div>
+      ${d.status === "canceled" ? `<div class="note" style="background:var(--shu-soft);margin-bottom:12px"><b>この文書は取り消されています。</b>${d.cancelNote ? `（${esc(d.cancelNote)}）` : ""}</div>` : ""}
+      ${d.valid ? "" : `<div class="note" style="background:var(--shu-soft);margin-bottom:12px"><b>署名を確認できませんでした。</b>発行元にお問い合わせください。</div>`}
+      <div class="docframe"><iframe id="docf" title="${esc(d.subject)}" style="height:1200px"></iframe></div></div>`;
+    const f = document.getElementById("docf"); f.srcdoc = page;
+    f.onload = () => { try { f.style.height = (f.contentDocument.body.scrollHeight + 40) + "px"; } catch (e) {} };
+    App.pubPrint = () => openPrint(`${d.number}_${d.subject}`, docBody(d.data, d));
+    document.title = `${d.number} ${d.subject}｜FUMI`;
+  } catch (e) {
+    $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2>文書を表示できません</h2><p>リンクが正しくないか、共有が終了しています。送ってくれた方にお問い合わせください。</p></div></div>`;
+  }
+}
+async function bootVerify(v, code) {
+  $app.innerHTML = `<div class="center muted">確認しています…</div>`;
+  let d = null; try { d = await pubCall("verify", { v }); } catch (e) {}
+  const codeOk = d && (!code || code === d.sig);
+  const ok = d && d.valid && codeOk && d.status === "issued";
+  const head = !d ? ["ng", "不明", "この文書は確認できませんでした", "QRコード・URLが正しいか確認してください。FUMIで発行された文書ではない可能性があります。"]
+    : !d.valid || !codeOk ? ["ng", "不一致", "署名が一致しません", "書類の電子署名と、発行時の記録が一致しません。書き換えられた可能性があります。発行元にお問い合わせください。"]
+    : d.status === "canceled" ? ["ng", "取消", "この文書は取り消されています", d.cancelNote ? "取消の理由：" + d.cancelNote : "発行元によって取り消されました。"]
+    : ["ok", "真正", "正式に発行された文書です", "書類の文書番号・発信日・件名・電子署名が、発行時の記録と一致しています。"];
+  $app.innerHTML = `<div class="pubwrap">${pubHead}</div><div class="card vcard"><div class="vmark ${head[0]}">${head[1]}</div>
+    <h2 style="font-family:var(--mincho);font-size:21px;margin:0 0 6px">${head[2]}</h2><p class="muted" style="margin:0 0 10px">${esc(head[3])}</p>
+    ${d ? `<dl><dt>文書番号</dt><dd class="numcell">${esc(d.number)}</dd><dt>発信日</dt><dd>${esc(wareki(d.issueDate))}</dd><dt>件名</dt><dd>${esc(d.subject)}</dd>
+      <dt>宛先</dt><dd>${esc(d.toText) || "—"}</dd><dt>発信者</dt><dd>${esc([d.fromOrg, d.fromTitle, d.fromName].filter(Boolean).join("　"))}</dd>
+      <dt>電子署名</dt><dd style="font-family:ui-monospace,Menlo,monospace">${esc(d.sig)}</dd>${code && !codeOk ? `<dt>書類の署名</dt><dd style="font-family:ui-monospace,Menlo,monospace;color:var(--shu)">${esc(code)}</dd>` : ""}</dl>` : ""}
+    <p class="muted" style="font-size:11.5px;margin-top:14px">この確認は、名古屋学院大学学生自治会執行委員会の文書発行システム（FUMI）の発行記録との照合です。</p></div></div>`;
+  document.title = "文書の確認｜FUMI";
+}
+
+const qs = new URLSearchParams(location.search);
+if (qs.get("s")) bootShare(qs.get("s"));
+else if (qs.get("v")) bootVerify(qs.get("v"), qs.get("c"));
+else { if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {}); boot(); }
+</script>
+</body>
+</html>

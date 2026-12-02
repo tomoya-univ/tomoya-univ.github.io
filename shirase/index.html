@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1E3A4A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SHIRASE">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<title>SHIRASE｜通知</title>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&display=swap" rel="stylesheet">
+<style>
+/* ===== 稟議：紙・藍・朱 ===== */
+:root{
+  --paper:#F4F6F9; --surface:#FFFFFF; --sunken:#EEF1F5;
+  --ink:#1B2540; --band:#1E3A4A; --ink-2:#4A5470; --muted:#7A8297; --line:#E1E5EC; --line-2:#CDD3DE;
+  --ai:#25408F; --ai-2:#1B3175; --ai-soft:#E8EDF8;
+  --shu:#C7302B; --shu-soft:#FBEDEC;
+  --ok:#1F7A4D; --warn:#A8620B; --ng:#A8243B;
+  --r-s:6px; --r:10px; --r-l:16px;
+  --sans:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic UI",sans-serif;
+  --mincho:"Zen Old Mincho","Hiragino Mincho ProN","Yu Mincho",serif;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:var(--sans);font-size:14.5px;line-height:1.7;color:var(--ink);background:var(--paper);font-feature-settings:"palt"}
+:focus-visible{outline:2px solid var(--ai);outline-offset:2px;border-radius:4px}
+a{color:var(--ai)}
+.muted{color:var(--muted)}
+
+/* ---- レイアウト：左に藍の帯 ---- */
+.shell{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+.side{background:var(--band);color:#D3E3EB;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;padding:22px 14px}
+.brand{display:flex;align-items:center;gap:10px;padding:0 8px 22px}
+.brand .seal{width:38px;height:38px;border-radius:50%;border:2px solid var(--shu);color:var(--shu);display:grid;place-items:center;font-family:var(--mincho);font-weight:900;font-size:18px;background:#fff;transform:rotate(-8deg)}
+.brand b{font-family:var(--mincho);font-weight:900;color:#fff;font-size:18px;letter-spacing:.14em}
+.brand small{display:block;font-size:11px;color:#A9C2CF;letter-spacing:.02em;font-weight:400}
+.side nav{display:flex;flex-direction:column;gap:2px}
+.side nav button{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-radius:8px;color:#D3E3EB;font-size:14px}
+.side nav button:hover{background:rgba(255,255,255,.06);color:#fff}
+.side nav button.active{background:#fff;color:var(--ink);font-weight:700}
+.side nav button:focus-visible{outline:2px solid #fff}
+.side .me{margin-top:auto;padding:14px 10px 0;border-top:1px solid rgba(255,255,255,.1);font-size:13px}
+.side .me .n{color:#fff;font-weight:500}
+.side .me .r{font-size:12px;color:#A9C2CF}
+.side .me button{all:unset;cursor:pointer;margin-top:8px;font-size:12px;color:#D3E3EB;text-decoration:underline;text-underline-offset:3px}
+.content{min-width:0;display:flex;flex-direction:column}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:26px 40px 6px}
+.topbar h1{margin:0;font-family:var(--mincho);font-weight:900;font-size:26px;letter-spacing:.04em}
+main{padding:14px 40px 60px;max-width:1080px;width:100%}
+
+/* ---- 面 ---- */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);padding:22px 24px;margin-bottom:18px}
+.card h2{font-size:15px;font-weight:700;margin:0 0 12px}
+.empty{color:var(--muted);text-align:center;padding:36px 0;font-size:14px}
+
+/* ---- 表 ---- */
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;font-weight:500;color:var(--muted);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:13px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr:last-child td{border-bottom:0}
+tr.row{cursor:pointer}
+tr.row:hover td{background:#F8F9FC}
+tr.row td:first-child{font-variant-numeric:tabular-nums;color:var(--ink-2);font-size:13px;white-space:nowrap}
+.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sub{font-size:12px;color:var(--muted)}
+
+/* ---- 状態 ---- */
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;white-space:nowrap;color:var(--ink-2)}
+.badge::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.b-pending{color:var(--ai)}.b-returned{color:var(--warn)}.b-approved{color:var(--ok)}
+.b-purchased{color:#1C6E8C}.b-settled{color:#4A5A6A}.b-rejected{color:var(--ng)}.b-withdrawn{color:var(--muted)}
+.count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--shu);color:#fff;font-size:11px;font-weight:700}
+.side nav button.active .count{background:var(--shu)}
+.lock{display:inline-block;font-size:11px;padding:0 7px;border-radius:4px;border:1px solid var(--line-2);color:var(--ink-2);margin-left:6px;vertical-align:1px}
+.due{font-size:11px;font-weight:700;color:var(--warn);background:#FDF3E2;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:1px;white-space:nowrap}
+.due.past{color:#fff;background:var(--ng)}
+.clip{font-size:11px;color:var(--ink-2);border:1px solid var(--line-2);border-radius:4px;padding:0 5px;margin-left:6px;vertical-align:1px}
+
+/* ---- 入力 ---- */
+label{display:block;font-size:12.5px;color:var(--ink-2);margin:16px 0 6px;font-weight:500}
+input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line-2);border-radius:var(--r-s);font:inherit;font-size:14px;color:var(--ink);background:#fff;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--ai);box-shadow:0 0 0 3px var(--ai-soft)}
+input[type=file]{padding:8px;background:var(--sunken);border-style:dashed}
+textarea{min-height:96px;resize:vertical}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.inline{display:flex;gap:8px;align-items:center}
+
+/* ---- ボタン ---- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line-2);background:#fff;color:var(--ink);padding:9px 16px;border-radius:var(--r-s);cursor:pointer;font:inherit;font-size:14px;font-weight:500;white-space:nowrap;transition:background .15s,border-color .15s}
+.btn:hover{background:var(--sunken)}
+.btn.primary{background:var(--ai);border-color:var(--ai);color:#fff}.btn.primary:hover{background:var(--ai-2)}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}.btn.ok:hover{filter:brightness(.93)}
+.btn.warn{background:#fff;border-color:#E3C9A0;color:var(--warn)}.btn.warn:hover{background:#FDF6EA}
+.btn.ng{background:#fff;border-color:#E8BEC6;color:var(--ng)}.btn.ng:hover{background:#FCF1F3}
+.btn.sm{padding:5px 11px;font-size:13px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+
+/* ---- 判子（承認の印） ---- */
+.stamps{display:flex;gap:18px;margin:6px 0 4px;flex-wrap:wrap}
+.stamp{width:92px;height:92px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.25}
+.stamp .role{font-size:11px}
+.stamp .who{font-family:var(--mincho);font-weight:900;font-size:17px;margin:2px 0}
+.stamp .when{font-size:10px}
+.stamp.done{border:3px double var(--shu);color:var(--shu);background:var(--shu-soft);transform:rotate(-7deg)}
+.stamp.done:nth-child(2){transform:rotate(5deg)}
+.stamp.wait{border:2px dashed var(--line-2);color:var(--muted)}
+.stamp.wait .who{font-family:var(--sans);font-weight:500;font-size:13px}
+@media (prefers-reduced-motion:no-preference){.stamp.done.fresh{animation:press .45s cubic-bezier(.2,1.6,.4,1)}}
+@keyframes press{0%{transform:scale(1.5) rotate(-18deg);opacity:0}100%{transform:scale(1) rotate(-7deg);opacity:1}}
+
+/* ---- 詳細：右から出るシート ---- */
+.modal-bg{position:fixed;inset:0;background:rgba(19,26,46,.38);display:flex;justify-content:flex-end;z-index:10}
+.modal{background:var(--surface);width:min(680px,100%);height:100%;overflow:auto;padding:30px 34px 40px;box-shadow:-20px 0 50px rgba(19,26,46,.18)}
+@media (prefers-reduced-motion:no-preference){.modal{animation:slide .22s ease-out}.modal-bg{animation:fade .2s}}
+@keyframes slide{from{transform:translateX(40px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes fade{from{opacity:0}}
+.modal h2.title{font-family:var(--mincho);font-weight:900;font-size:24px;line-height:1.4;margin:8px 0 18px}
+dl{display:grid;grid-template-columns:96px 1fr;gap:10px 16px;margin:0;font-size:14px}
+dt{color:var(--muted);font-size:12.5px;padding-top:2px}dd{margin:0;white-space:pre-wrap;word-break:break-word}
+dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.hist{position:relative;margin-top:6px;padding-left:18px}
+.hist::before{content:"";position:absolute;left:4px;top:6px;bottom:6px;width:1px;background:var(--line-2)}
+.hist>div{position:relative;margin-bottom:12px;font-size:13.5px}
+.hist>div::before{content:"";position:absolute;left:-18px;top:8px;width:9px;height:9px;border-radius:50%;background:#fff;border:2px solid var(--ai)}
+.hist .c{margin-top:2px;padding:8px 12px;background:var(--sunken);border-radius:var(--r-s);white-space:pre-wrap}
+.section{border-top:1px solid var(--line);margin-top:22px;padding-top:6px}
+.section h3{font-size:14px;margin:12px 0 0}
+.note{background:var(--sunken);border-radius:var(--r);padding:12px 14px;font-size:13px;margin-top:12px}
+.files{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.file{display:flex;align-items:center;gap:8px;font-size:13.5px}
+.file .tag{font-size:11px;padding:0 6px;border-radius:4px;border:1px solid var(--line-2);color:var(--ink-2)}
+.file .tag.receipt{border-color:#B9D6E2;color:#1C6E8C}
+.route{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+
+/* ---- 一覧の上 ---- */
+.toolbar{display:flex;gap:10px;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+.toolbar h2{margin:0}
+.filters{display:grid;grid-template-columns:2fr repeat(4,1fr);gap:8px;margin-bottom:8px;padding:12px;background:var(--sunken);border-radius:var(--r)}
+.filters input,.filters select{padding:7px 10px;font-size:13px}
+
+/* ---- 予算・集計 ---- */
+.bar{height:6px;background:var(--sunken);border-radius:3px;overflow:hidden;min-width:80px}
+.bar>div{height:100%;background:var(--ai);border-radius:3px}
+.bar.over>div{background:var(--ng)}
+.over-t{color:var(--ng);font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);padding:16px 18px}
+.tile .k{font-size:12.5px;color:var(--muted)}
+.tile .v{font-size:26px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.vchart{display:flex;align-items:flex-end;gap:2px;height:190px;border-bottom:1px solid var(--line-2);padding-top:8px}
+.vchart .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
+.vchart .col .b{width:62%;max-width:34px;background:var(--ai);border-radius:4px 4px 0 0}
+.vchart .col:hover .b{background:var(--ai-2)}
+.vlabels{display:flex;gap:2px}.vlabels span{flex:1;text-align:center;font-size:11px;color:var(--muted);padding-top:6px}
+.hrow{display:grid;grid-template-columns:96px 1fr 110px;gap:10px;align-items:center;margin:8px 0;font-size:13.5px}
+.hrow .t{background:var(--sunken);border-radius:4px;height:12px;overflow:hidden}
+.hrow .t>div{height:100%;background:var(--ai);border-radius:0 4px 4px 0}
+.hrow:hover .t>div{background:var(--ai-2)}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:#fff;font-size:12px;padding:6px 9px;border-radius:6px;z-index:40;display:none;white-space:nowrap}
+
+/* ---- ログイン ---- */
+.center{min-height:100vh;display:grid;place-items:center;padding:24px}
+.login{width:100%;max-width:400px;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:44px 32px 36px}
+.login .seal{width:84px;height:84px;margin:0 auto 18px;border-radius:50%;border:3px double var(--shu);color:var(--shu);display:grid;place-items:center;font-family:var(--mincho);font-weight:900;font-size:34px;background:var(--shu-soft);transform:rotate(-8deg)}
+.login h2{font-family:var(--mincho);font-weight:900;font-size:24px;margin:0 0 6px;letter-spacing:.06em}
+.login h2.brandname{font-size:34px;letter-spacing:.22em;margin:0 0 2px;padding-left:.22em}
+.login .tag{font-size:12.5px;color:var(--ink-2);letter-spacing:.1em;margin-bottom:18px}
+.login p{color:var(--muted);font-size:13.5px;margin:0 0 22px}
+#gbtn{display:flex;justify-content:center}
+
+/* ---- 通知・処理中 ---- */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:999px;z-index:30;font-size:13.5px;box-shadow:0 8px 24px rgba(19,26,46,.25)}
+.busy{position:fixed;inset:0;background:rgba(244,246,249,.6);display:grid;place-items:center;z-index:25;font-weight:500;color:var(--ink-2);backdrop-filter:blur(1px)}
+
+/* ---- スマホ ---- */
+@media(max-width:860px){
+  .shell{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .side{position:sticky;top:0;height:auto;z-index:5;padding:10px 12px;flex-direction:row;align-items:center;gap:10px;overflow-x:auto}
+  .brand{padding:0}.brand div{display:none}
+  .side nav{flex-direction:row}
+  .side nav button{white-space:nowrap;padding:7px 10px;gap:6px}
+  .side .me{display:none}
+  .topbar{padding:18px 16px 4px}.topbar h1{font-size:21px}
+  main{padding:10px 16px 40px}
+  .card{padding:16px;border-radius:var(--r)}
+  .grid2,.tiles{grid-template-columns:1fr 1fr}
+  .filters{grid-template-columns:1fr 1fr}
+  .hide-sm{display:none}
+  .card{overflow-x:auto}
+  table.wide{min-width:640px}
+  table.wide td:first-child{white-space:nowrap}
+  td,th{padding-left:6px;padding-right:6px}
+  tr.row td:nth-child(2){min-width:150px}
+  dl{grid-template-columns:1fr;gap:2px}dt{margin-top:8px}
+  .modal{padding:22px 18px 32px}
+}
+.only-sm{display:none}
+@media(max-width:860px){.only-sm{display:inline-flex}}
+@media(max-width:520px){.grid2{grid-template-columns:1fr}}
+</style>
+
+<style>
+/* ---- TANE 追加 ---- */
+.fsec{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);padding:6px 24px 22px;margin-bottom:16px;display:grid;grid-template-columns:120px 1fr;gap:0 22px}
+.fsec>h2{grid-column:1;font-family:var(--mincho);font-weight:900;font-size:16px;margin:18px 0 0;line-height:1.5;color:var(--band)}
+.fsec>div{grid-column:2;min-width:0}
+.fsec .hint{font-size:12.5px;color:var(--muted);margin:16px 0 0}
+.rows{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.rowi{display:grid;grid-template-columns:1fr 1fr 34px;gap:8px;align-items:start}
+.rowi.b{grid-template-columns:1fr 160px 34px}
+.rowi textarea{min-height:60px}
+.x{all:unset;cursor:pointer;width:34px;height:38px;display:grid;place-items:center;border-radius:6px;color:var(--muted);font-size:18px}
+.x:hover{background:var(--sunken);color:var(--ng)}
+.total{display:flex;justify-content:flex-end;gap:12px;margin-top:10px;font-size:14px}
+.total b{font-size:18px;font-variant-numeric:tabular-nums}
+.sticky-bar{position:sticky;bottom:0;background:linear-gradient(transparent,var(--paper) 30%);padding:18px 0 10px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.req{color:var(--shu);margin-left:3px}
+.dsec{margin-top:18px}
+.dsec h3{font-family:var(--mincho);font-weight:900;font-size:15px;margin:0 0 6px;padding-bottom:4px;border-bottom:1px solid var(--line);color:var(--band)}
+.b-draft{color:var(--muted)}
+.ev{font-size:11px;font-weight:700;color:var(--band);background:#E5EFF4;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:1px;white-space:nowrap}
+@media(max-width:860px){.fsec{grid-template-columns:1fr;padding:4px 16px 18px}.fsec>h2,.fsec>div{grid-column:1}.rowi,.rowi.b{grid-template-columns:1fr 34px}.rowi>:nth-child(2){grid-column:1}.rowi .x{grid-row:1;grid-column:2}}
+</style>
+<style>
+.msgs{display:flex;flex-direction:column}
+.msg{display:grid;grid-template-columns:10px 1fr auto;gap:12px;align-items:start;padding:14px 6px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:6px}
+.msg:hover{background:var(--sunken)}
+.msg .dot{width:8px;height:8px;border-radius:50%;margin-top:8px}
+.msg.unread .dot{background:var(--shu)}
+.msg .t{font-size:14.5px}
+.msg.unread .t{font-weight:700}
+.msg .m{font-size:12.5px;color:var(--muted);margin-top:2px}
+.msg .w{font-size:12px;color:var(--muted);white-space:nowrap;text-align:right}
+.imp{display:inline-block;font-size:11px;font-weight:700;color:#fff;background:var(--shu);border-radius:4px;padding:0 6px;margin-right:6px;vertical-align:1px}
+.tag2{display:inline-block;font-size:11px;color:var(--ink-2);background:var(--sunken);border-radius:4px;padding:0 6px;margin-left:6px;vertical-align:1px}
+.picker{border:1px solid var(--line-2);border-radius:var(--r);max-height:260px;overflow:auto;padding:6px;background:#fff}
+.picker label{display:flex;gap:10px;align-items:center;padding:6px 8px;border-radius:6px;font-size:14px;color:var(--ink);font-weight:400;margin:0;cursor:pointer}
+.picker label:hover{background:var(--sunken)}
+.picker input{width:auto;margin:0}
+.picker .e{font-size:12px;color:var(--muted)}
+.chosen{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chosen span{background:#E5EFF4;color:var(--band);border-radius:999px;padding:3px 10px;font-size:12.5px}
+.allbox{display:flex;gap:10px;align-items:center;font-size:14px;margin:10px 0;cursor:pointer;color:var(--ink);font-weight:500}
+.allbox input{width:auto;margin:0}
+.bodytext{white-space:pre-wrap;word-break:break-word;font-size:14.5px;line-height:1.9;margin:14px 0}
+.rd{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;font-size:13px}
+.rd div{background:var(--sunken);border-radius:6px;padding:6px 10px}
+.rd .ok{color:var(--ok)}
+</style>
+</head>
+<body>
+<div id="app"><div class="center muted">読み込み中…</div></div>
+<script>
+// ===================== 設定 =====================
+const CLIENT_ID = "751643991085-c1pqpijii6r6lf5pmvkdvttu4s6r8ek5.apps.googleusercontent.com";
+const API_URL   = "https://script.google.com/macros/s/AKfycbx9FrmK-n5D2CJDqUVmUg1Lrrye_h2iMiUwgmRF92Xzjp08z9lTTGVUSv-my2DKjQwVHw/exec";
+const MAX_FILES = 10, MAX_BYTES = 1024 * 1024 * 1024;
+// ================================================
+
+const $app = document.getElementById("app");
+// ---------- 前回の画面をすぐ表示・作成途中の一時保存（自治会アプリ共通） ----------
+// 開いた瞬間は前回の内容（この端末に保存）で画面を出し、裏で最新を取り直す。ログアウトすると消える。
+const FAST = { app: "shirase", key: "notices", cached: null, refreshing: null, quiet: false, restored: false };
+const sessEmail = () => { try { const b = localStorage.getItem("jichi_session").split(".")[0]; return JSON.parse(decodeURIComponent(escape(atob(b.replace(/-/g, "+").replace(/_/g, "/"))))).e; } catch { return null; } };
+const _fetch = window.fetch.bind(window);
+window.fetch = async (url, opt) => {
+  if (url === API_URL && FAST.cached) {
+    let a = null; try { a = JSON.parse(opt.body).action; } catch {}
+    if (a === "list") { const j = FAST.cached; FAST.cached = null; return { json: async () => j }; }
+  }
+  let act = null; try { act = JSON.parse(opt.body).action; } catch {}
+  const res = await _fetch(url, opt);
+  if (url === API_URL && !/^(file|fileChunk|uploadStart|pub|sign|verify|listYear)/.test(act || "")) res.clone().json().then(j => {
+    if (j && j.ok && j.data && j.data.me && j.data[FAST.key]) { try { const c = { ok: true, data: j.data }; localStorage.setItem("cache_" + FAST.app, JSON.stringify({ email: j.data.me.email, at: Date.now(), j: c })); } catch (e) {} }
+  }).catch(() => {});
+  return res;
+};
+function fastBoot() {
+  try { const c = JSON.parse(localStorage.getItem("cache_" + FAST.app) || "null"); if (c && c.email && c.email === sessEmail()) { FAST.cached = c.j; return true; } } catch {}
+  return false;
+}
+async function fastRefresh() {
+  FAST.quiet = true;
+  const pill = document.createElement("div"); pill.className = "toast"; pill.style.cssText = "top:14px;bottom:auto;opacity:.9"; pill.textContent = "最新の情報を確認中…"; document.body.appendChild(pill);
+  try { FAST.refreshing = api("list"); await FAST.refreshing; } catch (e) { if (e) toast(e.message || String(e)); }
+  finally { FAST.quiet = false; FAST.refreshing = null; pill.remove(); }
+  if (S.me && S.tab !== DRAFT.tab) render();
+}
+const clearLocal = () => Object.keys(localStorage).filter(k => /^(cache_|draft_)/.test(k)).forEach(k => localStorage.removeItem(k));
+// 一時保存：作成画面の入力を、この端末に自動で保存する（添付ファイルは除く）
+const draftKey = () => `draft_${FAST.app}_${S.me?.email || ""}`;
+let draftT = null;
+function draftSave() {
+  if (!S.me || S.tab !== DRAFT.tab) return;
+  clearTimeout(draftT);
+  draftT = setTimeout(() => { try { const st = DRAFT.get(); if (st) localStorage.setItem(draftKey(), JSON.stringify({ at: Date.now(), st })); else localStorage.removeItem(draftKey()); } catch (e) {} }, 500);
+}
+function draftClear() { clearTimeout(draftT); try { localStorage.removeItem(draftKey()); } catch (e) {} }
+function draftRestore() {
+  if (FAST.restored) return; FAST.restored = true;
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey()) || "null"); if (!d) return;
+    DRAFT.set(d.st);
+    const t = new Date(d.at);
+    toast(`作成途中の内容（${t.getMonth() + 1}/${t.getDate()} ${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")}）が一時保存されています。「${DRAFT.label}」から続きを書けます`);
+  } catch (e) {}
+}
+function draftHint() {
+  if (S.tab !== DRAFT.tab) return;
+  const m = document.querySelector("main");
+  if (m && !m.querySelector(".draft-hint")) m.insertAdjacentHTML("beforeend", `<p class="muted draft-hint" style="font-size:12px;text-align:right;margin:10px 4px 0">入力中の内容は、この端末に自動で一時保存されます（添付ファイルは除く）</p>`);
+}
+document.addEventListener("input", e => { if (e.target.closest && e.target.closest("main")) draftSave(); }, true);
+document.addEventListener("change", e => { if (e.target.closest && e.target.closest("main")) draftSave(); }, true);
+const DRAFT = { tab: "new", label: "新しい通知",
+  get: () => S.form && (S.form.title || S.form.body || S.form.to.length) ? { f: S.form } : null,
+  set: st => { S.form = st.f; } };
+
+const SEAL = "知";
+const ROLES = { member: "メンバー", vice: "副委員長", chair: "委員長" };
+const S = { token: null, me: null, notices: [], people: [], users: [], audit: [], lastBackup: null, tab: "inbox", q: "", form: null };
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = ms => ms ? new Date(ms).toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+const when = ms => { const d = new Date(ms), n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" }); };
+const val = id => document.getElementById(id)?.value ?? "";
+const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + "MB" : Math.ceil(n / 1024) + "KB";
+const nameOf = e => S.people.find(p => p.email === e)?.name || e;
+function toast(m) { const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3400); }
+function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch { return null; } }
+
+// ---------- 通信 ----------
+let busyEl = null;
+function busy(msg) { if (FAST.quiet) return; if (!busyEl) { busyEl = document.createElement("div"); busyEl.className = "busy"; document.body.appendChild(busyEl); } busyEl.textContent = msg || "処理中…"; }
+function unbusy() { busyEl?.remove(); busyEl = null; }
+async function call(action, payload = {}) {
+  const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action, payload }) });
+  const j = await res.json();
+  if (j.session) localStorage.setItem("jichi_session", j.session);
+  if (!j.ok) {
+    if (j.error.startsWith("AUTH")) { logout(); throw new Error("ログインの有効期限が切れました。もう一度ログインしてください"); }
+    if (j.error === "NOT_MEMBER") { renderDenied(jwt(S.token)?.email || "このアカウント"); throw null; }
+    throw new Error(j.error);
+  }
+  if (j.data?.notices) { S.me = j.data.me; S.notices = j.data.notices; S.people = j.data.people; S.users = j.data.users; S.audit = j.data.audit; S.lastBackup = j.data.lastBackup; }
+  return j.data;
+}
+let inFlight = false;
+async function api(action, payload, msg) {
+  if (inFlight && FAST.refreshing) { try { await FAST.refreshing; } catch (e) {} }
+  if (inFlight) throw null;
+  inFlight = true; const own = !busyEl; if (own) busy(msg);
+  try { return await call(action, payload); } finally { inFlight = false; if (own) unbusy(); }
+}
+const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e) { console.error(e); toast(e.message || String(e)); } } };
+
+async function uploadFiles(inputId) {
+  const list = [...(document.getElementById(inputId)?.files || [])];
+  if (list.length > MAX_FILES) throw new Error(`添付は${MAX_FILES}件までです`);
+  for (const f of list) { if (!f.size) throw new Error(`空のファイルは添付できません（${f.name}）`); if (f.size > MAX_BYTES) throw new Error(`ファイルは1件1GBまでです（${f.name}）`); }
+  const total = list.reduce((s, f) => s + f.size, 0); let done = 0; const out = [];
+  for (const [i, f] of list.entries()) {
+    const show = n => busy(`ファイルを送信中…（${i + 1}/${list.length}件目　${Math.floor((done + n) / total * 100)}%）`);
+    show(0);
+    const st = await call("uploadStart", { name: f.name, mime: f.type || "application/octet-stream", size: f.size });
+    const res = await new Promise((ok, ng) => {
+      const x = new XMLHttpRequest(); x.open("PUT", st.uploadUrl);
+      x.upload.onprogress = e => show(e.loaded);
+      x.onload = () => (x.status === 200 || x.status === 201) ? ok(JSON.parse(x.responseText)) : ng(new Error(`送信に失敗しました（${x.status}）`));
+      x.onerror = () => ng(new Error("送信に失敗しました。通信状況を確認してもう一度お試しください"));
+      x.send(f);
+    });
+    done += f.size; out.push({ fileId: res.id, token: st.token });
+  }
+  return out;
+}
+
+// ---------- ログイン ----------
+function waitGis() { return new Promise(r => { const t = setInterval(() => { if (window.google?.accounts?.id) { clearInterval(t); r(); } }, 50); }); }
+async function boot() {
+  await waitGis();
+  google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => onToken(r.credential), auto_select: true });
+  if (localStorage.getItem("jichi_session")) { const fast = fastBoot(); await onToken(null); if (fast && S.me) fastRefresh(); return; }
+  renderLogin();
+}
+const onToken = safe(async t => {
+  S.token = t; await api("list", {}, "読み込み中…");
+  draftRestore();
+  const open = new URLSearchParams(location.search).get("n");
+  render();
+  if (open && S.notices.some(n => n.id === open)) openNotice(open);
+});
+function logout() { localStorage.removeItem("jichi_session"); S.token = null; S.me = null; google.accounts.id.disableAutoSelect(); closeModal(); renderLogin(); }
+function renderLogin() {
+  $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2 class="brandname">SHIRASE</h2><div class="tag">自治会の通知</div>
+    <p>登録されたGoogleアカウントでログインしてください</p><div id="gbtn"></div></div></div>`;
+  google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
+  google.accounts.id.prompt();
+}
+function renderDenied(email) {
+  $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2>まだ登録されていません</h2>
+    <p>${esc(email)} はこのシステムに登録されていません。管理者に登録を依頼してください。</p><button class="btn" onclick="App.logout()">別のアカウントでログイン</button></div></div>`;
+}
+
+// ---------- 画面 ----------
+const inbox = () => S.notices.filter(n => n.forMe && !n.mine);
+const sent = () => S.notices.filter(n => n.mine);
+const pending = () => S.notices.filter(n => n.status === "pending" && !n.mine);
+function render() {
+  const me = S.me, unread = inbox().filter(n => !n.read).length;
+  const pend = me.approver ? pending().length : 0;
+  const tabs = [["inbox", `受信${unread ? `<span class="count">${unread}</span>` : ""}`], ["sent", "送信済み"], ["new", "新しい通知"]];
+  if (me.approver) tabs.push(["review", `承認待ち${pend ? `<span class="count">${pend}</span>` : ""}`]);
+  if (me.isAdmin) tabs.push(["admin", "管理"]);
+  if (!tabs.some(t => t[0] === S.tab)) S.tab = "inbox";
+  const titles = { inbox: "受信した通知", sent: "送信した通知", new: "新しい通知を送る", review: "承認待ちの通知", admin: "管理" };
+  const body = S.tab === "inbox" ? listView(inbox(), false) : S.tab === "sent" ? listView(sent(), true) : S.tab === "review" ? listView(pending(), "review") : S.tab === "new" ? formView() : usersView() + dataView();
+  $app.innerHTML = `<div class="shell"><aside class="side">
+      <div class="brand"><span class="seal">${SEAL}</span><div><b>SHIRASE</b><small>自治会の通知</small></div></div>
+      <nav>${tabs.map(([k, l]) => `<button class="${S.tab === k ? "active" : ""}" onclick="App.go('${k}')">${l}</button>`).join("")}</nav>
+      <div class="me"><div class="n">${esc(me.name)}</div><div class="r">${ROLES[me.role]}</div><button onclick="App.logout()">ログアウト</button></div>
+    </aside><div class="content">
+      <div class="topbar"><h1>${titles[S.tab]}</h1><div class="inline"><a class="btn sm" href="../tobira/">ポータル</a><button class="btn sm" onclick="App.reload()">最新にする</button><button class="btn sm only-sm" onclick="App.logout()">ログアウト</button></div></div>
+      <main>${body}</main></div></div>`;
+}
+function listView(list, isSent) {
+  const q = S.q.trim().toLowerCase();
+  const shown = list.filter(n => !q || [n.title, n.body, n.fromName, ...(n.files || []).map(f => f.name)].some(x => String(x || "").toLowerCase().includes(q)));
+  const toLabel = n => n.all ? "全員" : `${(n.to || []).length}人`;
+  return `<div class="card"><div class="toolbar"><input style="max-width:320px" placeholder="件名・本文・ファイル名で検索" value="${esc(S.q)}" onchange="App.search(this.value)">
+      <div class="inline">${!isSent && list.some(n => !n.read) ? `<button class="btn sm" onclick="App.readAll()">すべて既読にする</button>` : ""}<button class="btn sm primary" onclick="App.go('new')">新しい通知</button></div></div>
+    ${shown.length ? `<div class="msgs">${shown.map(n => `<div class="msg ${!isSent && !n.read ? "unread" : ""}" onclick="App.open('${esc(n.id)}')">
+      <span class="dot"></span>
+      <div><div class="t">${n.status === "pending" ? `<span class="tag2" style="margin:0 6px 0 0;background:#FDF3E1;color:#9A6200">承認待ち</span>` : n.status === "rejected" ? `<span class="tag2" style="margin:0 6px 0 0;background:var(--shu-soft);color:var(--shu)">差戻し</span>` : ""}${n.important ? `<span class="imp">重要</span>` : ""}${esc(n.title)}${n.files?.length ? `<span class="tag2">添付 ${n.files.length}</span>` : ""}${!isSent && n.all ? `<span class="tag2">全員あて</span>` : ""}</div>
+        <div class="m">${isSent === "review" ? `${esc(n.fromName)} → ${toLabel(n)}　` : isSent && n.status !== "sent" ? `あて先：${toLabel(n)}　` : isSent ? `あて先：${toLabel(n)}　既読 ${n.all ? Object.keys(n.reads || {}).length : (n.to || []).filter(e => n.reads?.[e]).length}${n.all ? "" : "/" + (n.to || []).length}` : esc(n.fromName)}　${esc(n.body.replace(/\s+/g, " ").slice(0, 60))}</div></div>
+      <div class="w">${when(n.createdAt)}</div></div>`).join("")}</div>`
+      : `<div class="empty">${isSent === "review" ? "承認待ちの通知はありません" : isSent ? "まだ送った通知はありません" : "通知はまだありません"}</div>`}</div>`;
+}
+function formView() {
+  const f = S.form || (S.form = { title: "", body: "", to: [], all: false, important: false, mail: true, pq: "" });
+  const q = f.pq.trim().toLowerCase();
+  const people = S.people.filter(p => p.email !== S.me.email && (!q || (p.name + p.email).toLowerCase().includes(q)));
+  return `<div class="card">
+    <label>あて先<span class="req">*</span></label>
+    ${S.me.approver ? "" : `<div class="note" style="margin:0 0 12px">あなたの通知は、<b>委員長か副委員長が承認したあとに</b>あて先へ届きます。</div>`}
+    <label class="allbox"><input type="checkbox" id="f-all" ${f.all ? "checked" : ""} onchange="App.setAll(this.checked)">全員に送る（一斉送信）</label>
+    <div id="pick" ${f.all ? "hidden" : ""}>
+      <div class="chosen">${f.to.length ? f.to.map(e => `<span>${esc(nameOf(e))}</span>`).join("") : `<span style="background:var(--sunken);color:var(--muted)">まだ選んでいません</span>`}</div>
+      <input placeholder="名前・メールで絞り込み" value="${esc(f.pq)}" oninput="App.pq(this.value)" id="f-pq" style="margin-bottom:8px">
+      <div class="picker">${people.length ? people.map(p => `<label><input type="checkbox" ${f.to.includes(p.email) ? "checked" : ""} onchange="App.pick('${esc(p.email)}',this.checked)"><span>${p.name ? esc(p.name) : `<span class="muted">（名前未登録）</span>`}<div class="e">${esc(p.email)}</div></span></label>`).join("") : `<div class="muted" style="padding:10px;font-size:13px">該当する人がいません</div>`}</div>
+      <p class="muted" style="font-size:12px;margin:6px 0 0">あて先に出るのは SHIRASE に登録された人です（グループ登録の人も含みます）。</p>
+    </div>
+    <label for="f-title">件名<span class="req">*</span></label><input id="f-title" value="${esc(f.title)}" oninput="App.set('title',this.value)" placeholder="例：12月定例会の資料">
+    <label for="f-body">本文</label><textarea id="f-body" style="min-height:180px" oninput="App.set('body',this.value)">${esc(f.body)}</textarea>
+    <label for="f-files">ファイルを共有（任意・1件1GBまで・あて先の人だけが開けます）</label><input id="f-files" type="file" multiple>
+    <label class="allbox"><input type="checkbox" ${f.important ? "checked" : ""} onchange="App.set('important',this.checked)">重要（目立つ印を付ける）</label>
+    <label class="allbox" style="margin-top:0"><input type="checkbox" ${f.mail ? "checked" : ""} onchange="App.set('mail',this.checked)">メールでもお知らせする</label>
+    <div class="actions"><button class="btn" onclick="App.clearForm()">クリア</button><button class="btn primary" onclick="App.send()">${S.me.approver ? "送信する" : "承認を依頼する"}</button></div></div>`;
+}
+function usersView() {
+  const opts = sel => Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${sel === k ? "selected" : ""}>${v}</option>`).join("");
+  return `<div class="card"><h2>メンバー（${S.users.length}）</h2>
+    <p class="muted" style="margin:0;font-size:13px">委員長・副委員長：通知をそのまま送信・ほかの人の通知の承認／差戻し・メンバー管理　／　メンバー：通知を作ると、委員長か副委員長の承認後に届く。まとめて管理するなら KAGI が便利です。</p>
+    <div class="grid2"><div><label>メールアドレス</label><input id="u-email" placeholder="example@gmail.com"></div>
+    <div class="grid2"><div><label>種類</label><select id="u-type"><option value="user">個人</option><option value="group">グループ</option></select></div><div><label>役職</label><select id="u-role">${opts("member")}</select></div></div></div>
+    <div class="actions"><button class="btn primary" onclick="App.addUser()">追加</button></div>
+    <table style="margin-top:12px"><thead><tr><th>表示名</th><th>メール</th><th>役職</th><th></th></tr></thead><tbody>
+    ${S.users.map(u => `<tr><td>${u.type === "group" ? `<span class="badge b-withdrawn">グループ</span>` : (u.name ? esc(u.name) : `<span class="muted">未ログイン</span>`)}</td><td>${esc(u.email)}</td>
+      <td><select onchange="App.setRole('${esc(u.email)}',this.value)" style="max-width:130px">${opts(u.role)}</select></td>
+      <td style="text-align:right">${u.email === S.me.email ? "" : `<button class="btn sm ng" onclick="App.delUser('${esc(u.email)}')">削除</button>`}</td></tr>`).join("")}</tbody></table></div>`;
+}
+function dataView() {
+  return `<div class="card"><h2>データ管理</h2><p class="muted" style="margin:0;font-size:13px">毎週月曜3時に通知データを自動でバックアップします。共有したファイルはドライブの「学生自治会アプリ／SHIRASE（通知）」に保存されます。メールでのお知らせは1日あたり約100人分までです（Googleの上限）。</p>
+    <p style="font-size:13px">最終バックアップ：${S.lastBackup ? fmt(S.lastBackup) : "まだありません"}</p><button class="btn sm" onclick="App.backup()">今すぐバックアップ</button></div>
+    <div class="card"><h2>操作の記録</h2>${S.audit.length ? `<table class="wide"><thead><tr><th>日時</th><th>操作した人</th><th>操作</th><th>内容</th></tr></thead><tbody>
+    ${S.audit.map(a => `<tr><td style="white-space:nowrap">${fmt(a.at)}</td><td>${esc(a.byName)}</td><td>${esc(a.action)}</td><td>${esc(a.detail)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">まだ記録はありません</div>`}</div>`;
+}
+
+// ---------- 詳細 ----------
+function openNotice(id) {
+  const n = S.notices.find(x => x.id === id); if (!n) return;
+  const nid = esc(n.id);
+  const files = (n.files || []).map(f => `<div class="file"><span class="tag">ファイル</span><a href="#" onclick="App.dl('${nid}','${esc(f.id)}');return false">${esc(f.name)}</a><span class="muted">${kb(f.size)}</span></div>`).join("");
+  let reads = "";
+  if (n.mine) {
+    const list = n.all ? Object.keys(n.reads || {}) : n.to;
+    reads = `<label>${n.all ? `既読になった人（${list.length}人）` : `既読の状況（${list.filter(e => n.reads?.[e]).length}/${list.length}人）`}</label>
+      <div class="rd">${list.length ? list.map(e => `<div>${esc(nameOf(e))}<br>${n.reads?.[e] ? `<span class="ok">既読 ${fmt(n.reads[e])}</span>` : `<span class="muted">未読</span>`}</div>`).join("") : `<div class="muted">まだ誰も開いていません</div>`}</div>`;
+  }
+  closeModal();
+  const m = document.createElement("div"); m.className = "modal-bg"; m.id = "modal";
+  m.onclick = e => { if (e.target === m) m.remove(); };
+  m.innerHTML = `<div class="modal">
+    <div class="inline" style="justify-content:space-between"><span class="muted" style="font-size:13px">${fmt(n.createdAt)}</span><button class="btn sm" onclick="App.close()">閉じる</button></div>
+    <h2 class="title">${n.important ? `<span class="imp">重要</span>` : ""}${esc(n.title)}</h2>
+    <dl><dt>送った人</dt><dd>${esc(n.fromName)}</dd><dt>あて先</dt><dd>${n.all ? "全員" : n.mine ? n.to.map(nameOf).map(esc).join("、") : `あなた${n.toCount > 1 ? `ほか${n.toCount - 1}人` : ""}`}</dd></dl>
+    ${n.body ? `<div class="bodytext">${esc(n.body)}</div>` : ""}
+    ${files ? `<label>共有されたファイル</label><div class="files">${files}</div>` : ""}
+    ${reads}
+    ${n.status === "pending" ? `<div class="note" style="margin-top:14px;background:#FDF8EC">委員長・副委員長の承認待ちです。承認されるまで、あて先の人には届きません。</div>` : ""}
+    ${n.status === "rejected" ? `<div class="note" style="margin-top:14px;background:var(--shu-soft)"><b>差し戻されました</b>（${esc(n.review?.byName)}）<div style="white-space:pre-wrap">${esc(n.review?.note)}</div></div>` : ""}
+    ${n.status === "sent" && n.review?.ok && n.mine ? `<p class="muted" style="font-size:12.5px">${esc(n.review.byName)} さんが承認しました（${fmt(n.review.at)}）</p>` : ""}
+    ${n.status === "pending" && S.me.approver && !n.mine ? `<div class="section"><label for="r-note">コメント（差戻しのときは必須）</label><textarea id="r-note" style="min-height:60px"></textarea>
+      <div class="actions"><button class="btn ok" onclick="App.approve('${nid}')">承認して届ける</button><button class="btn warn" onclick="App.reject('${nid}')">差し戻す</button></div></div>` : ""}
+    <div class="actions">${n.forMe && !n.mine ? `<button class="btn" onclick="App.reply('${nid}')">返信する</button>` : ""}
+      ${n.mine && n.status === "rejected" ? `<button class="btn primary" onclick="App.redo('${nid}')">直して出し直す</button>` : ""}
+      ${n.mine || S.me.isAdmin ? `<button class="btn ng" onclick="App.del('${nid}')">削除${n.mine ? "" : "（委員長・副委員長）"}</button>` : ""}</div></div>`;
+  document.body.appendChild(m);
+  if (n.forMe && !n.mine && !n.read) { n.read = true; call("read", { id }).then(() => { if (!document.getElementById("modal")) render(); }).catch(() => {}); render(); }
+}
+function closeModal() { document.getElementById("modal")?.remove(); }
+
+// ---------- 操作 ----------
+async function send() {
+  const f = S.form;
+  if (!f.all && !f.to.length) return toast("あて先を選んでください");
+  if (!f.title.trim()) return toast("件名を入力してください");
+  const who = f.all ? "全員" : `${f.to.length}人`;
+  if (!confirm(`${who}に「${f.title}」を送信します。${f.mail ? "メールでもお知らせします。" : ""}よろしいですか？`)) return;
+  try {
+    busy(); const files = await uploadFiles("f-files");
+    busy("送信しています…");
+    await api("send", { all: f.all, to: f.to, title: f.title, body: f.body, important: f.important, mail: f.mail, files });
+  } finally { unbusy(); }
+  draftClear(); S.form = null; S.tab = "sent"; render(); toast(S.me.approver ? `${who}に送信しました` : "承認を依頼しました。承認されるとあて先に届きます");
+}
+async function download(id, fileId) {
+  const dec = b => { const bin = atob(b), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); return buf; };
+  let d, parts = [];
+  try {
+    busy("ファイルを準備中…");
+    d = await call("file", { id, fileId });
+    if (d.data) parts.push(dec(d.data));
+    else for (let st = 0; st < d.size; st += d.chunk) { busy(`ファイルを受信中…（${Math.floor(st / d.size * 100)}%）`); parts.push(dec((await call("fileChunk", { id, fileId, start: st })).data)); }
+  } finally { unbusy(); }
+  const url = URL.createObjectURL(new Blob(parts, { type: d.mime }));
+  const a = document.createElement("a"); a.href = url; a.download = d.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+
+{ const r0 = render; render = function () { r0.apply(this, arguments); draftHint(); draftSave(); }; }
+window.App = {
+  logout: () => { clearLocal(); logout(); }, close: closeModal, open: openNotice,
+  go: k => { S.tab = k; closeModal(); render(); window.scrollTo(0, 0); },
+  reload: safe(async () => { await api("list"); render(); toast("最新の状態にしました"); }),
+  search: v => { S.q = v; render(); },
+  set: (k, v) => { S.form[k] = v; },
+  setAll: on => { S.form.all = on; render(); },
+  pq: v => { S.form.pq = v; render(); const el = document.getElementById("f-pq"); el.focus(); el.setSelectionRange(v.length, v.length); },
+  pick: (e, on) => { const t = S.form.to; if (on && !t.includes(e)) t.push(e); if (!on) S.form.to = t.filter(x => x !== e); const y = window.scrollY; render(); window.scrollTo(0, y); },
+  clearForm: () => { draftClear(); S.form = null; render(); },
+  reply: id => { const n = S.notices.find(x => x.id === id); S.form = { title: n.title.startsWith("Re: ") ? n.title : "Re: " + n.title, body: "", to: [n.from], all: false, important: false, mail: true, pq: "" }; S.tab = "new"; closeModal(); render(); },
+  send: safe(send), dl: safe(download),
+  approve: safe(async id => { if (!confirm("承認して、あて先に届けます。よろしいですか？")) return; await api("approve", { id, note: val("r-note") }); closeModal(); render(); toast("承認して届けました"); }),
+  reject: safe(async id => { const note = val("r-note").trim(); if (!note) return toast("差戻しの理由を入力してください"); await api("reject", { id, note }); closeModal(); render(); toast("差し戻しました"); }),
+  redo: id => { const n = S.notices.find(x => x.id === id); S.form = { title: n.title, body: n.body, to: n.all ? [] : [...n.to], all: n.all, important: n.important, mail: n.mail, pq: "" }; S.tab = "new"; closeModal(); render(); toast("内容を写しました。直して出し直してください（添付ファイルは付け直してください）"); },
+  readAll: safe(async () => { const ids = inbox().filter(n => !n.read).map(n => n.id); busy("既読にしています…"); try { for (const id of ids) await call("read", { id }); await call("list"); } finally { unbusy(); } render(); toast("すべて既読にしました"); }),
+  del: safe(async id => { if (!confirm("この通知と共有ファイルを削除します。受け取った人からも見えなくなります。よろしいですか？")) return; await api("delete", { id }); closeModal(); render(); toast("削除しました"); }),
+  addUser: safe(async () => { await api("addUser", { email: val("u-email"), role: val("u-role"), type: val("u-type") }); render(); toast("追加しました"); }),
+  setRole: safe(async (email, role) => { await api("setRole", { email, role }); render(); toast("変更しました"); }),
+  delUser: safe(async email => { if (!confirm(`${email} を削除します。よろしいですか？`)) return; await api("delUser", { email }); render(); toast("削除しました"); }),
+  backup: safe(async () => { await api("backup"); render(); toast("バックアップしました"); }),
+};
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
+boot();
+</script>
+</body>
+</html>

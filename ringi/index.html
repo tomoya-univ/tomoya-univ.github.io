@@ -218,6 +218,64 @@ const MAX_FILES = 5, MAX_BYTES = 1024 * 1024 * 1024;
 // ================================================
 
 const $app = document.getElementById("app");
+// ---------- 前回の画面をすぐ表示・作成途中の一時保存（自治会アプリ共通） ----------
+// 開いた瞬間は前回の内容（この端末に保存）で画面を出し、裏で最新を取り直す。ログアウトすると消える。
+const FAST = { app: "hanko", key: "requests", cached: null, refreshing: null, quiet: false, restored: false };
+const sessEmail = () => { try { const b = localStorage.getItem("jichi_session").split(".")[0]; return JSON.parse(decodeURIComponent(escape(atob(b.replace(/-/g, "+").replace(/_/g, "/"))))).e; } catch { return null; } };
+const _fetch = window.fetch.bind(window);
+window.fetch = async (url, opt) => {
+  if (url === API_URL && FAST.cached) {
+    let a = null; try { a = JSON.parse(opt.body).action; } catch {}
+    if (a === "list") { const j = FAST.cached; FAST.cached = null; return { json: async () => j }; }
+  }
+  let act = null; try { act = JSON.parse(opt.body).action; } catch {}
+  const res = await _fetch(url, opt);
+  if (url === API_URL && !/^(file|fileChunk|uploadStart|pub|sign|verify|listYear)/.test(act || "")) res.clone().json().then(j => {
+    if (j && j.ok && j.data && j.data.me && j.data[FAST.key]) { try { const c = { ok: true, data: j.data }; localStorage.setItem("cache_" + FAST.app, JSON.stringify({ email: j.data.me.email, at: Date.now(), j: c })); } catch (e) {} }
+  }).catch(() => {});
+  return res;
+};
+function fastBoot() {
+  try { const c = JSON.parse(localStorage.getItem("cache_" + FAST.app) || "null"); if (c && c.email && c.email === sessEmail()) { FAST.cached = c.j; return true; } } catch {}
+  return false;
+}
+async function fastRefresh() {
+  FAST.quiet = true;
+  const pill = document.createElement("div"); pill.className = "toast"; pill.style.cssText = "top:14px;bottom:auto;opacity:.9"; pill.textContent = "最新の情報を確認中…"; document.body.appendChild(pill);
+  try { FAST.refreshing = api("list"); await FAST.refreshing; } catch (e) { if (e) toast(e.message || String(e)); }
+  finally { FAST.quiet = false; FAST.refreshing = null; pill.remove(); }
+  if (S.me && S.tab !== DRAFT.tab) render();
+}
+const clearLocal = () => Object.keys(localStorage).filter(k => /^(cache_|draft_)/.test(k)).forEach(k => localStorage.removeItem(k));
+// 一時保存：作成画面の入力を、この端末に自動で保存する（添付ファイルは除く）
+const draftKey = () => `draft_${FAST.app}_${S.me?.email || ""}`;
+let draftT = null;
+function draftSave() {
+  if (!S.me || S.tab !== DRAFT.tab) return;
+  clearTimeout(draftT);
+  draftT = setTimeout(() => { try { const st = DRAFT.get(); if (st) localStorage.setItem(draftKey(), JSON.stringify({ at: Date.now(), st })); else localStorage.removeItem(draftKey()); } catch (e) {} }, 500);
+}
+function draftClear() { clearTimeout(draftT); try { localStorage.removeItem(draftKey()); } catch (e) {} }
+function draftRestore() {
+  if (FAST.restored) return; FAST.restored = true;
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey()) || "null"); if (!d) return;
+    DRAFT.set(d.st);
+    const t = new Date(d.at);
+    toast(`作成途中の内容（${t.getMonth() + 1}/${t.getDate()} ${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")}）が一時保存されています。「${DRAFT.label}」から続きを書けます`);
+  } catch (e) {}
+}
+function draftHint() {
+  if (S.tab !== DRAFT.tab) return;
+  const m = document.querySelector("main");
+  if (m && !m.querySelector(".draft-hint")) m.insertAdjacentHTML("beforeend", `<p class="muted draft-hint" style="font-size:12px;text-align:right;margin:10px 4px 0">入力中の内容は、この端末に自動で一時保存されます（添付ファイルは除く）</p>`);
+}
+document.addEventListener("input", e => { if (e.target.closest && e.target.closest("main")) draftSave(); }, true);
+document.addEventListener("change", e => { if (e.target.closest && e.target.closest("main")) draftSave(); }, true);
+const DRAFT = { tab: "new", label: "新規申請",
+  get: () => { keepForm(); const d = S.draft; return d && (d.title || d.reason || d.amount || d.vendor) ? { d, editId: S.editId } : null; },
+  set: st => { S.draft = st.d; S.editId = st.editId && S.reqs.some(r => r.id === st.editId && r.status === "returned") ? st.editId : null; } };
+
 const ROLES = { member: "一般", accountant: "会計担当", chair: "委員長" };
 const APPROVERS = ["accountant", "chair"];
 const STATUS = { pending: "申請中", returned: "差戻し", approved: "承認済", purchased: "購入済", settled: "精算済", rejected: "却下", withdrawn: "取下げ" };
@@ -240,13 +298,14 @@ function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split
 
 // ---------- 通信 ----------
 let busyEl = null;
-function busy(msg) {
+function busy(msg) { if (FAST.quiet) return;
   if (!busyEl) { busyEl = document.createElement("div"); busyEl.className = "busy"; document.body.appendChild(busyEl); }
   busyEl.textContent = msg || "処理中…";
 }
 function unbusy() { busyEl?.remove(); busyEl = null; }
 let inFlight = false;
 async function api(action, payload = {}) {
+  if (inFlight && FAST.refreshing) { try { await FAST.refreshing; } catch (e) {} }
   if (inFlight) throw null;
   inFlight = true; const own = !busyEl; if (own) busy();
   try { return await call(action, payload); } finally { inFlight = false; if (own) unbusy(); }
@@ -265,10 +324,27 @@ async function call(action, payload = {}) {
       S.me = j.data.me; S.users = j.data.users; S.budgets = j.data.budgets || []; S.categories = j.data.categories || [];
       S.closedYears = j.data.closedYears || []; S.lastBackup = j.data.lastBackup || null; S.remindDays = j.data.remindDays || 3;
       S.payMethods = j.data.payMethods || []; S.dueDays = j.data.dueDays || 3; S.audit = j.data.audit || []; S.folderUrl = j.data.folderUrl || "";
-      S.reqs = j.data.requests.sort((a, b) => b.createdAt - a.createdAt);
+      OLD.years = j.data.olderYears || [];
+      S.reqs = keepOld(j.data.requests).sort((a, b) => b.createdAt - a.createdAt);
     }
     return j.data;
   }
+}
+
+// 古い年度は、選んだときにだけ読み込む（ふだんの読み込みを軽くするため）
+const OLD = { years: [], loaded: {} };
+const keepOld = fresh => { const ids = new Set(fresh.map(x => x.id)); return fresh.concat(S.reqs.filter(x => OLD.loaded[x.fiscalYear] && !ids.has(x.id))); };
+async function ensureYear(y) {
+  y = Number(y);
+  if (!y || !OLD.years.includes(y) || OLD.loaded[y]) return;
+  busy(`${y}年度のデータを読み込み中…`);
+  try {
+    const res = await _fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action: "listYear", payload: { year: y } }) });
+    const j = await res.json(); if (!j.ok) throw new Error(j.error);
+    OLD.loaded[y] = true;
+    const ids = new Set(S.reqs.map(x => x.id));
+    S.reqs = S.reqs.concat(j.data.requests.filter(x => !ids.has(x.id)));
+  } catch (e) { toast(e.message || String(e)); } finally { unbusy(); }
 }
 const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e) { console.error(e); toast(e.message || String(e)); } } };
 
@@ -306,7 +382,7 @@ function waitGis() { return new Promise(r => { const t = setInterval(() => { if 
 async function boot() {
   await waitGis();
   google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => onToken(r.credential), auto_select: true });
-  if (localStorage.getItem("jichi_session")) return onToken(null);
+  if (localStorage.getItem("jichi_session")) { const fast = fastBoot(); await onToken(null); if (fast && S.me) fastRefresh(); return; }
   const saved = sessionStorage.getItem("idt");
   const p = saved && jwt(saved);
   if (p && p.exp * 1000 > Date.now() + 60000) return onToken(saved);
@@ -315,6 +391,7 @@ async function boot() {
 const onToken = safe(async t => {
   S.token = t; sessionStorage.setItem("idt", t);
   await api("list");
+  draftRestore();
   S.tab = isApprover() ? "inbox" : "mine";
   render();
 });
@@ -409,7 +486,7 @@ function table(list) {
 }
 
 // ---------- 検索・絞り込み ----------
-function years() { const ys = new Set(S.reqs.map(r => r.fiscalYear)); ys.add(fyOf()); return [...ys].sort((a, b) => b - a); }
+function years() { const ys = new Set([...S.reqs.map(r => r.fiscalYear), ...OLD.years]); ys.add(fyOf()); return [...ys].sort((a, b) => b - a); }
 function applyFilter(list, withApplicant) {
   const f = S.f, q = (f.q || "").trim().toLowerCase();
   return list.filter(r =>
@@ -787,7 +864,7 @@ async function submit() {
     if (S.editId) await api("resubmit", { ...p, id: S.editId }); else await api("create", p);
   } finally { unbusy(); }
   toast(S.editId ? "再申請しました" : "申請しました");
-  S.draft = null; S.editId = null; S.tab = "mine"; render();
+  draftClear(); S.draft = null; S.editId = null; S.tab = "mine"; render();
 }
 async function purchase(id) {
   const amount = val("p-amount").trim();
@@ -868,22 +945,24 @@ document.addEventListener("mouseover", e => {
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
 document.addEventListener("mousemove", e => { const t = document.getElementById("tip"); if (t && t.style.display === "block") { t.style.left = (e.clientX + 12) + "px"; t.style.top = (e.clientY + 12) + "px"; } });
 
+
+{ const r0 = render; render = function () { r0.apply(this, arguments); draftHint(); draftSave(); }; }
 window.App = {
-  logout, open: openDetail, close: closeModal, print: printReq, csv: exportCsv,
+  logout: () => { clearLocal(); logout(); }, open: openDetail, close: closeModal, print: printReq, csv: exportCsv,
   reload: safe(async () => { await api("list"); render(); }),
   go: t => { keepForm(); closeModal(); S.tab = t; render(); },
   keep: () => { keepForm(); render(); },
-  setF: (k, v) => { S.f[k] = v; render(); },
+  setF: async (k, v) => { S.f[k] = v; if (k === "year") await ensureYear(v); render(); },
   clearF: () => { S.f = {}; render(); },
-  byear: v => { S.byear = Number(v); render(); },
-  dyear: v => { S.dyear = Number(v); render(); },
+  byear: async v => { S.byear = Number(v); await ensureYear(v); render(); },
+  dyear: async v => { S.dyear = Number(v); await ensureYear(v); render(); },
   closeYear: safe(closeYear), backup: safe(backupNow), report: annualReport,
   act: safe(act), submit: safe(submit), purchase: safe(purchase), settle: safe(settle), comment: safe(comment),
   dl: safe(download), saveBudget: safe(saveBudget),
   addUser: safe(addUser), delUser: safe(delUser), del: safe(del),
   setRole: safe(async (e, r) => { try { await setRole(e, r); } catch (x) { render(); throw x; } }),
   edit: id => { const r = S.reqs.find(x => x.id === id); closeModal(); S.editId = id; S.draft = { title: r.title, category: r.category, amount: r.amount, reason: r.reason, neededBy: r.neededBy, payMethod: r.payMethod, vendor: r.vendor }; S.tab = "new"; render(); },
-  cancelEdit: () => { S.editId = null; S.draft = null; S.tab = "mine"; render(); }
+  cancelEdit: () => { draftClear(); S.editId = null; S.draft = null; S.tab = "mine"; render(); }
 };
 boot();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});

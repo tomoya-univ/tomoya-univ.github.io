@@ -275,6 +275,64 @@ const APP_URL   = "https://tomoya-univ.github.io/utsusu/";
 // ================================================
 
 const $app = document.getElementById("app");
+// ---------- 前回の画面をすぐ表示・作成途中の一時保存（自治会アプリ共通） ----------
+// 開いた瞬間は前回の内容（この端末に保存）で画面を出し、裏で最新を取り直す。ログアウトすると消える。
+const FAST = { app: "utsusu", key: "shoots", cached: null, refreshing: null, quiet: false, restored: false };
+const sessEmail = () => { try { const b = localStorage.getItem("jichi_session").split(".")[0]; return JSON.parse(decodeURIComponent(escape(atob(b.replace(/-/g, "+").replace(/_/g, "/"))))).e; } catch { return null; } };
+const _fetch = window.fetch.bind(window);
+window.fetch = async (url, opt) => {
+  if (url === API_URL && FAST.cached) {
+    let a = null; try { a = JSON.parse(opt.body).action; } catch {}
+    if (a === "list") { const j = FAST.cached; FAST.cached = null; return { json: async () => j }; }
+  }
+  let act = null; try { act = JSON.parse(opt.body).action; } catch {}
+  const res = await _fetch(url, opt);
+  if (url === API_URL && !/^(file|fileChunk|uploadStart|pub|sign|verify|listYear)/.test(act || "")) res.clone().json().then(j => {
+    if (j && j.ok && j.data && j.data.me && j.data[FAST.key]) { try { const c = { ok: true, data: j.data }; localStorage.setItem("cache_" + FAST.app, JSON.stringify({ email: j.data.me.email, at: Date.now(), j: c })); } catch (e) {} }
+  }).catch(() => {});
+  return res;
+};
+function fastBoot() {
+  try { const c = JSON.parse(localStorage.getItem("cache_" + FAST.app) || "null"); if (c && c.email && c.email === sessEmail()) { FAST.cached = c.j; return true; } } catch {}
+  return false;
+}
+async function fastRefresh() {
+  FAST.quiet = true;
+  const pill = document.createElement("div"); pill.className = "toast"; pill.style.cssText = "top:14px;bottom:auto;opacity:.9"; pill.textContent = "最新の情報を確認中…"; document.body.appendChild(pill);
+  try { FAST.refreshing = api("list"); await FAST.refreshing; } catch (e) { if (e) toast(e.message || String(e)); }
+  finally { FAST.quiet = false; FAST.refreshing = null; pill.remove(); }
+  if (S.me && S.tab !== DRAFT.tab) render();
+}
+const clearLocal = () => Object.keys(localStorage).filter(k => /^(cache_|draft_)/.test(k)).forEach(k => localStorage.removeItem(k));
+// 一時保存：作成画面の入力を、この端末に自動で保存する（添付ファイルは除く）
+const draftKey = () => `draft_${FAST.app}_${S.me?.email || ""}`;
+let draftT = null;
+function draftSave() {
+  if (!S.me || S.tab !== DRAFT.tab) return;
+  clearTimeout(draftT);
+  draftT = setTimeout(() => { try { const st = DRAFT.get(); if (st) localStorage.setItem(draftKey(), JSON.stringify({ at: Date.now(), st })); else localStorage.removeItem(draftKey()); } catch (e) {} }, 500);
+}
+function draftClear() { clearTimeout(draftT); try { localStorage.removeItem(draftKey()); } catch (e) {} }
+function draftRestore() {
+  if (FAST.restored) return; FAST.restored = true;
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey()) || "null"); if (!d) return;
+    DRAFT.set(d.st);
+    const t = new Date(d.at);
+    toast(`作成途中の内容（${t.getMonth() + 1}/${t.getDate()} ${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")}）が一時保存されています。「${DRAFT.label}」から続きを書けます`);
+  } catch (e) {}
+}
+function draftHint() {
+  if (S.tab !== DRAFT.tab) return;
+  const m = document.querySelector("main");
+  if (m && !m.querySelector(".draft-hint")) m.insertAdjacentHTML("beforeend", `<p class="muted draft-hint" style="font-size:12px;text-align:right;margin:10px 4px 0">入力中の内容は、この端末に自動で一時保存されます（添付ファイルは除く）</p>`);
+}
+document.addEventListener("input", e => { if (e.target.closest && e.target.closest("main")) draftSave(); }, true);
+document.addEventListener("change", e => { if (e.target.closest && e.target.closest("main")) draftSave(); }, true);
+const DRAFT = { tab: "new", label: "新しい撮影",
+  get: () => { if (!document.getElementById("f-title")) return S.fd || null; const d = { title: val("f-title"), when: val("f-when"), place: val("f-place"), purpose: val("f-purpose"), media: [...document.querySelectorAll(".f-media:checked")].map(x => x.value), other: val("f-other"), editId: S.editId }; return d.title || d.when || d.place || d.purpose || d.other ? d : null; },
+  set: st => { S.fd = st; S.editId = st.editId && S.shoots.some(s => s.id === st.editId && !s.count) ? st.editId : null; } };
+
 const SEAL = "許";
 const ROLES = { member: "メンバー", admin: "管理者" };
 const MEDIA = ["Webサイト・SNS等", "自治会の広報物（チラシ・ポスター等）", "学内での上映・掲示", "記録・報告資料"];
@@ -289,10 +347,11 @@ function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split
 
 // ---------- 通信 ----------
 let busyEl = null;
-function busy(msg) { if (!busyEl) { busyEl = document.createElement("div"); busyEl.className = "busy"; document.body.appendChild(busyEl); } busyEl.textContent = msg || "処理中…"; }
+function busy(msg) { if (FAST.quiet) return; if (!busyEl) { busyEl = document.createElement("div"); busyEl.className = "busy"; document.body.appendChild(busyEl); } busyEl.textContent = msg || "処理中…"; }
 function unbusy() { busyEl?.remove(); busyEl = null; }
 let inFlight = false;
 async function api(action, payload = {}, msg) {
+  if (inFlight && FAST.refreshing) { try { await FAST.refreshing; } catch (e) {} }
   if (inFlight) throw null;
   inFlight = true; busy(msg);
   try {
@@ -412,12 +471,12 @@ function waitGis() { return new Promise(r => { const t = setInterval(() => { if 
 async function boot() {
   await waitGis();
   google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => onToken(r.credential), auto_select: true });
-  if (localStorage.getItem("jichi_session")) return onToken(null);
+  if (localStorage.getItem("jichi_session")) { const fast = fastBoot(); await onToken(null); if (fast && S.me) fastRefresh(); return; }
   const saved = sessionStorage.getItem("idt_utsusu"), p = saved && jwt(saved);
   if (p && p.exp * 1000 > Date.now() + 60000) return onToken(saved);
   renderLogin();
 }
-const onToken = safe(async t => { S.token = t; sessionStorage.setItem("idt_utsusu", t); await api("list"); render(); });
+const onToken = safe(async t => { S.token = t; if (t) sessionStorage.setItem("idt_utsusu", t); await api("list"); draftRestore(); render(); });
 function logout() { localStorage.removeItem("jichi_session"); S.token = null; S.me = null; sessionStorage.removeItem("idt_utsusu"); google.accounts.id.disableAutoSelect(); closeModal(); renderLogin(); }
 function renderLogin() {
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2 class="brandname">UTSUSU</h2><div class="tag">撮影許諾書システム</div>
@@ -458,9 +517,10 @@ function listView() {
 }
 function formView() {
   const s = S.editId ? S.shoots.find(x => x.id === S.editId) : null;
-  const v = k => esc(s ? s[k] : "");
-  const media = s ? s.media : [MEDIA[0]];
-  const other = media.filter(m => !MEDIA.includes(m)).join("、");
+  const src = S.fd || s;
+  const v = k => esc(src ? src[k] ?? "" : "");
+  const media = S.fd ? S.fd.media : s ? s.media : [MEDIA[0]];
+  const other = S.fd ? S.fd.other : media.filter(m => !MEDIA.includes(m)).join("、");
   return `<div class="card">
     <p class="muted" style="margin:0">登録すると、一般の方に読み取ってもらうQRコードが発行されます。テンプレートの「1. 撮影の概要」にあたる内容です。</p>
     <label for="f-title">行事・企画名<span class="req">*</span></label><input id="f-title" value="${v("title")}" placeholder="例：新春交流会">
@@ -596,7 +656,7 @@ async function saveShoot() {
   const media = [...document.querySelectorAll(".f-media:checked")].map(x => x.value).concat(val("f-other").split(/[、,]/).map(x => x.trim()).filter(Boolean));
   const p = { id: S.editId || undefined, title: val("f-title"), when: val("f-when"), place: val("f-place"), purpose: val("f-purpose"), media };
   const d = await api("saveShoot", p, "保存しています…");
-  const id = d.savedId; S.editId = null; S.tab = "list"; render(); toast("登録しました。QRコードを読み取ってもらいましょう");
+  const id = d.savedId; draftClear(); S.fd = null; S.editId = null; S.tab = "list"; render(); toast("登録しました。QRコードを読み取ってもらいましょう");
   await openShoot(id);
 }
 async function setOpen(open) {
@@ -621,12 +681,14 @@ function csv() {
 }
 
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+
+{ const r0 = render; render = function () { r0.apply(this, arguments); draftHint(); draftSave(); }; }
 window.App = {
-  logout, close: closeModal, open: safe(openShoot), csv,
-  go: k => { if (k !== "new") S.editId = null; S.tab = k; closeModal(); render(); },
+  logout: () => { clearLocal(); logout(); }, close: closeModal, open: safe(openShoot), csv,
+  go: k => { if (S.tab === "new") S.fd = DRAFT.get(); if (k !== "new" && S.editId) { S.editId = null; S.fd = null; } S.tab = k; closeModal(); render(); },
   reload: safe(async () => { await api("list"); render(); toast("最新の状態にしました"); }),
-  edit: id => { S.editId = id; S.tab = "new"; closeModal(); render(); },
-  cancelEdit: () => { S.editId = null; S.tab = "list"; render(); },
+  edit: id => { S.fd = null; S.editId = id; S.tab = "new"; closeModal(); render(); },
+  cancelEdit: () => { draftClear(); S.fd = null; S.editId = null; S.tab = "list"; render(); },
   saveShoot: safe(saveShoot), setOpen: safe(setOpen), revoke: safe(revoke), delShoot: safe(delShoot),
   copyLink: () => navigator.clipboard.writeText(linkOf(S.detail.shoot)).then(() => toast("リンクをコピーしました")),
   poster: () => { const s = S.detail.shoot; openDoc(`QR_${s.title}`, `<div class="page poster"><div style="font-size:12pt">${esc(S.doc.org)}</div><h1>撮影許諾書のお願い</h1>
