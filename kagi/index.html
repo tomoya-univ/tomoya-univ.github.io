@@ -55,6 +55,7 @@ a{color:var(--ai)}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:26px 40px 6px}
 .topbar h1{margin:0;font-family:var(--mincho);font-weight:900;font-size:26px;letter-spacing:.04em}
 main{padding:14px 40px 60px;max-width:1080px;width:100%}
+main.wide{max-width:none}
 
 /* ---- 面 ---- */
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);padding:22px 24px;margin-bottom:18px}
@@ -231,9 +232,21 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 </style>
 <style>
 .mx td,.mx th{vertical-align:middle}
-.mx select{padding:6px 8px;font-size:13px;min-width:118px}
+.mxwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:6px}
+.mx{width:auto;min-width:100%;border-collapse:separate;border-spacing:0}
+.mx th,.mx td{padding:8px 6px;border-bottom:1px solid var(--line)}
+.mx th{white-space:nowrap;font-size:11.5px}
+.mx th .sub{font-size:11px}
+.mx th:first-child,.mx td:first-child{position:sticky;left:0;z-index:2;background:var(--surface);width:220px;min-width:220px;max-width:220px;padding-left:2px;box-shadow:1px 0 0 var(--line)}
+.mx td.who{white-space:normal}
+.mx td.who b,.mx td.who .sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;word-break:normal}
+.mx select{padding:6px 24px 6px 8px;font-size:12.5px;width:108px;min-width:0}
+.mx tbody tr:hover td{background:var(--sunken)}
+.mx tbody tr:hover td:first-child{background:var(--sunken)}
+.mxhint{font-size:12px;color:var(--muted);margin:6px 0 0}
+@media(max-width:860px){.mx th:first-child,.mx td:first-child{width:138px;min-width:138px;max-width:138px}.mx select{width:100px}}
 .mx select.none{color:var(--muted);background:var(--sunken)}
-.mx tr.dirty td{background:#FFFBEA}
+.mx tr.dirty td,.mx tr.dirty td:first-child{background:#FFFBEA}
 .appchip{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2)}
 .appchip i{width:9px;height:9px;border-radius:50%;display:inline-block}
 .st{font-size:12px}.st.ok{color:var(--ok)}.st.ng{color:var(--ng)}
@@ -272,6 +285,8 @@ body:has(.jm-load) .busy{display:none}
 /* 通知（トースト）を下からすっと */
 .toast{animation:jm-toast .24s cubic-bezier(.2,.7,.2,1)}
 @keyframes jm-toast{from{opacity:0;transform:translate(-50%,10px)}}
+/* スマホ：上部のボタンが画面からはみ出さないように折り返す */
+@media(max-width:860px){.topbar .inline{flex-wrap:wrap;justify-content:flex-end}.toast{max-width:calc(100vw - 32px)}}
 @media (prefers-reduced-motion:reduce){#jm-bar::before,.jm-sk,.busy::before,.jm-load .jm-st::before{animation-duration:2.4s}.jm-in,.jm-in .card,.toast,.busy{animation:none}}
 </style>
 <script>
@@ -571,7 +586,7 @@ function render() {
       <div class="me"><div class="n">${esc(S.me.name || S.me.email)}</div><div class="r">管理者</div><button onclick="App.logout()">ログアウト</button></div>
     </aside><div class="content">
       <div class="topbar"><h1>メンバーと役職</h1><div class="inline"><a class="btn sm" href="../tobira/">ポータル</a><button class="btn sm" onclick="App.reload()">最新にする</button><button class="btn sm only-sm" onclick="App.logout()">ログアウト</button></div></div>
-      <main>${status ? `<div class="note" style="margin:0 0 16px">${status}</div>` : ""}
+      <main class="wide">${status ? `<div class="note" style="margin:0 0 16px">${status}</div>` : ""}
       <div class="card"><h2>メンバーを追加</h2>
         <p class="muted" style="margin:0;font-size:13px">メールアドレスは改行で区切ると複数まとめて追加できます。使うアプリだけ役職を選んでください。Googleグループのアドレスを入れると、グループのメンバー全員が使えます。</p>
         <div class="grid2"><div><label for="n-emails">メールアドレス</label><textarea id="n-emails" style="min-height:64px" placeholder="taro@gmail.com&#10;hanako@gmail.com" data-suggest="emails" autocomplete="off"></textarea></div>
@@ -581,18 +596,21 @@ function render() {
       <div class="card"><div class="toolbar"><h2 style="margin:0">登録されている人（${list.length}）</h2>
         <input style="max-width:260px" placeholder="名前・メールで絞り込み" value="${esc(S.q)}" oninput="App.search(this.value)" id="q"></div>
         <p class="muted" style="margin:0 0 8px;font-size:12px">役職を変えるとすぐ各アプリに反映されます。「—（使わない）」にするとそのアプリから外れます。表示名は各アプリにログインしたときのGoogleアカウント名です。</p>
-        ${list.length ? `<table class="mx wide"><thead><tr><th>名前・メール</th>${head}<th></th></tr></thead><tbody>
-        ${list.map(p => `<tr><td class="who">${p.type === "group" ? `<span class="badge b-withdrawn">グループ</span>` : `<b>${p.name ? esc(p.name) : `<span class="muted">未ログイン</span>`}</b>`}<div class="sub">${esc(p.email)}</div></td>
+        ${list.length ? `<div class="mxwrap"><table class="mx"><thead><tr><th>名前・メール</th>${head}<th></th></tr></thead><tbody>
+        ${list.map(p => `<tr><td class="who" title="${esc(p.email)}">${p.type === "group" ? `<b><span class="badge b-withdrawn">グループ</span></b>` : `<b>${p.name ? esc(p.name) : `<span class="muted">未ログイン</span>`}</b>`}<div class="sub">${esc(p.email)}</div></td>
           ${APPS.map(a => `<td>${roleSelect(a, p)}</td>`).join("")}
-          <td style="text-align:right">${p.email === OWNER ? `<span class="sub">システム管理者</span>` : `<button class="btn sm ng" onclick="App.removeAll('${esc(p.email)}')">すべて外す</button>`}</td></tr>`).join("")}
-        </tbody></table>` : `<div class="empty">該当する人はいません</div>`}</div>
+          <td style="text-align:right;white-space:nowrap">${p.email === OWNER ? `<span class="sub">システム管理者</span>` : `<button class="btn sm ng" onclick="App.removeAll('${esc(p.email)}')">すべて外す</button>`}</td></tr>`).join("")}
+        </tbody></table></div><p class="mxhint">表は横にスクロールできます（名前の列は固定）。</p>` : `<div class="empty">該当する人はいません</div>`}</div>
       <div class="card"><h2>役職でできること</h2><table><tbody>
         <tr><td style="width:110px"><b>HANKO</b></td><td class="sub">一般：申請・取下げ　／　会計担当・委員長：承認・差戻し・却下（2人の承認で承認済）、会計担当は精算も</td></tr>
         <tr><td><b>TANE</b></td><td class="sub">一般：作成・提出・取下げ　／　委員長・副委員長：承認・差戻し・却下（委員長＋副委員長の2人の承認で承認済）</td></tr>
         <tr><td><b>UTSUSU</b></td><td class="sub">メンバー：撮影の登録・同意の確認・撤回の記録　／　管理者：メンバー管理・撮影の削除も</td></tr>
         <tr><td><b>SHIRASE</b></td><td class="sub">メンバー：通知を作ると委員長か副委員長の承認後に届く　／　委員長・副委員長：そのまま送信・承認／差戻し・メンバー管理</td></tr>
         <tr><td><b>TSUDOI</b></td><td class="sub">メンバー：日程調整・出欠確認の作成と回答　／　管理者：すべての予定の編集・削除も</td></tr>
-        <tr><td><b>FUMI</b></td><td class="sub">メンバー：文書の作成・発番・自分が発番した文書の取消　／　管理者：文書番号の書式などの設定・全文書の編集と取消も</td></tr></tbody></table></div>
+        <tr><td><b>TSUNAGU</b></td><td class="sub">メンバー：連携先・連絡先・やり取り・協賛の登録と編集　／　管理者：削除・取り込み・メンバー管理も</td></tr>
+        <tr><td><b>FUMI</b></td><td class="sub">メンバー：文書の作成・発番・自分が発番した文書の取消　／　管理者：文書番号の書式などの設定・全文書の編集と取消も</td></tr>
+        <tr><td><b>SOROBAN</b></td><td class="sub">会計・副委員長・委員長：出納帳の記録・予算・口座の管理　／　会計・委員長：年度の締め・メンバー管理も（登録されていない人は見られません）</td></tr>
+        <tr><td><b>SHIORI</b></td><td class="sub">メンバー：資料を読む・書く・直す・自分のページの削除　／　管理者：すべてのページの削除・メンバー管理も</td></tr></tbody></table></div>
       </main></div></div>`;
 }
 

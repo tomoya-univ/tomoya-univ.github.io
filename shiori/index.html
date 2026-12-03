@@ -340,6 +340,8 @@ body:has(.jm-load) .busy{display:none}
 /* 通知（トースト）を下からすっと */
 .toast{animation:jm-toast .24s cubic-bezier(.2,.7,.2,1)}
 @keyframes jm-toast{from{opacity:0;transform:translate(-50%,10px)}}
+/* スマホ：上部のボタンが画面からはみ出さないように折り返す */
+@media(max-width:860px){.topbar .inline{flex-wrap:wrap;justify-content:flex-end}.toast{max-width:calc(100vw - 32px)}}
 @media (prefers-reduced-motion:reduce){#jm-bar::before,.jm-sk,.busy::before,.jm-load .jm-st::before{animation-duration:2.4s}.jm-in,.jm-in .card,.toast,.busy{animation:none}}
 </style>
 <script>
