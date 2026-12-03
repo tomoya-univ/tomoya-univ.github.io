@@ -878,7 +878,7 @@ function docView() {
 }
 function dataView() {
   return `<div class="card"><h2>データ管理</h2>
-    <p class="muted" style="margin:0;font-size:13px">毎週月曜3時にデータを自動でバックアップします（ドライブの「UTSUSU_撮影許諾データ_バックアップ」に最新8世代）。</p>
+    <p class="muted" style="margin:0;font-size:13px">毎日3時にデータを自動でバックアップします（ドライブの「UTSUSU_撮影許諾データ_バックアップ」に最新14日分）。</p>
     <p style="font-size:13px">最終バックアップ：${S.lastBackup ? fmt(S.lastBackup) : "まだありません"}</p>
     <button class="btn sm" onclick="App.backup()">今すぐバックアップ</button></div>
     <div class="card"><h2>操作の記録</h2>${S.audit.length ? `<table class="wide"><thead><tr><th>日時</th><th>操作した人</th><th>操作</th><th>内容</th></tr></thead><tbody>

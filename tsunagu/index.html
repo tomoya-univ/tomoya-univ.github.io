@@ -930,7 +930,7 @@ function adminView() {
     <div class="actions"><button class="btn" onclick="App.impPreview()">確認する</button></div><div id="impv"></div></div>
   <div class="card"><h2>書き出し</h2><p class="muted" style="margin:0 0 10px;font-size:13px">Excel で開ける CSV 形式で保存します。</p>
     <div class="inline"><button class="btn sm" onclick="App.csv('orgs')">団体</button><button class="btn sm" onclick="App.csv('contacts')">連絡先</button><button class="btn sm" onclick="App.csv('deals')">協賛</button><button class="btn sm" onclick="App.csv('acts')">やり取りの記録</button></div></div>
-  <div class="card"><h2>データ管理</h2><p class="muted" style="margin:0;font-size:13px">毎週月曜3時に自動でバックアップします（ドライブの「学生自治会アプリ／TSUNAGU（連携先・協賛）」）。</p>
+  <div class="card"><h2>データ管理</h2><p class="muted" style="margin:0;font-size:13px">毎日3時に自動でバックアップします（ドライブの「学生自治会アプリ／TSUNAGU（連携先・協賛）」）。</p>
     <p style="font-size:13px">最終バックアップ：${S.lastBackup ? fmt(S.lastBackup) : "まだありません"}</p><button class="btn sm" onclick="App.backup()">今すぐバックアップ</button></div>
   <div class="card"><h2>操作の記録</h2>${S.audit.length ? `<table class="wide"><thead><tr><th>日時</th><th>操作した人</th><th>操作</th><th>内容</th></tr></thead><tbody>
     ${S.audit.map(a => `<tr><td style="white-space:nowrap">${fmt(a.at)}</td><td>${esc(a.byName)}</td><td>${esc(a.action)}</td><td>${esc(a.detail)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">まだ記録はありません</div>`}</div>`;

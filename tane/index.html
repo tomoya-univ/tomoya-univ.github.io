@@ -819,7 +819,7 @@ function docView() {
 }
 function dataView() {
   return `<div class="card"><h2>データ管理</h2>
-    <p class="muted" style="margin:0;font-size:13px">毎週月曜3時にデータを自動でバックアップします（ドライブの「TANE_企画書データ_バックアップ」に最新8世代）。3日以上動きのない企画書は、毎朝8時に担当者へリマインドメールが届きます。</p>
+    <p class="muted" style="margin:0;font-size:13px">毎日3時にデータを自動でバックアップします（ドライブの「TANE_企画書データ_バックアップ」に最新14日分）。3日以上動きのない企画書は、毎朝8時に担当者へリマインドメールが届きます。</p>
     <p style="font-size:13px">最終バックアップ：${S.lastBackup ? fmt(S.lastBackup) : "まだありません"}</p>
     <div class="inline"><button class="btn sm" onclick="App.backup()">今すぐバックアップ</button>${S.folderUrl ? `<a class="btn sm" href="${esc(S.folderUrl)}" target="_blank" rel="noopener">添付ファイルのフォルダをドライブで開く</a>` : ""}</div></div>
     <div class="card"><h2>操作の記録</h2>

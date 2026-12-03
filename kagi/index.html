@@ -631,7 +631,8 @@ function render() {
         ${list.length ? `<div class="mxwrap"><table class="mx"><thead><tr><th>名前・メール</th>${head}<th></th></tr></thead><tbody>
         ${list.map(p => `<tr><td class="who" title="${esc(p.email)}">${p.type === "group" ? `<b><span class="badge b-withdrawn">グループ</span></b>` : `<b>${p.name ? esc(p.name) : `<span class="muted">未ログイン</span>`}</b>`}<div class="sub">${esc(p.email)}</div></td>
           ${APPS.map(a => `<td>${roleSelect(a, p)}</td>`).join("")}
-          <td style="text-align:right;white-space:nowrap">${p.email === OWNER ? `<span class="sub">システム管理者</span>` : `<button class="btn sm ng" onclick="App.removeAll('${jq(p.email)}')">すべて外す</button>`}</td></tr>`).join("")}
+          <td style="text-align:right;white-space:nowrap"><button class="btn sm" onclick="App.revokeAll('${jq(p.email)}')" title="スマホをなくしたときなどに、すべての端末でログインを無効にします">全端末からログアウト</button>
+          ${p.email === OWNER ? `<span class="sub">システム管理者</span>` : `<button class="btn sm ng" onclick="App.removeAll('${jq(p.email)}')">すべて外す</button>`}</td></tr>`).join("")}
         </tbody></table></div><p class="mxhint">表は横にスクロールできます（名前の列は固定）。</p>` : `<div class="empty">該当する人はいません</div>`}</div>
       <div class="card"><h2>役職でできること</h2><table><tbody>
         <tr><td style="width:110px"><b>HANKO</b></td><td class="sub">一般：申請・取下げ　／　会計担当・委員長：承認・差戻し・却下（2人の承認で承認済）、会計担当は精算も</td></tr>
@@ -693,9 +694,26 @@ async function removeAll(email) {
   fails.length ? alert(fails.join("\n")) : toast(`${email} をすべてのアプリから外しました`);
 }
 
+// スマホをなくしたときなど：その人がいまログインしているすべての端末でログインを無効にする（各アプリでもう一度ログインすれば使える）
+async function revokeAll(email) {
+  const self = email === S.me.email;
+  if (!confirm(`${email} のログインを、すべての端末・すべてのアプリで無効にします。${self ? "あなた自身もこの画面からログアウトされます。" : "本人はもう一度Googleでログインすれば使えます。"}よろしいですか？`)) return;
+  const fails = [], apps = APPS.filter(a => S.data[a.key]);
+  for (const a of apps) {
+    busy(`${a.name}でログインを無効にしています…`);
+    if (!self && !isAdminIn(a.key)) { fails.push(`${a.name}：管理者ではないため操作できません`); continue; }
+    try { await call(a, self ? "logoutAll" : "revokeSessions", { email }); }
+    catch (e) { if (!/ログインの有効期限/.test(e.message)) fails.push(`${a.name}：${e.message}`); }
+  }
+  unbusy();
+  if (self) return logout();
+  render();
+  fails.length ? alert("次のアプリでは無効にできませんでした（そのアプリの管理者に依頼してください）。\n\n" + fails.join("\n")) : toast(`${email} のログインをすべての端末で無効にしました`);
+}
+
 let qTimer = null;
 window.App = {
-  logout, change, add: () => add().catch(e => { unbusy(); toast(e.message); }), removeAll,
+  logout, change, add: () => add().catch(e => { unbusy(); toast(e.message); }), removeAll, revokeAll,
   reload: async () => { await loadAll(); render(); toast("最新の状態にしました"); },
   search: v => { S.q = v; clearTimeout(qTimer); qTimer = setTimeout(() => { render(); const q = document.getElementById("q"); q.focus(); q.setSelectionRange(v.length, v.length); }, 250); },
 };

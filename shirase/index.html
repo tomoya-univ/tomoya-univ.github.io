@@ -703,7 +703,7 @@ function usersView() {
       <td style="text-align:right">${u.email === S.me.email ? "" : `<button class="btn sm ng" onclick="App.delUser('${jq(u.email)}')">削除</button>`}</td></tr>`).join("")}</tbody></table></div>`;
 }
 function dataView() {
-  return `<div class="card"><h2>データ管理</h2><p class="muted" style="margin:0;font-size:13px">毎週月曜3時に通知データを自動でバックアップします。共有したファイルはドライブの「学生自治会アプリ／SHIRASE（通知）」に保存されます。メールでのお知らせは stuco_notice@ogitomo.com から送られます。</p>
+  return `<div class="card"><h2>データ管理</h2><p class="muted" style="margin:0;font-size:13px">毎日3時に通知データを自動でバックアップします。共有したファイルはドライブの「学生自治会アプリ／SHIRASE（通知）」に保存されます。メールでのお知らせは stuco_notice@ogitomo.com から送られます。</p>
     <p style="font-size:13px">最終バックアップ：${S.lastBackup ? fmt(S.lastBackup) : "まだありません"}</p><button class="btn sm" onclick="App.backup()">今すぐバックアップ</button></div>
     <div class="card"><h2>操作の記録</h2>${S.audit.length ? `<table class="wide"><thead><tr><th>日時</th><th>操作した人</th><th>操作</th><th>内容</th></tr></thead><tbody>
     ${S.audit.map(a => `<tr><td style="white-space:nowrap">${fmt(a.at)}</td><td>${esc(a.byName)}</td><td>${esc(a.action)}</td><td>${esc(a.detail)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">まだ記録はありません</div>`}</div>`;

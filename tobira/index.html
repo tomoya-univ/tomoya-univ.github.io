@@ -254,6 +254,14 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .pill{font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px;background:var(--shu-soft);color:var(--shu)}
 .pill.q{background:var(--sunken);color:var(--muted);font-weight:500}
 .appc.off{opacity:.55;pointer-events:none}
+.tasks .trow{display:flex;align-items:baseline;gap:10px;padding:10px 4px;border-top:1px solid var(--line);color:var(--ink);text-decoration:none}
+.tasks .trow:hover{background:var(--sunken)}
+.tasks .tapp{font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--muted);min-width:64px}
+.tasks .tkind{font-size:12px;border-radius:999px;padding:1px 9px;background:var(--sunken);color:var(--muted);white-space:nowrap}
+.tasks .tkind.now{background:var(--shu-soft);color:var(--shu);font-weight:700}
+.tasks .trow b{font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tasks .tdue{font-size:12px;white-space:nowrap}
+@media (max-width:560px){.tasks .trow{flex-wrap:wrap;gap:4px 8px}.tasks .trow b{flex-basis:100%;white-space:normal}.tasks .tapp{min-width:0}}
 .sec-t{font-size:13px;color:var(--muted);margin:28px 0 10px}
 @media(max-width:600px){.ptop .in,.pmain{padding:0 14px}.hello h1{font-size:22px}}
 </style>
@@ -557,6 +565,55 @@ function todos(key) {
   return out;
 }
 
+// ---------- あなたがやること（各アプリの対応待ちを1つの一覧に） ----------
+function taskItems() {
+  const out = [], add = (app, kind, title, url, due, rank) => out.push({ app, kind, title, url, due: due || "", rank });
+  const h = S.data.hanko;
+  if (h) {
+    const me = h.me, R = h.requests || [], appr = ["accountant", "chair"].includes(me.role);
+    R.forEach(r => {
+      const u = "ringi/?open=" + encodeURIComponent(r.id);
+      if (appr && r.status === "pending" && !r.approvals?.[me.role]) add("HANKO", "承認する", r.title, u, "", 1);
+      if (me.role === "accountant" && r.status === "purchased") add("HANKO", "精算する", r.title, u, "", 2);
+      if (r.applicantEmail === me.email && r.status === "returned") add("HANKO", "差戻しを直す", r.title, u, "", 1);
+      if (r.applicantEmail === me.email && r.status === "approved") add("HANKO", "購入を報告する", r.title, u, "", 3);
+    });
+  }
+  const t = S.data.tane;
+  if (t) {
+    const me = t.me, appr = ["chair", "vice"].includes(me.role);
+    (t.proposals || []).forEach(r => {
+      const u = "tane/?open=" + encodeURIComponent(r.id);
+      if (appr && r.status === "pending" && !r.approvals?.[me.role]) add("TANE", "承認する", r.title, u, r.eventDate, 1);
+      if (r.applicantEmail === me.email && r.status === "returned") add("TANE", "差戻しを直す", r.title, u, r.eventDate, 1);
+    });
+  }
+  const sh = S.data.shirase;
+  if (sh && sh.pending) add("SHIRASE", "通知を承認する", `承認待ちの通知 ${sh.pending}件`, "shirase/", "", 1);
+  const ts = S.data.tsudoi;
+  if (ts) (ts.titles || []).forEach(e => add("TSUDOI", "出欠・日程に答える", e.title, "tsudoi/?e=" + encodeURIComponent(e.id), e.deadline, 2));
+  if (ts && ts.count > (ts.titles || []).length) add("TSUDOI", "出欠・日程に答える", `ほか ${ts.count - ts.titles.length}件`, "tsudoi/", "", 2);
+  const tn = S.data.tsunagu;
+  if (tn) (tn.titles || []).forEach(x => add("TSUNAGU", "対応する", x.title, "tsunagu/?tab=tasks", x.due, 2));
+  if (tn && tn.count > (tn.titles || []).length) add("TSUNAGU", "対応する", `ほか ${tn.count - tn.titles.length}件`, "tsunagu/?tab=tasks", "", 2);
+  const so = S.data.soroban;
+  if (so && so.count) add("SOROBAN", "入金を確認する", `入金待ちの協賛 ${so.count}件`, "soroban/", "", 3);
+  const si = S.data.shiori;
+  if (si && si.count) add("SHIORI", "今月の仕事", `今月のチェックリストで未完了 ${si.count}件`, "shiori/", "", 4);
+  const f = S.data.fumi;
+  if (f) (f.docs || []).filter(x => x.status === "draft" && x.createdBy === f.me.email).forEach(x => add("FUMI", "下書きを仕上げる", x.title || x.subject || "（無題の文書）", "fumi/?open=" + encodeURIComponent(x.id), "", 4));
+  if (h) (h.requests || []).filter(r => r.applicantEmail === h.me.email && r.status === "draft").forEach(r => add("HANKO", "下書きを仕上げる", r.title, "ringi/?open=" + encodeURIComponent(r.id), "", 4));
+  if (t) (t.proposals || []).filter(r => r.applicantEmail === t.me.email && r.status === "draft").forEach(r => add("TANE", "下書きを仕上げる", r.title, "tane/?open=" + encodeURIComponent(r.id), r.eventDate, 4));
+  return out.sort((a, b) => a.rank - b.rank || (a.due || "9").localeCompare(b.due || "9"));
+}
+function taskPanel() {
+  const items = taskItems(); if (!items.length) return "";
+  const show = S.allTasks ? items : items.slice(0, 8);
+  const d = v => { const m = String(v || "").match(/(\d{4})-(\d{2})-(\d{2})/); return m ? `${Number(m[2])}/${Number(m[3])}` : ""; };
+  return `<div class="card tasks" style="margin-bottom:16px"><div class="toolbar" style="margin-bottom:6px"><h2 style="margin:0">あなたがやること（${items.length}件）</h2></div>
+    ${show.map(x => `<a class="trow" href="${BASE}${esc(x.url)}"><span class="tapp">${esc(x.app)}</span><span class="tkind ${x.rank === 1 ? "now" : ""}">${esc(x.kind)}</span><b>${esc(x.title || "（無題）")}</b>${d(x.due) ? `<span class="muted tdue">${d(x.due)}</span>` : ""}</a>`).join("")}
+    ${items.length > show.length ? `<button class="btn sm" style="margin-top:8px" onclick="App.moreTasks()">すべて表示（ほか ${items.length - show.length}件）</button>` : ""}</div>`;
+}
 function noticePanel() {
   const d = S.data.shirase; if (!d || !d.count) return "";
   const w = ms => new Date(ms).toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" });
@@ -577,10 +634,10 @@ function render() {
       <div class="ft"><span>${roleLabel}</span><span class="todo">${tags.map(t => `<span class="pill ${/^(受付中|下書き|今月)/.test(t) ? "q" : ""}">${esc(t)}</span>`).join("")}</span></div></a>`;
   $app.innerHTML = `<div class="ptop"><div class="in">
       <div class="row"><div class="brand"><span class="seal">扉</span><div><b>TOBIRA</b><small>学生自治会ポータル</small></div></div>
-      <div class="who">${esc(S.me.email)}<br><button onclick="App.logout()">ログアウト</button></div></div>
+      <div class="who">${esc(S.me.email)}<br><button onclick="App.logout()">ログアウト</button>　<button onclick="App.logoutAll()" title="スマホをなくしたときなどに">全端末からログアウト</button></div></div>
       <div class="hello"><h1>${greet}、${esc(name)}さん</h1><p>${total ? `あなたの対応を待っているものが ${total} 件あります。` : S.loading ? "各アプリの状況を確認しています…" : "いま対応が必要なものはありません。"}${S.loading && total ? "（確認中）" : ""}</p></div>
       <form class="xs" role="search" onsubmit="event.preventDefault()"><input id="xq" type="search" value="${esc(S.q || "")}" placeholder="すべてのアプリから探す（申請・企画書・文書・資料・連携先・予定…）" aria-label="すべてのアプリから探す" oninput="App.search(this.value)" autocomplete="off"></form></div></div>
-    <div class="pmain"><div id="xres"></div><div id="home">${noticePanel()}<div class="apps">
+    <div class="pmain"><div id="xres"></div><div id="home">${taskPanel()}${noticePanel()}<div class="apps">
       ${APPS.map(a => {
         const d = S.data[a.key];
         if (a.private && !d) return "";
@@ -642,7 +699,16 @@ function xsearch(q) {
       ${g.hits.slice(0, g.a.more ? 50 : 6).map(r => `<a class="xi" href="${BASE}${g.x.url(r)}"><b>${mark(String(g.x.t(r) || "（無題）"))}</b><span>${esc(g.x.sub(r))}</span>${snip(g.x, r)}</a>`).join("")}
       ${g.hits.length > 6 && !g.a.more ? `<button class="xmore" onclick="App.xmore('${g.a.key}')">ほか ${g.hits.length - 6} 件を表示</button>` : ""}</section>`).join("");
 }
-window.App = { logout,
+// スマホをなくしたときなど：すべての端末・すべてのアプリで自分のログインを無効にする
+async function logoutAll() {
+  if (!confirm("すべての端末（スマホ・パソコン）で、自治会アプリのログインを無効にします。この端末もログアウトします。よろしいですか？")) return;
+  const fails = [];
+  await Promise.all(APPS.filter(a => S.data[a.key]).map(a => fetch(a.api, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action: "logoutAll", payload: {} }) })
+    .then(r => r.json()).then(j => { if (!j.ok) fails.push(`${a.name}：${j.error}`); }).catch(e => fails.push(`${a.name}：${e.message}`))));
+  logout();
+  if (fails.length) alert("次のアプリではうまくいきませんでした。KAGI の管理者に「全端末からログアウト」を依頼してください。\n\n" + fails.join("\n"));
+}
+window.App = { logout, logoutAll, moreTasks: () => { S.allTasks = true; render(); },
   search: v => { S.q = v; xsearch(v); },
   xmore: k => { const a = APPS.find(x => x.key === k); a.more = true; xsearch(S.q); }
 };
