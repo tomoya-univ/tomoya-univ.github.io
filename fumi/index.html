@@ -544,7 +544,7 @@ const val = id => document.getElementById(id)?.value ?? "";
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const wareki = s => { if (!s) return ""; const [y, m, d] = s.split("-").map(Number); const r = y - 2018; return `令和${r === 1 ? "元" : r}年${m}月${d}日`; };
 const fyOf = s => { const [y, m] = s.split("-").map(Number); return m >= 4 ? y : y - 1; };
-function toast(m) { const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3400); }
+function toast(m) { document.querySelectorAll(".toast.tmsg").forEach(x => x.remove()); const t = document.createElement("div"); t.className = "toast tmsg"; t.setAttribute("role", "status"); t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3400); }
 function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch { return null; } }
 
 // ---------- 通信 ----------
@@ -810,7 +810,8 @@ function docBody(x, d) {
   const paras = s => String(s || "").split(/\n+/).filter(Boolean).map(t => `<p>${esc(t)}</p>`).join("");
   return `<div class="page">${status === "draft" ? `<div class="wm">下書き</div>` : status === "canceled" ? `<div class="wm">取消</div>` : ""}
     <div class="no">${esc(num)}<br>${esc(wareki(x.issueDate)) || "令和　年　月　日"}</div>
-    <div class="to">${esc(x.toOrg)}${x.toOrg && (toLine2 || x.honorific) ? "<br>" : ""}${toLine2 ? esc(toLine2) + "　" : ""}${esc(x.honorific)}</div>
+    <div class="to">${toLine2 ? `${esc(x.toOrg)}${x.toOrg ? "<br>" : ""}${esc(toLine2)}　${esc(x.honorific)}`
+      : `${esc(x.toOrg)}${x.toOrg && x.honorific ? "　" + esc(x.honorific === "様" || x.honorific === "殿" ? "御中" : x.honorific) : ""}`}</div>
     <div class="from">${esc(x.fromOrg)}<br>${esc([x.fromTitle, x.fromName].filter(Boolean).join("　"))}${x.sealOmit ? `<br><span class="omit">（公印省略）</span>` : ""}</div>
     <h1>${esc(x.subject)}</h1>
     ${head[0] ? `<p>${head[0]}　${esc(String(x.opening || "").split(/\n+/)[0] || "")}</p>${paras(String(x.opening || "").split(/\n+/).slice(1).join("\n"))}` : paras(x.opening)}

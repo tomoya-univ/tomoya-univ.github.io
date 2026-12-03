@@ -564,7 +564,7 @@ Sug.sources.newUser = () => PeopleDir.all().filter(p => !(S.users || []).some(u 
 Sug.sources.targets = () => S.people.filter(p => !(S.form?.targets || []).includes(p.email));
 Sug.onPick.targets = p => { App.pick(p.email, true); setTimeout(() => document.getElementById("f-pq")?.focus(), 0); };
 const nameOf = e => S.people.find(p => p.email === e)?.name || PeopleDir.load()[e]?.name || e;
-function toast(m) { const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3400); }
+function toast(m) { document.querySelectorAll(".toast.tmsg").forEach(x => x.remove()); const t = document.createElement("div"); t.className = "toast tmsg"; t.setAttribute("role", "status"); t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3400); }
 function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch { return null; } }
 
 // ---------- 通信 ----------
