@@ -265,6 +265,8 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .fine{font-size:12px;color:var(--muted);margin-top:16px}
 </style>
 <!-- jichi-motion: 読み込み中の動き・画面切り替えのモーション（自治会アプリ共通） -->
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <style id="jichi-motion">
 /* 通信中：画面上部の細いバー */
 #jm-bar{position:fixed;top:0;left:0;right:0;height:3px;z-index:60;pointer-events:none;opacity:0;transition:opacity .25s;overflow:hidden}
@@ -675,16 +677,17 @@ async function signPublic() {
 // =====================================================================
 function waitGis() { return new Promise(r => { const t = setInterval(() => { if (window.google?.accounts?.id) { clearInterval(t); r(); } }, 50); }); }
 async function boot() {
-  await waitGis();
-  google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => onToken(r.credential), auto_select: true });
+  // ログイン済みなら Google の部品を待たずに、すぐ画面を出す
+  window.__gis = waitGis().then(() => { google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => onToken(r.credential), auto_select: true }); window.__gisOk = true; });
   if (localStorage.getItem("jichi_session")) { const fast = fastBoot(); await onToken(null); if (fast && S.me) fastRefresh(); return; }
   const saved = sessionStorage.getItem("idt_utsusu"), p = saved && jwt(saved);
   if (p && p.exp * 1000 > Date.now() + 60000) return onToken(saved);
   renderLogin();
 }
 const onToken = safe(async t => { S.token = t; if (t) sessionStorage.setItem("idt_utsusu", t); await api("list"); draftRestore(); render(); });
-function logout() { localStorage.removeItem("jichi_session"); S.token = null; S.me = null; sessionStorage.removeItem("idt_utsusu"); google.accounts.id.disableAutoSelect(); closeModal(); renderLogin(); }
+function logout() { localStorage.removeItem("jichi_session"); S.token = null; S.me = null; sessionStorage.removeItem("idt_utsusu"); window.google?.accounts?.id?.disableAutoSelect(); closeModal(); renderLogin(); }
 function renderLogin() {
+  if (!window.__gisOk) { const a = arguments; $app.innerHTML = `<div class="center muted">読み込み中…</div>`; return (window.__gis || waitGis()).then(() => { window.__gisOk = true; renderLogin.apply(null, a); }); }
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2 class="brandname">UTSUSU</h2><div class="tag">撮影許諾書システム</div>
     <p>自治会メンバーの方は、登録されたGoogleアカウントでログインしてください。<br>撮影に協力いただく方は、担当者が表示するQRコードを読み取ってください。</p><div id="gbtn"></div></div></div>`;
   google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });

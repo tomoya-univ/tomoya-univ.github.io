@@ -256,6 +256,8 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .sharebox .url{font-size:12.5px;word-break:break-all;margin:6px 0}
 </style>
 <!-- jichi-motion: 読み込み中の動き・画面切り替えのモーション（自治会アプリ共通） -->
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <style id="jichi-motion">
 /* 通信中：画面上部の細いバー */
 #jm-bar{position:fixed;top:0;left:0;right:0;height:3px;z-index:60;pointer-events:none;opacity:0;transition:opacity .25s;overflow:hidden}
@@ -588,14 +590,15 @@ const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e) 
 // ---------- ログイン ----------
 function waitGis() { return new Promise(r => { const t = setInterval(() => { if (window.google?.accounts?.id) { clearInterval(t); r(); } }, 50); }); }
 async function boot() {
-  await waitGis();
-  google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => onToken(r.credential), auto_select: true });
+  // ログイン済みなら Google の部品を待たずに、すぐ画面を出す
+  window.__gis = waitGis().then(() => { google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => onToken(r.credential), auto_select: true }); window.__gisOk = true; });
   if (localStorage.getItem("jichi_session")) { const fast = fastBoot(); await onToken(null); if (fast && S.me) fastRefresh(); return; }
   renderLogin();
 }
 const onToken = safe(async t => { S.token = t; await api("list", {}, "読み込み中…"); draftRestore(); render(); });
-function logout() { localStorage.removeItem("jichi_session"); S.token = null; S.me = null; google.accounts.id.disableAutoSelect(); closeModal(); renderLogin(); }
+function logout() { localStorage.removeItem("jichi_session"); S.token = null; S.me = null; window.google?.accounts?.id?.disableAutoSelect(); closeModal(); renderLogin(); }
 function renderLogin() {
+  if (!window.__gisOk) { const a = arguments; $app.innerHTML = `<div class="center muted">読み込み中…</div>`; return (window.__gis || waitGis()).then(() => { window.__gisOk = true; renderLogin.apply(null, a); }); }
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2 class="brandname">FUMI</h2><div class="tag">文書発行システム</div>
     <p>登録されたGoogleアカウントでログインしてください</p><div id="gbtn"></div></div></div>`;
   google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });

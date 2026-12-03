@@ -258,6 +258,8 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 @media(max-width:600px){.ptop .in,.pmain{padding:0 14px}.hello h1{font-size:22px}}
 </style>
 <!-- jichi-motion: 読み込み中の動き・画面切り替えのモーション（自治会アプリ共通） -->
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <style id="jichi-motion">
 /* 通信中：画面上部の細いバー */
 #jm-bar{position:fixed;top:0;left:0;right:0;height:3px;z-index:60;pointer-events:none;opacity:0;transition:opacity .25s;overflow:hidden}
@@ -415,8 +417,8 @@ const S = { token: null, me: null, data: {}, err: {} };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch { return null; } }
 
-async function call(app) {
-  const res = await fetch(app.api, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action: app.action || "list", payload: {} }) });
+async function call(app, action) {
+  const res = await fetch(app.api, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action: action || app.action || "list", payload: {} }) });
   const j = await res.json();
   if (j.session) localStorage.setItem("jichi_session", j.session);
   if (!j.ok) throw new Error(j.error);
@@ -426,8 +428,8 @@ async function call(app) {
 // ---------- ログイン（許可されたアカウントのみ） ----------
 function waitGis() { return new Promise(r => { const t = setInterval(() => { if (window.google?.accounts?.id) { clearInterval(t); r(); } }, 50); }); }
 async function boot() {
-  await waitGis();
-  google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => onToken(r.credential), auto_select: true });
+  // ログイン済みなら Google の部品を待たずに、すぐ画面を出す
+  window.__gis = waitGis().then(() => { google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => onToken(r.credential), auto_select: true }); window.__gisOk = true; });
   if (localStorage.getItem("jichi_session")) return onToken(null);
   const saved = sessionStorage.getItem("idt_tobira"), p = saved && jwt(saved);
   if (p && p.exp * 1000 > Date.now() + 60000) return onToken(saved);
@@ -453,14 +455,27 @@ async function onToken(t) {
   // 同じタブで各アプリを開いたとき、ログインし直さなくて済むように共有する
   if (t) ["idt_tobira", ...APPS.map(a => a.store), KAGI.store].forEach(k => sessionStorage.setItem(k, t));
   render();
+  prefetch(fresh);
+}
+/** 各アプリの画面データを先に読んでおく（アプリを開いたとき、すぐ表示できるように） */
+function prefetch(fresh) {
+  const save = (key, d) => { try { localStorage.setItem("cache_" + key, JSON.stringify({ email: d.me.email, at: Date.now(), j: { ok: true, data: d } })); } catch (e) {} };
+  const age = key => { try { return Date.now() - (JSON.parse(localStorage.getItem("cache_" + key) || "null")?.at || 0); } catch (e) { return Infinity; } };
+  APPS.forEach(a => {
+    const d = fresh[a.key]; if (!d || !d.me) return;           // 使っていないアプリは読まない
+    if (!a.action) return save(a.key, d);                       // ポータル用に読んだものがそのまま使える
+    if (age(a.key) < 120000) return;                            // 2分以内に読んだものがあれば十分
+    call(a, "list").then(x => { if (x && x.me) save(a.key, x); }).catch(() => {});
+  });
 }
 function logout() {
   localStorage.removeItem("jichi_session");
   Object.keys(localStorage).filter(k => /^(cache_|draft_)/.test(k)).forEach(k => localStorage.removeItem(k));
   ["idt_tobira", ...APPS.map(a => a.store), KAGI.store].forEach(k => sessionStorage.removeItem(k));
-  S.token = null; S.data = {}; google.accounts.id.disableAutoSelect(); renderLogin();
+  S.token = null; S.data = {}; window.google?.accounts?.id?.disableAutoSelect(); renderLogin();
 }
 function renderLogin(msg) {
+  if (!window.__gisOk) { const a = arguments; $app.innerHTML = `<div class="center muted">読み込み中…</div>`; return (window.__gis || waitGis()).then(() => { window.__gisOk = true; renderLogin.apply(null, a); }); }
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal">扉</div><h2 class="brandname">TOBIRA</h2><div class="tag">学生自治会ポータル</div>
     <p>${msg ? esc(msg) : "登録されたGoogleアカウントでログインしてください"}</p><div id="gbtn"></div></div></div>`;
   google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
