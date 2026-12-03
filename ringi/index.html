@@ -743,7 +743,7 @@ function exportCsv() {
   const cols = ["申請番号", "年度", "申請日", "件名", "区分", "申請金額", "実際の金額", "状態", "希望日", "支払方法", "購入先", "申請者", "申請者メール", "会計担当承認", "委員長承認", "内容・理由", "最終更新"];
   const ap = (r, k) => r.approvals?.[k] ? `${r.approvals[k].byName}（${fmtD(r.approvals[k].at)}）` : "";
   const rows = list.map(r => [r.no, r.fiscalYear, fmtD(r.createdAt), r.title, r.category, r.amount ?? "", r.actualAmount ?? "", STATUS[r.status], r.neededBy || "", r.payMethod || "", r.vendor || "", r.applicantName, r.applicantEmail, ap(r, "accountant"), ap(r, "chair"), r.reason, fmt(r.updatedAt)]);
-  const csv = [cols, ...rows].map(row => row.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
+  const csv = [cols, ...rows].map(row => row.map(v => `"${(typeof v === "string" && /^([=+@\t\r]|-(?!\d))/.test(v) ? "'" + v : String(v ?? "")).replace(/"/g, '""')}"`).join(",")).join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
   a.download = `稟議一覧_${new Date().toISOString().slice(0, 10)}.csv`;

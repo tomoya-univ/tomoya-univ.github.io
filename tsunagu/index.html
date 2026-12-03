@@ -966,7 +966,7 @@ function impPreview() {
     <div class="actions"><button class="btn primary" onclick="App.impRun()">この内容で登録する</button></div>`;
 }
 function csv(kind) {
-  const q = v => { const s = String(v ?? ""); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const q = v => { const s = (typeof v === "string" && /^([=+@\t\r]|-(?!\d))/.test(v) ? "'" + v : String(v ?? "")); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const sets = {
     orgs: [["団体名", "よみがな", "区分", "業種・部署", "住所", "電話", "メール", "ホームページ", "担当", "タグ", "メモ", "しまった"], S.orgs.map(o => [o.name, o.kana, S.cats[o.cat], o.sub, o.address, o.phone, o.email, o.url, nameOf(o.owner), o.tags, o.note, o.archived ? "○" : ""])],
     contacts: [["姓", "名", "せい", "めい", "団体名", "区分", "役職", "部署", "メール", "電話", "卒業年度", "担当", "メモ"], S.contacts.map(c => { const sp = s => String(s || "").split(/[\s　]+/); const n = c.lastName || c.firstName ? [c.lastName, c.firstName] : [sp(c.name)[0], sp(c.name).slice(1).join(" ")], k = c.lastKana || c.firstKana ? [c.lastKana, c.firstKana] : [sp(c.kana)[0], sp(c.kana).slice(1).join(" ")]; return [n[0], n[1], k[0] || "", k[1] || "", org(c.orgId)?.name || "", S.cats[c.cat], c.title, c.dept, c.email, c.phone, c.gradYear, nameOf(c.owner), c.note]; })],

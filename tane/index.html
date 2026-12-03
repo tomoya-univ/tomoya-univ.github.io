@@ -725,7 +725,7 @@ function listView(base, title, withApplicant) {
     </div>${table(list)}</div>`;
 }
 function exportCsv() {
-  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const q = v => `"${(typeof v === "string" && /^([=+@\t\r]|-(?!\d))/.test(v) ? "'" + v : String(v ?? "")).replace(/"/g, '""')}"`;
   const head = ["番号", "プロジェクト名", "状態", "PM", "学籍番号", "日程", "場所", "必要人数", "予算総額", "提出日", "委員長承認", "副委員長承認"];
   const rows = S.props.filter(r => r.status !== "draft").map(r => [r.no, r.title, STATUS[r.status], r.data.pmName, r.data.pmStudentId, r.data.schedule, r.data.place, r.data.headcount ?? "", r.data.budgetTotal ?? "",
     fmtD(r.submittedAt), r.approvals?.chair ? r.approvals.chair.byName : "", r.approvals?.vice ? r.approvals.vice.byName : ""]);

@@ -884,7 +884,7 @@ async function cancel(id) {
   await api("cancel", { id, note }); render(); openDoc(id); toast("取り消しました");
 }
 function csv() {
-  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const q = v => `"${(typeof v === "string" && /^([=+@\t\r]|-(?!\d))/.test(v) ? "'" + v : String(v ?? "")).replace(/"/g, '""')}"`;
   const rows = [["文書番号", "年度", "発信日", "種類", "件名", "宛先", "状態", "作成者", "発番者", "取消の理由"],
     ...S.docs.filter(d => d.status !== "draft").sort((a, b) => a.fiscalYear - b.fiscalYear || a.seq - b.seq)
       .map(d => [d.number, d.fiscalYear, d.issueDate, d.kind, d.subject, d.toText, STATUS[d.status], d.createdByName, d.issuedByName, d.cancelNote])];

@@ -794,7 +794,7 @@ async function fix(id, option) {
   await api("fix", { id, option, mail: true }, "決定しています…"); render(); openEvent(id); toast("決定しました");
 }
 function csv(id) {
-  const e = S.events.find(x => x.id === id), sym = SYM[e.kind], q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const e = S.events.find(x => x.id === id), sym = SYM[e.kind], q = v => `"${(typeof v === "string" && /^([=+@\t\r]|-(?!\d))/.test(v) ? "'" + v : String(v ?? "")).replace(/"/g, '""')}"`;
   const rows = [["名前", "メール", ...e.options.map(optLabel), "コメント", "回答日時"], ...Object.entries(e.answers).map(([k, a]) => [a.name, k, ...e.options.map(o => a.a[o.id] ? sym[a.a[o.id]] : ""), a.comment, fmt(a.at)])];
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv" })); a.download = `${e.title}_回答.csv`; a.click();
 }

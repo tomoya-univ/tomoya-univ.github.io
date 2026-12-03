@@ -781,7 +781,7 @@ async function signPublic() {
     const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "sign", payload: { code: P.code, name, sign, guardianName: g ? gname : "", guardianSign: gsign, agree: true, ua: navigator.userAgent } }) });
     const j = await res.json();
     if (!j.ok) throw new Error(j.error === "NOT_FOUND" ? "ページが見つかりません" : j.error);
-    P.done = j.data; P.signed = { name, sign, guardianName: g ? gname : "", guardianSign: gsign, at: j.data.at, id: j.data.id, status: "valid" };
+    P.done = j.data; P.signed = { name, sign, guardianName: g ? gname : "", guardianSign: gsign, at: j.data.at, id: j.data.id, seal: j.data.seal || "", status: "valid" };
     renderPublic(); window.scrollTo(0, 0);
   } finally { unbusy(); }
 }
@@ -913,7 +913,7 @@ function showShoot() {
     ${cs.map(c => `<tr><td style="min-width:90px">${esc(c.name)}${c.status === "revoked" ? `<div><span class="badge b-revoked">撤回</span></div>${c.note ? `<div class="sub">${esc(c.note)}</div>` : ""}` : ""}</td>
       <td><img class="sigthumb" src="${esc(c.sign)}" alt="${esc(c.name)}のサイン"></td>
       <td class="hide-sm">${c.guardianName ? `${esc(c.guardianName)}<br><img class="sigthumb" src="${esc(c.guardianSign)}" alt="保護者のサイン">` : `<span class="muted">—</span>`}</td>
-      <td class="sub" style="white-space:nowrap">${fmt(c.at)}<br>No.${esc(c.id.slice(0, 8).toUpperCase())}</td>
+      <td class="sub" style="white-space:nowrap">${fmt(c.at)}<br>No.${esc(c.id.slice(0, 8).toUpperCase())}<br>${sealBadge(c)}</td>
       <td style="text-align:right;white-space:nowrap"><button class="btn sm" onclick="App.printOne('${jq(c.id)}')">PDF</button>
       ${c.status === "revoked" ? `<button class="btn sm" onclick="App.revoke('${jq(c.id)}',true)">撤回を取消</button>` : `<button class="btn sm ng" onclick="App.revoke('${jq(c.id)}',false)">撤回</button>`}</td></tr>`).join("")}</tbody></table>`
       : `<div class="empty">まだ同意はありません。QRコードを読み取ってもらうと、ここに表示されます。</div>`}
@@ -943,7 +943,7 @@ ul{margin:0;padding-left:1.2em}
 .sig .img{height:22mm}
 .sig img{height:20mm;max-width:100%}
 .nm{font-size:12pt}
-.meta{margin-top:8mm;font-size:8.5pt;color:#555;font-family:"Zen Kaku Gothic New",sans-serif;border-top:.5pt solid #bbb;padding-top:2mm;display:flex;justify-content:space-between;gap:8mm}
+.meta{margin-top:8mm;font-size:8.5pt;color:#555;font-family:"Zen Kaku Gothic New",sans-serif;border-top:.5pt solid #bbb;padding-top:2mm;display:flex;flex-wrap:wrap;justify-content:space-between;gap:1mm 8mm}
 .revoked{position:absolute;top:110mm;left:0;right:0;text-align:center;font-size:60pt;font-weight:900;color:rgba(199,48,43,.16);transform:rotate(-18deg);letter-spacing:.3em}
 .poster{text-align:center;font-family:"Zen Kaku Gothic New",sans-serif}
 .poster h1{font-family:"Zen Old Mincho",serif;letter-spacing:.2em;padding-left:.2em;margin:12mm 0 4mm}
@@ -959,6 +959,10 @@ function openDoc(title, body) {
   <script>document.fonts.ready.then(()=>setTimeout(()=>print(),300))<\/script></body></html>`);
   w.document.close();
 }
+// 改ざん検知の結果（サーバーで内容から確認コードを作り直して照合した結果）
+const sealBadge = c => c.sealOk === true ? `<span class="badge b-valid" title="確認コード ${esc(c.seal)}">改ざんなし</span>`
+  : c.sealOk === false ? `<span class="badge b-revoked" title="記録されている内容が、同意したときの内容と一致しません">⚠ 内容が一致しません</span>`
+  : `<span class="muted" title="改ざん検知の機能を入れる前の同意です">確認コードなし</span>`;
 function consentPage(s, c, org) {
   return `<div class="page">${c.status === "revoked" ? `<div class="revoked">撤回済</div>` : ""}
     <div class="date">${jdate(c.at)}</div>
@@ -971,7 +975,7 @@ function consentPage(s, c, org) {
     <h2>3. 署名欄</h2>
     <table class="sig"><tr><th rowspan="2">本人<br>（撮影対象者）</th><td class="nm">氏名：${esc(c.name)}</td></tr><tr><td class="img">署名：<img src="${esc(c.sign)}" alt=""></td></tr>
       <tr><th rowspan="2">保護者</th><td class="nm">氏名：${esc(c.guardianName || "")}</td></tr><tr><td class="img">署名：${c.guardianSign ? `<img src="${esc(c.guardianSign)}" alt="">` : ""}</td></tr></table>
-    <div class="meta"><span>${esc(org)}　UTSUSU（撮影許諾書システム）による電子署名</span><span>受付番号 ${esc(c.id.slice(0, 8).toUpperCase())}　同意日時 ${fmt(c.at)}${c.status === "revoked" ? "　※同意撤回済" : ""}</span></div></div>`;
+    <div class="meta"><span>${esc(org)}　UTSUSU（撮影許諾書システム）による電子署名</span><span>受付番号 ${esc(c.id.slice(0, 8).toUpperCase())}　同意日時 ${fmt(c.at)}${c.status === "revoked" ? "　※同意撤回済" : ""}</span>${c.seal ? `<span>確認コード ${esc(c.seal)}${c.sealOk === false ? "　※記録内容が同意時と一致しません" : ""}</span>` : ""}</div></div>`;
 }
 
 // ---------- 操作 ----------
@@ -998,8 +1002,8 @@ async function delShoot() {
   await api("delShoot", { id: s.id }); closeModal(); render(); toast("削除しました");
 }
 function csv() {
-  const { shoot: s, consents: cs } = S.detail, q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const rows = [["受付番号", "お名前", "保護者", "同意日時", "状態", "メモ"], ...cs.map(c => [c.id.slice(0, 8).toUpperCase(), c.name, c.guardianName, fmt(c.at), c.status === "revoked" ? "撤回" : "有効", c.note])];
+  const { shoot: s, consents: cs } = S.detail, q = v => `"${(typeof v === "string" && /^([=+@\t\r]|-(?!\d))/.test(v) ? "'" + v : String(v ?? "")).replace(/"/g, '""')}"`;
+  const rows = [["受付番号", "お名前", "保護者", "同意日時", "状態", "メモ", "確認コード", "改ざん検知"], ...cs.map(c => [c.id.slice(0, 8).toUpperCase(), c.name, c.guardianName, fmt(c.at), c.status === "revoked" ? "撤回" : "有効", c.note, c.seal || "", c.sealOk === true ? "改ざんなし" : c.sealOk === false ? "一致しない" : "コードなし"])];
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv" })); a.download = `撮影許諾_${s.title}.csv`; a.click();
 }
 
