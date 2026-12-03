@@ -270,6 +270,101 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .allbox input{width:auto;margin:0}
 @media(max-width:860px){.orow{grid-template-columns:1fr 1fr 34px}.orow>:nth-child(1){grid-column:1/3}.orow>:nth-child(4){grid-column:1/3}}
 </style>
+<!-- jichi-motion: 読み込み中の動き・画面切り替えのモーション（自治会アプリ共通） -->
+<style id="jichi-motion">
+/* 通信中：画面上部の細いバー */
+#jm-bar{position:fixed;top:0;left:0;right:0;height:3px;z-index:60;pointer-events:none;opacity:0;transition:opacity .25s;overflow:hidden}
+#jm-bar.on{opacity:1}
+#jm-bar::before{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;border-radius:0 3px 3px 0;background:var(--band,var(--ai,#2E3B5C));animation:jm-bar 1.15s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes jm-bar{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
+/* 処理中の覆い：くるくる＋文字を少し遅らせて出す（一瞬で終わる処理ではちらつかない） */
+.busy{grid-auto-flow:row;align-content:center;justify-items:center;gap:14px;animation:jm-fade .2s .12s both}
+.busy::before{content:"";width:26px;height:26px;border-radius:50%;border:2.5px solid rgba(46,59,92,.16);border-top-color:var(--band,var(--ai,#2E3B5C));animation:jm-spin .8s linear infinite}
+@keyframes jm-spin{to{transform:rotate(360deg)}}
+body:has(.jm-load) .busy{display:none}
+@keyframes jm-fade{from{opacity:0}to{opacity:1}}
+/* 最初の読み込み：画面の形をうっすら見せる */
+.jm-load{max-width:880px;margin:0 auto;padding:56px 24px;display:block}
+.jm-load .jm-st{display:flex;align-items:center;gap:10px;color:var(--muted,#6B7385);font-size:13px;margin-bottom:26px;min-height:26px}
+.jm-load .jm-st::before{content:"";flex:none;width:16px;height:16px;border-radius:50%;border:2px solid rgba(46,59,92,.16);border-top-color:var(--band,var(--ai,#2E3B5C));animation:jm-spin .8s linear infinite}
+.jm-load .jm-sub{display:block;font-size:12px;color:var(--muted,#6B7385);opacity:0;transition:opacity .4s;margin-top:2px}
+.jm-load.slow .jm-sub{opacity:1}
+.jm-sk{border-radius:10px;background:linear-gradient(90deg,rgba(46,59,92,.06) 0%,rgba(46,59,92,.11) 40%,rgba(46,59,92,.06) 80%);background-size:300% 100%;animation:jm-shine 1.4s ease-in-out infinite;margin-bottom:14px}
+.jm-sk.t{height:28px;width:42%;margin-bottom:22px}
+.jm-sk.c{height:92px}
+.jm-sk.c:nth-of-type(3){height:132px;animation-delay:.12s}
+.jm-sk.c:nth-of-type(4){animation-delay:.24s}
+@keyframes jm-shine{from{background-position:100% 0}to{background-position:0 0}}
+/* 画面の切り替え：ふわっと出す */
+.jm-in{animation:jm-in .26s cubic-bezier(.2,.7,.2,1) both}
+.jm-in .card{animation:jm-in .3s cubic-bezier(.2,.7,.2,1) both}
+.jm-in .card:nth-child(2){animation-delay:.03s}.jm-in .card:nth-child(3){animation-delay:.06s}.jm-in .card:nth-child(4){animation-delay:.09s}.jm-in .card:nth-child(n+5){animation-delay:.12s}
+@keyframes jm-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+/* 通知（トースト）を下からすっと */
+.toast{animation:jm-toast .24s cubic-bezier(.2,.7,.2,1)}
+@keyframes jm-toast{from{opacity:0;transform:translate(-50%,10px)}}
+@media (prefers-reduced-motion:reduce){#jm-bar::before,.jm-sk,.busy::before,.jm-load .jm-st::before{animation-duration:2.4s}.jm-in,.jm-in .card,.toast,.busy{animation:none}}
+</style>
+<script>
+(function () {
+  // ---- 通信中のバー（0.15秒以上かかる通信だけ表示） ----
+  var n = 0, t = null, bar = null;
+  function show() { if (!bar) { bar = document.createElement("div"); bar.id = "jm-bar"; document.body.appendChild(bar); } bar.classList.add("on"); }
+  function hide() { clearTimeout(t); t = null; if (bar) bar.classList.remove("on"); }
+  var f = window.fetch.bind(window);
+  window.fetch = function (u) {
+    var track = /script\.google(usercontent)?\.com|\/api$/.test(String(u && u.url || u));
+    if (track) { n++; if (!t) t = setTimeout(show, 150); }
+    var p = f.apply(window, arguments);
+    if (track) p.then(done, done);
+    return p;
+  };
+  function done() { n = Math.max(0, n - 1); if (!n) hide(); }
+
+  // ---- 最初の「読み込み中…」を、画面の形のプレースホルダーに ----
+  var LOADER = '<div class="jm-load" role="status" aria-live="polite"><div class="jm-st"><span>読み込み中…<span class="jm-sub">サーバーの準備に数秒かかることがあります</span></span></div>'
+    + '<div class="jm-sk t"></div><div class="jm-sk c"></div><div class="jm-sk c"></div><div class="jm-sk c"></div></div>';
+  function upgrade(root) {
+    var els = root.querySelectorAll ? root.querySelectorAll(".center.muted") : [];
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (/^\s*読み込み中…?\s*$/.test(el.textContent)) {
+        var w = document.createElement("div"); w.innerHTML = LOADER; var ld = w.firstChild;
+        el.replaceWith(ld); setTimeout(function () { ld.classList.add("slow"); }, 2500);
+      }
+    }
+  }
+
+  // ---- 画面が切り替わったときだけ、中身をふわっと出す（同じ画面の更新では動かさない） ----
+  var sig = null, queued = false;
+  function signature(app) {
+    var a = app.querySelector("nav .active, nav button.on, .tabs .on, .tabs .active");
+    var h = app.querySelector(".topbar h1, .crumb, .pagehead h1, h1");
+    return [location.hash, location.search, app.querySelector(".jm-load") ? "L" : "", app.querySelector(".login") ? "G" : "",
+      a ? a.textContent : "", h ? h.textContent.slice(0, 60) : ""].join("|");
+  }
+  function check() {
+    queued = false;
+    var app = document.getElementById("app"); if (!app) return;
+    upgrade(app);
+    var s = signature(app);
+    if (s === sig) return;
+    var first = sig === null; sig = s;
+    if (first && app.querySelector(".jm-load")) return;
+    var target = app.querySelector("main, .pmain") || app.firstElementChild;
+    if (!target || target.classList.contains("jm-load")) return;
+    target.classList.remove("jm-in"); void target.offsetWidth; target.classList.add("jm-in");
+    setTimeout(function () { target.classList.remove("jm-in"); }, 700);
+  }
+  function start() {
+    var app = document.getElementById("app"); if (!app) return;
+    check();
+    new MutationObserver(function () { if (!queued) { queued = true; requestAnimationFrame(check); } }).observe(app, { childList: true, subtree: true });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+})();
+</script>
+<!-- /jichi-motion -->
 </head>
 <body>
 <div id="app"><div class="center muted">読み込み中…</div></div>
