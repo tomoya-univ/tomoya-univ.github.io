@@ -548,6 +548,8 @@ const ROLES = { member: "メンバー", vice: "副委員長", chair: "委員長"
 const S = { token: null, me: null, notices: [], people: [], users: [], audit: [], lastBackup: null, tab: "inbox", q: "", form: null };
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// onclick="…('値')" の中に入れる文字列用（HTMLとして戻されたあとにJSの文字列を抜け出さないよう、先に \ と ' をエスケープする）
+const jq = s => esc(String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"));
 const fmt = ms => ms ? new Date(ms).toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 const when = ms => { const d = new Date(ms), n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" }); };
 const val = id => document.getElementById(id)?.value ?? "";
@@ -660,7 +662,7 @@ function listView(list, isSent) {
   const toLabel = n => n.all ? "全員" : `${(n.to || []).length}人`;
   return `<div class="card"><div class="toolbar"><input style="max-width:320px" placeholder="件名・本文・ファイル名で検索" value="${esc(S.q)}" onchange="App.search(this.value)">
       <div class="inline">${!isSent && list.some(n => !n.read) ? `<button class="btn sm" onclick="App.readAll()">すべて既読にする</button>` : ""}<button class="btn sm primary" onclick="App.go('new')">新しい通知</button></div></div>
-    ${shown.length ? `<div class="msgs">${shown.map(n => `<div class="msg ${!isSent && !n.read ? "unread" : ""}" onclick="App.open('${esc(n.id)}')">
+    ${shown.length ? `<div class="msgs">${shown.map(n => `<div class="msg ${!isSent && !n.read ? "unread" : ""}" onclick="App.open('${jq(n.id)}')">
       <span class="dot"></span>
       <div><div class="t">${n.status === "pending" ? `<span class="tag2" style="margin:0 6px 0 0;background:#FDF3E1;color:#9A6200">承認待ち</span>` : n.status === "rejected" ? `<span class="tag2" style="margin:0 6px 0 0;background:var(--shu-soft);color:var(--shu)">差戻し</span>` : ""}${n.important ? `<span class="imp">重要</span>` : ""}${esc(n.title)}${n.files?.length ? `<span class="tag2">添付 ${n.files.length}</span>` : ""}${!isSent && n.all ? `<span class="tag2">全員あて</span>` : ""}</div>
         <div class="m">${isSent === "review" ? `${esc(n.fromName)} → ${toLabel(n)}　` : isSent && n.status !== "sent" ? `あて先：${toLabel(n)}　` : isSent ? `あて先：${toLabel(n)}　既読 ${n.all ? Object.keys(n.reads || {}).length : (n.to || []).filter(e => n.reads?.[e]).length}${n.all ? "" : "/" + (n.to || []).length}` : esc(n.fromName)}　${esc(n.body.replace(/\s+/g, " ").slice(0, 60))}</div></div>
@@ -676,9 +678,9 @@ function formView() {
     ${S.me.approver ? "" : `<div class="note" style="margin:0 0 12px">あなたの通知は、<b>委員長か副委員長が承認したあとに</b>あて先へ届きます。</div>`}
     <label class="allbox"><input type="checkbox" id="f-all" ${f.all ? "checked" : ""} onchange="App.setAll(this.checked)">全員に送る（一斉送信）</label>
     <div id="pick" ${f.all ? "hidden" : ""}>
-      <div class="pchips">${f.to.length ? f.to.map(e => `<span class="pchip">${esc(nameOf(e))}<button type="button" aria-label="${esc(nameOf(e))}をあて先から外す" onclick="App.pick('${esc(e)}',false)">×</button></span>`).join("") : `<span class="muted" style="font-size:13px">まだ選んでいません</span>`}</div>
+      <div class="pchips">${f.to.length ? f.to.map(e => `<span class="pchip">${esc(nameOf(e))}<button type="button" aria-label="${esc(nameOf(e))}をあて先から外す" onclick="App.pick('${jq(e)}',false)">×</button></span>`).join("") : `<span class="muted" style="font-size:13px">まだ選んでいません</span>`}</div>
       <input placeholder="名前かメールを入力すると候補が出ます" id="f-pq" data-suggest="pick" data-suggest-src="to" data-suggest-pick="to" autocomplete="off" style="margin-bottom:8px">
-      <details><summary class="muted" style="font-size:13px;cursor:pointer;margin-bottom:6px">一覧から選ぶ</summary><div class="picker">${people.length ? people.map(p => `<label><input type="checkbox" ${f.to.includes(p.email) ? "checked" : ""} onchange="App.pick('${esc(p.email)}',this.checked)"><span>${p.name ? esc(p.name) : `<span class="muted">（名前未登録）</span>`}<div class="e">${esc(p.email)}</div></span></label>`).join("") : `<div class="muted" style="padding:10px;font-size:13px">該当する人がいません</div>`}</div></details>
+      <details><summary class="muted" style="font-size:13px;cursor:pointer;margin-bottom:6px">一覧から選ぶ</summary><div class="picker">${people.length ? people.map(p => `<label><input type="checkbox" ${f.to.includes(p.email) ? "checked" : ""} onchange="App.pick('${jq(p.email)}',this.checked)"><span>${p.name ? esc(p.name) : `<span class="muted">（名前未登録）</span>`}<div class="e">${esc(p.email)}</div></span></label>`).join("") : `<div class="muted" style="padding:10px;font-size:13px">該当する人がいません</div>`}</div></details>
       <p class="muted" style="font-size:12px;margin:6px 0 0">あて先に出るのは SHIRASE に登録された人です（グループ登録の人も含みます）。</p>
     </div>
     <label for="f-title">件名<span class="req">*</span></label><input id="f-title" value="${esc(f.title)}" oninput="App.set('title',this.value)" placeholder="例：12月定例会の資料">
@@ -697,8 +699,8 @@ function usersView() {
     <div class="actions"><button class="btn primary" onclick="App.addUser()">追加</button></div>
     <table style="margin-top:12px"><thead><tr><th>表示名</th><th>メール</th><th>役職</th><th></th></tr></thead><tbody>
     ${S.users.map(u => `<tr><td>${u.type === "group" ? `<span class="badge b-withdrawn">グループ</span>` : (u.name ? esc(u.name) : `<span class="muted">未ログイン</span>`)}</td><td>${esc(u.email)}</td>
-      <td><select onchange="App.setRole('${esc(u.email)}',this.value)" style="max-width:130px">${opts(u.role)}</select></td>
-      <td style="text-align:right">${u.email === S.me.email ? "" : `<button class="btn sm ng" onclick="App.delUser('${esc(u.email)}')">削除</button>`}</td></tr>`).join("")}</tbody></table></div>`;
+      <td><select onchange="App.setRole('${jq(u.email)}',this.value)" style="max-width:130px">${opts(u.role)}</select></td>
+      <td style="text-align:right">${u.email === S.me.email ? "" : `<button class="btn sm ng" onclick="App.delUser('${jq(u.email)}')">削除</button>`}</td></tr>`).join("")}</tbody></table></div>`;
 }
 function dataView() {
   return `<div class="card"><h2>データ管理</h2><p class="muted" style="margin:0;font-size:13px">毎週月曜3時に通知データを自動でバックアップします。共有したファイルはドライブの「学生自治会アプリ／SHIRASE（通知）」に保存されます。メールでのお知らせは stuco_notice@ogitomo.com から送られます。</p>
@@ -711,7 +713,7 @@ function dataView() {
 function openNotice(id) {
   const n = S.notices.find(x => x.id === id); if (!n) return;
   const nid = esc(n.id);
-  const files = (n.files || []).map(f => `<div class="file"><span class="tag">ファイル</span><a href="#" onclick="App.dl('${nid}','${esc(f.id)}');return false">${esc(f.name)}</a><span class="muted">${kb(f.size)}</span></div>`).join("");
+  const files = (n.files || []).map(f => `<div class="file"><span class="tag">ファイル</span><a href="#" onclick="App.dl('${nid}','${jq(f.id)}');return false">${esc(f.name)}</a><span class="muted">${kb(f.size)}</span></div>`).join("");
   let reads = "";
   if (n.mine) {
     const list = n.all ? Object.keys(n.reads || {}) : n.to;
@@ -764,7 +766,7 @@ async function download(id, fileId) {
     if (d.data) parts.push(dec(d.data));
     else for (let st = 0; st < d.size; st += d.chunk) { busy(`ファイルを受信中…（${Math.floor(st / d.size * 100)}%）`); parts.push(dec((await call("fileChunk", { id, fileId, start: st })).data)); }
   } finally { unbusy(); }
-  const url = URL.createObjectURL(new Blob(parts, { type: d.mime }));
+  const url = URL.createObjectURL(new Blob(parts, { type: /html|svg|xml|javascript/i.test(d.mime) ? "application/octet-stream" : d.mime }));
   const a = document.createElement("a"); a.href = url; a.download = d.name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }

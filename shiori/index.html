@@ -582,6 +582,8 @@ const S = {
   view: "home", pageId: null, q: "", fCat: "", fTag: "", fMonth: "", sort: "updated", form: null
 };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// onclick="…('値')" の中に入れる文字列用（HTMLとして戻されたあとにJSの文字列を抜け出さないよう、先に \ と ' をエスケープする）
+const jq = s => esc(String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"));
 const fmt = ms => ms ? new Date(ms).toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 const ago = ms => { if (!ms) return ""; const d = (Date.now() - ms) / 1000; if (d < 60) return "たった今"; if (d < 3600) return Math.floor(d / 60) + "分前"; if (d < 86400) return Math.floor(d / 3600) + "時間前"; if (d < 86400 * 30) return Math.floor(d / 86400) + "日前"; return new Date(ms).toLocaleDateString("ja-JP"); };
 const val = id => document.getElementById(id)?.value ?? "";
@@ -714,7 +716,7 @@ async function download(id, fileId) {
     if (d.data) parts.push(dec(d.data));
     else for (let st = 0; st < d.size; st += d.chunk) { busy(`ファイルを受信中…（${Math.floor(st / d.size * 100)}%）`); parts.push(dec((await call("fileChunk", { id, fileId, start: st })).data)); }
   } finally { unbusy(); }
-  const url = URL.createObjectURL(new Blob(parts, { type: d.mime }));
+  const url = URL.createObjectURL(new Blob(parts, { type: /html|svg|xml|javascript/i.test(d.mime) ? "application/octet-stream" : d.mime }));
   const a = document.createElement("a"); a.href = url; a.download = d.name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
@@ -836,7 +838,7 @@ function filtered() {
 function allView() {
   const l = filtered(), tags = allTags();
   return `<div class="toolbar2"><input id="q" type="search" value="${esc(S.q)}" placeholder="タイトル・本文・タグで探す" aria-label="探す" oninput="App.search(this.value)">
-      <div class="seg" role="group" aria-label="分類"><button class="${!S.fCat ? "on" : ""}" onclick="App.f('fCat','')">すべて</button>${S.cats.map(c => `<button class="${S.fCat === c ? "on" : ""}" onclick="App.f('fCat','${esc(c)}')">${esc(c)}</button>`).join("")}</div></div>
+      <div class="seg" role="group" aria-label="分類"><button class="${!S.fCat ? "on" : ""}" onclick="App.f('fCat','')">すべて</button>${S.cats.map(c => `<button class="${S.fCat === c ? "on" : ""}" onclick="App.f('fCat','${jq(c)}')">${esc(c)}</button>`).join("")}</div></div>
     <div class="toolbar2">${tags.length ? `<select aria-label="タグ" onchange="App.f('fTag',this.value)"><option value="">タグ：すべて</option>${tags.map(t => `<option ${S.fTag === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>` : ""}
       <select aria-label="時期" onchange="App.f('fMonth',this.value)"><option value="">時期：すべて</option>${MONTHS.map(m => `<option value="${m}" ${String(S.fMonth) === String(m) ? "selected" : ""}>${m}月</option>`).join("")}</select>
       <select aria-label="並び順" onchange="App.f('sort',this.value)"><option value="updated" ${S.sort === "updated" ? "selected" : ""}>更新が新しい順</option><option value="title" ${S.sort === "title" ? "selected" : ""}>タイトル順</option><option value="month" ${S.sort === "month" ? "selected" : ""}>時期の順（4月から）</option></select>
@@ -853,16 +855,16 @@ function pageView() {
       <div class="pm"><span>最終更新 ${esc(p.updatedByName)}（${fmt(p.updatedAt)}）</span><span>作成 ${esc(p.createdByName)}</span>${t.length ? `<span>チェック ${t.filter(x => x.done).length}/${t.length}</span>` : ""}</div>
       <div class="ptools">${tpl ? `<button class="btn sm primary" onclick="App.go('#/new?from=${esc(p.id)}')">このテンプレートで新しく作る</button>` : ""}
         <button class="btn sm ${tpl ? "" : "primary"}" onclick="App.go('#/edit/${esc(p.id)}')">編集する</button>
-        <button class="btn sm" onclick="App.history('${esc(p.id)}')">履歴</button>
-        <button class="btn sm" onclick="App.pin('${esc(p.id)}',${!p.pinned})">${p.pinned ? "ピン留めを外す" : "ピン留め"}</button>
-        <button class="btn sm" onclick="App.copyLink('${esc(p.id)}')">リンクをコピー</button>
-        ${!tpl ? `<button class="btn sm" onclick="App.dup('${esc(p.id)}')">複製して来年用に</button>` : ""}
+        <button class="btn sm" onclick="App.history('${jq(p.id)}')">履歴</button>
+        <button class="btn sm" onclick="App.pin('${jq(p.id)}',${!p.pinned})">${p.pinned ? "ピン留めを外す" : "ピン留め"}</button>
+        <button class="btn sm" onclick="App.copyLink('${jq(p.id)}')">リンクをコピー</button>
+        ${!tpl ? `<button class="btn sm" onclick="App.dup('${jq(p.id)}')">複製して来年用に</button>` : ""}
         <button class="btn sm" onclick="print()">印刷</button>
-        ${t.some(x => x.done) ? `<button class="btn sm" onclick="App.resetChecks('${esc(p.id)}')">チェックを全部外す</button>` : ""}
-        ${canDel(p) ? `<button class="btn sm ng" onclick="App.del('${esc(p.id)}')">削除</button>` : ""}</div></div>
+        ${t.some(x => x.done) ? `<button class="btn sm" onclick="App.resetChecks('${jq(p.id)}')">チェックを全部外す</button>` : ""}
+        ${canDel(p) ? `<button class="btn sm ng" onclick="App.del('${jq(p.id)}')">削除</button>` : ""}</div></div>
     <div class="paper">${heads.length >= 3 ? `<nav class="toc" aria-label="目次">${heads.filter(h => h.lv <= 3).map(h => `<a href="javascript:void 0" onclick="document.getElementById('${h.id}').scrollIntoView({behavior:'smooth'})">${esc(h.t.replace(/\*\*/g, ""))}</a>`).join("")}</nav>` : ""}
       <div class="doc" onchange="App.check(event)">${html || `<p class="muted">本文はまだありません。「編集する」から書いてください。</p>`}</div>
-      <div class="aside">${p.files.length ? `<h3>添付ファイル（${p.files.length}）</h3><div class="flist">${p.files.map(f => `<div class="fitem"><span class="fn">${esc(f.name)}</span><span class="fs">${size(f.size)}</span><button class="btn sm" onclick="App.dl('${esc(p.id)}','${esc(f.id)}')">ダウンロード</button></div>`).join("")}</div>` : ""}
+      <div class="aside">${p.files.length ? `<h3>添付ファイル（${p.files.length}）</h3><div class="flist">${p.files.map(f => `<div class="fitem"><span class="fn">${esc(f.name)}</span><span class="fs">${size(f.size)}</span><button class="btn sm" onclick="App.dl('${jq(p.id)}','${jq(f.id)}')">ダウンロード</button></div>`).join("")}</div>` : ""}
         ${p.links.length ? `<h3>リンク</h3><div class="flist">${p.links.map(l => `<div class="fitem"><a class="fn" href="${esc(l.u)}" target="_blank" rel="noopener">${esc(l.t)}</a></div>`).join("")}</div>` : ""}
         ${bl.length ? `<h3>このページにリンクしているページ</h3><div class="inline" style="flex-wrap:wrap">${bl.map(x => `<a class="btn sm" href="#/p/${esc(x.id)}">${esc(x.title)}</a>`).join("")}</div>` : ""}</div></div>`;
 }
@@ -891,7 +893,7 @@ function editView() {
       <label>時期（何月にやるか）</label><div class="mgrid" role="group" aria-label="時期">${MONTHS.map(m => `<button type="button" class="${f.months.includes(m) ? "on" : ""}" aria-pressed="${f.months.includes(m)}" onclick="App.mon(${m},this)">${m}月</button>`).join("")}</div>
       <label>リンク</label><div id="e-links">${f.links.map((l, i) => linkRow(l, i)).join("")}</div><button type="button" class="btn sm" onclick="App.addLink()">＋ リンクを追加</button>
       <label>添付ファイル（1件100MBまで）</label>
-      <div class="flist">${(p ? p.files : []).map(x => `<div class="fitem ${f.keepFiles.includes(x.id) ? "" : "off"}"><span class="fn">${esc(x.name)}</span><span class="fs">${size(x.size)}</span><button type="button" class="btn sm" onclick="App.keepFile('${esc(x.id)}')">${f.keepFiles.includes(x.id) ? "外す" : "戻す"}</button></div>`).join("")}
+      <div class="flist">${(p ? p.files : []).map(x => `<div class="fitem ${f.keepFiles.includes(x.id) ? "" : "off"}"><span class="fn">${esc(x.name)}</span><span class="fs">${size(x.size)}</span><button type="button" class="btn sm" onclick="App.keepFile('${jq(x.id)}')">${f.keepFiles.includes(x.id) ? "外す" : "戻す"}</button></div>`).join("")}
         ${f.newFiles.map((x, i) => `<div class="fitem"><span class="fn">${esc(x.name)}</span><span class="fs">${size(x.size)}・新規</span><button type="button" class="btn sm" onclick="App.dropNew(${i})">外す</button></div>`).join("")}</div>
       <input type="file" multiple onchange="App.addFiles(this)" style="margin-top:6px" aria-label="ファイルを添付">
       ${f.id ? `<label for="e-note">変更のメモ（任意・履歴に残ります）</label><input id="e-note" value="${esc(f.note)}" placeholder="例：2026年度の反省を追加" maxlength="100">` : ""}
@@ -963,13 +965,13 @@ function histRender(sel) {
     <div>${revs.map((x, i) => `<div class="rev ${i === sel ? "on" : ""}" onclick="App.histSel(${i})"><div><b>第${x.rev}版</b>　${esc(x.byName)}${x.note ? `<div class="sub">${esc(x.note)}</div>` : ""}</div><span class="sub">${fmt(x.at)}</span></div>`).slice(0, 30).join("")}</div>
     <div class="dsec" style="margin-top:18px"><div class="toolbar" style="margin-bottom:8px"><b>第${r.rev}版での変更</b><span class="sub">${prev ? `第${prev.rev}版から ${changed} 行` : "最初の版"}${r.title !== (prev || r).title ? `・タイトル「${esc(prev.title)}」→「${esc(r.title)}」` : ""}</span></div>
       <div class="diff">${d.map(x => `<div class="${x.k}">${esc(x.t) || "&nbsp;"}</div>`).join("")}</div>
-      ${sel > 0 ? `<div class="actions"><button class="btn primary" onclick="App.restore('${esc(p.id)}',${r.rev})">この版（第${r.rev}版）に戻す</button></div><p class="muted" style="font-size:12px">戻しても、いまの内容は履歴に残ります。</p>` : `<p class="muted" style="font-size:12.5px;margin-top:10px">これがいまの内容です。</p>`}</div>`);
+      ${sel > 0 ? `<div class="actions"><button class="btn primary" onclick="App.restore('${jq(p.id)}',${r.rev})">この版（第${r.rev}版）に戻す</button></div><p class="muted" style="font-size:12px">戻しても、いまの内容は履歴に残ります。</p>` : `<p class="muted" style="font-size:12.5px;margin-top:10px">これがいまの内容です。</p>`}</div>`);
 }
 
 // ---------- ごみ箱・管理 ----------
 function trashView() {
   return `<div class="card"><p class="muted" style="margin:0 0 10px;font-size:13px">削除したページはここから戻せます。${S.me.admin ? "" : "表示されるのは、あなたが作ったページだけです。"}</p>
-    ${S.trash.length ? `<table class="wide"><thead><tr><th>タイトル</th><th>分類</th><th>削除した人</th><th></th></tr></thead><tbody>${S.trash.map(t => `<tr><td><b>${esc(t.title)}</b></td><td><span class="cat k-${esc(t.category)}">${esc(t.category)}</span></td><td>${esc(t.updatedByName)}<div class="sub">${fmt(t.updatedAt)}</div></td><td style="text-align:right"><button class="btn sm" onclick="App.undel('${esc(t.id)}')">戻す</button></td></tr>`).join("")}</tbody></table>` : `<div class="empty">ごみ箱は空です</div>`}</div>`;
+    ${S.trash.length ? `<table class="wide"><thead><tr><th>タイトル</th><th>分類</th><th>削除した人</th><th></th></tr></thead><tbody>${S.trash.map(t => `<tr><td><b>${esc(t.title)}</b></td><td><span class="cat k-${esc(t.category)}">${esc(t.category)}</span></td><td>${esc(t.updatedByName)}<div class="sub">${fmt(t.updatedAt)}</div></td><td style="text-align:right"><button class="btn sm" onclick="App.undel('${jq(t.id)}')">戻す</button></td></tr>`).join("")}</tbody></table>` : `<div class="empty">ごみ箱は空です</div>`}</div>`;
 }
 function adminView() {
   const opts = sel => Object.entries(S.roles).map(([k, v]) => `<option value="${k}" ${sel === k ? "selected" : ""}>${v}</option>`).join("");
@@ -980,8 +982,8 @@ function adminView() {
     <div class="actions"><button class="btn primary" onclick="App.addUser()">追加</button></div>
     <table style="margin-top:12px"><thead><tr><th>表示名</th><th>メール</th><th>役割</th><th></th></tr></thead><tbody>
     ${S.users.map(u => `<tr><td>${u.type === "group" ? `<span class="badge b-withdrawn">グループ</span>` : (u.name ? esc(u.name) : `<span class="muted">未ログイン</span>`)}</td><td>${esc(u.email)}</td>
-      <td><select onchange="App.setRole('${esc(u.email)}',this.value)" style="max-width:130px">${opts(u.role)}</select></td>
-      <td style="text-align:right">${u.email === S.me.email ? "" : `<button class="btn sm ng" onclick="App.delUser('${esc(u.email)}')">削除</button>`}</td></tr>`).join("")}</tbody></table></div>
+      <td><select onchange="App.setRole('${jq(u.email)}',this.value)" style="max-width:130px">${opts(u.role)}</select></td>
+      <td style="text-align:right">${u.email === S.me.email ? "" : `<button class="btn sm ng" onclick="App.delUser('${jq(u.email)}')">削除</button>`}</td></tr>`).join("")}</tbody></table></div>
   <div class="card"><h2>データ管理</h2><p class="muted" style="margin:0;font-size:13px">毎週月曜3時に自動でバックアップします（ドライブの「学生自治会アプリ／SHIORI（引き継ぎ資料）」）。添付ファイルも同じフォルダの「添付ファイル」に保存されています。</p>
     <p style="font-size:13px">最終バックアップ：${S.lastBackup ? fmt(S.lastBackup) : "まだありません"}</p><div class="inline"><button class="btn sm" onclick="App.backup()">今すぐバックアップ</button><button class="btn sm" onclick="App.exportMd()">全ページをテキストで書き出す</button></div></div>
   <div class="card"><h2>操作の記録</h2>${S.audit.length ? `<table class="wide"><thead><tr><th>日時</th><th>操作した人</th><th>操作</th><th>内容</th></tr></thead><tbody>

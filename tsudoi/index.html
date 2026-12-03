@@ -565,6 +565,8 @@ const SYM = { schedule: { o: "○", t: "△", x: "×" }, attend: { o: "出席", 
 const S = { token: null, me: null, events: [], people: [], users: [], audit: [], lastBackup: null, tab: "todo", form: null, editId: null, draft: {} };
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// onclick="…('値')" の中に入れる文字列用（HTMLとして戻されたあとにJSの文字列を抜け出さないよう、先に \ と ' をエスケープする）
+const jq = s => esc(String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"));
 const fmt = ms => ms ? new Date(ms).toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 const val = id => document.getElementById(id)?.value ?? "";
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -656,7 +658,7 @@ function cards(list, empty) {
     const mine = e.answers[S.me.email], tg = targetsOf(e), done = tg.filter(x => e.answers[x]).length;
     const fixed = e.fixed && e.options.find(o => o.id === e.fixed);
     const st = fixed ? `<span class="pill fix">決定：${esc(optLabel(fixed))}</span>` : !e.accepting ? `<span class="pill">受付終了</span>` : e.isTarget && !mine ? `<span class="pill need">未回答</span>` : e.isTarget ? `<span class="pill done">回答済み</span>` : "";
-    return `<div class="ev" onclick="App.open('${esc(e.id)}')"><div class="m">${e.kind === "attend" ? "出欠確認" : "日程調整"}　${esc(e.createdByName)}</div>
+    return `<div class="ev" onclick="App.open('${jq(e.id)}')"><div class="m">${e.kind === "attend" ? "出欠確認" : "日程調整"}　${esc(e.createdByName)}</div>
       <div class="t">${esc(e.title)}</div>
       <div class="m">${e.kind === "attend" ? esc(optLabel(e.options[0])) : `候補 ${e.options.length}件`}${e.place ? `　${esc(e.place)}` : ""}</div>
       <div class="m">${e.deadline ? `回答期限 ${md(e.deadline)}　` : ""}回答 ${done}/${tg.length}人</div>
@@ -689,9 +691,9 @@ function formView() {
     <div class="grid2"><div><label for="f-deadline">回答期限（任意）</label><input type="datetime-local" step="60" id="f-deadline" value="${esc(dlInput(f.deadline))}"><p class="muted" style="font-size:12px;margin:4px 0 0">分単位で指定できます。この時刻を過ぎると回答を受け付けません。</p></div><div></div></div>
     <label>答えてもらう人</label>
     <label class="allbox"><input type="checkbox" ${f.all ? "checked" : ""} onchange="App.setAll(this.checked)">TSUDOI に登録された全員</label>
-    ${f.all ? "" : `<div class="pchips">${f.targets.length ? f.targets.map(e => `<span class="pchip">${esc(nameOf(e))}<button type="button" aria-label="${esc(nameOf(e))}を外す" onclick="App.pick('${esc(e)}',false)">×</button></span>`).join("") : `<span class="muted" style="font-size:13px">まだ選んでいません</span>`}</div>
+    ${f.all ? "" : `<div class="pchips">${f.targets.length ? f.targets.map(e => `<span class="pchip">${esc(nameOf(e))}<button type="button" aria-label="${esc(nameOf(e))}を外す" onclick="App.pick('${jq(e)}',false)">×</button></span>`).join("") : `<span class="muted" style="font-size:13px">まだ選んでいません</span>`}</div>
       <input placeholder="名前かメールを入力すると候補が出ます" id="f-pq" data-suggest="pick" data-suggest-src="targets" data-suggest-pick="targets" autocomplete="off" style="margin-bottom:8px">
-      <details><summary class="muted" style="font-size:13px;cursor:pointer;margin-bottom:6px">一覧から選ぶ</summary><div class="picker">${people.map(p => `<label><input type="checkbox" ${f.targets.includes(p.email) ? "checked" : ""} onchange="App.pick('${esc(p.email)}',this.checked)"><span>${p.name ? esc(p.name) : `<span class="muted">（名前未登録）</span>`} <span class="muted" style="font-size:12px">${esc(p.email)}</span></span></label>`).join("")}</div></details>
+      <details><summary class="muted" style="font-size:13px;cursor:pointer;margin-bottom:6px">一覧から選ぶ</summary><div class="picker">${people.map(p => `<label><input type="checkbox" ${f.targets.includes(p.email) ? "checked" : ""} onchange="App.pick('${jq(p.email)}',this.checked)"><span>${p.name ? esc(p.name) : `<span class="muted">（名前未登録）</span>`} <span class="muted" style="font-size:12px">${esc(p.email)}</span></span></label>`).join("")}</div></details>
       <p class="muted" style="font-size:12px;margin:6px 0 0">${f.targets.length}人を選択中</p>`}
     <label class="allbox"><input type="checkbox" ${f.guest ? "checked" : ""} onchange="App.setGuest(this.checked)">外部の人も回答できるようにする（ログイン不要のリンクを発行）</label>
     ${f.guest ? `<p class="muted" style="font-size:12px;margin:-4px 0 8px 30px">リンクを開いた人は、名前（と所属）を入れて回答できます。外部の人には、ほかの人の名前は見えず、候補ごとの人数だけが見えます。</p>` : ""}
@@ -707,8 +709,8 @@ function usersView() {
     <div class="actions"><button class="btn primary" onclick="App.addUser()">追加</button></div>
     <table style="margin-top:12px"><thead><tr><th>表示名</th><th>メール</th><th>役職</th><th></th></tr></thead><tbody>
     ${S.users.map(u => `<tr><td>${u.type === "group" ? `<span class="badge b-withdrawn">グループ</span>` : (u.name ? esc(u.name) : `<span class="muted">未ログイン</span>`)}</td><td>${esc(u.email)}</td>
-      <td><select onchange="App.setRole('${esc(u.email)}',this.value)" style="max-width:130px">${opts(u.role)}</select></td>
-      <td style="text-align:right">${u.email === S.me.email ? "" : `<button class="btn sm ng" onclick="App.delUser('${esc(u.email)}')">削除</button>`}</td></tr>`).join("")}</tbody></table></div>`;
+      <td><select onchange="App.setRole('${jq(u.email)}',this.value)" style="max-width:130px">${opts(u.role)}</select></td>
+      <td style="text-align:right">${u.email === S.me.email ? "" : `<button class="btn sm ng" onclick="App.delUser('${jq(u.email)}')">削除</button>`}</td></tr>`).join("")}</tbody></table></div>`;
 }
 function dataView() {
   return `<div class="card"><h2>データ管理</h2><p class="muted" style="margin:0;font-size:13px">毎週月曜3時に自動でバックアップします。回答期限の24時間前を切ると、まだ答えていない人へお知らせメールが1回届きます。</p>
@@ -735,7 +737,7 @@ function openEvent(id) {
   const best = Math.max(0, ...e.options.map(score));
   const fixed = (e.fixed && e.options.find(o => o.id === e.fixed)) || (e.kind === "attend" ? e.options[0] : null);
   const cnt = (o, m) => answered.filter(k => e.answers[k].a[o.id] === m).length;
-  const markBtns = o => `<div class="mk">${["o", "t", "x"].map(m => `<button class="${m} ${e.kind === "attend" ? "w" : ""} ${mine.a[o.id] === m ? "on" : ""}" onclick="App.mark('${eid}','${esc(o.id)}','${m}')" aria-label="${sym[m]}">${sym[m]}</button>`).join("")}</div>`;
+  const markBtns = o => `<div class="mk">${["o", "t", "x"].map(m => `<button class="${m} ${e.kind === "attend" ? "w" : ""} ${mine.a[o.id] === m ? "on" : ""}" onclick="App.mark('${eid}','${jq(o.id)}','${m}')" aria-label="${sym[m]}">${sym[m]}</button>`).join("")}</div>`;
   closeModal();
   const m = document.createElement("div"); m.className = "modal-bg"; m.id = "modal";
   m.onclick = ev => { if (ev.target === m) m.remove(); };
@@ -754,7 +756,7 @@ function openEvent(id) {
     <div class="res"><table><thead><tr><th>名前</th>${e.options.map(o => `<th class="${o.id === e.fixed ? "fixc" : !e.fixed && e.kind !== "attend" && best && score(o) === best ? "best" : ""}">${esc(optLabel(o))}</th>`).join("")}<th style="text-align:left">コメント</th></tr></thead><tbody>
       ${answered.map(k => { const a = e.answers[k]; return `<tr><td>${esc(a.name || nameOf(k))}${a.guest ? ` <span class="pill" style="font-weight:500">外部${a.org ? "・" + esc(a.org) : ""}</span>` : ""}</td>${e.options.map(o => `<td class="sym-${a.a[o.id] || ""}">${a.a[o.id] ? sym[a.a[o.id]] : "—"}</td>`).join("")}<td style="text-align:left;white-space:normal;min-width:120px">${esc(a.comment)}</td></tr>`; }).join("") || `<tr><td colspan="${e.options.length + 2}" class="muted" style="text-align:center">まだ回答はありません</td></tr>`}
       </tbody><tfoot><tr><td>集計</td>${e.options.map(o => `<td style="font-size:12px">${sym.o} ${cnt(o, "o")}　${sym.t} ${cnt(o, "t")}　${sym.x} ${cnt(o, "x")}</td>`).join("")}<td></td></tr>
-      ${manage && e.kind !== "attend" ? `<tr><td></td>${e.options.map(o => `<td>${o.id === e.fixed ? `<span class="pill fix">決定</span>` : `<button class="btn sm" onclick="App.fix('${eid}','${esc(o.id)}')">この日に決定</button>`}</td>`).join("")}<td></td></tr>` : ""}</tfoot></table></div>
+      ${manage && e.kind !== "attend" ? `<tr><td></td>${e.options.map(o => `<td>${o.id === e.fixed ? `<span class="pill fix">決定</span>` : `<button class="btn sm" onclick="App.fix('${eid}','${jq(o.id)}')">この日に決定</button>`}</td>`).join("")}<td></td></tr>` : ""}</tfoot></table></div>
     ${left.length ? `<label>まだ答えていない人（${left.length}人）</label><div style="font-size:13.5px">${left.map(x => esc(nameOf(x))).join("、")}</div>` : ""}
     <div class="actions" style="margin-top:20px">${manage ? `${left.length && e.status !== "fixed" ? `<button class="btn" onclick="App.remind('${eid}')">答えていない人にメールで催促</button>` : ""}
       ${e.status === "open" ? `<button class="btn warn" onclick="App.status('${eid}',false)">受付を終了</button>` : `<button class="btn" onclick="App.status('${eid}',true)">受付を再開</button>`}
@@ -856,7 +858,7 @@ function renderGuest() {
       ${G.done ? `<div class="note" style="background:#EAF6EF;margin-top:12px"><b>回答を受け付けました。</b>このブラウザから開き直せば、あとで回答を直せます。</div>` : ""}
       ${e.accepting ? `<label>${e.mine || G.done ? "あなたの回答（変更できます）" : "あなたの回答"}</label>
         <div class="ans">${e.options.map(o => `<div class="row"><span class="lab">${esc(optLabel(o))}<div class="muted" style="font-size:11.5px;font-weight:400">${sym.o} ${e.counts[o.id].o}　${sym.t} ${e.counts[o.id].t}　${sym.x} ${e.counts[o.id].x}</div></span>
-          <div class="mk">${["o", "t", "x"].map(m => `<button class="${m} ${e.kind === "attend" ? "w" : ""} ${G.a[o.id] === m ? "on" : ""}" onclick="App.gmark('${esc(o.id)}','${m}')" aria-label="${sym[m]}">${sym[m]}</button>`).join("")}</div></div>`).join("")}</div>
+          <div class="mk">${["o", "t", "x"].map(m => `<button class="${m} ${e.kind === "attend" ? "w" : ""} ${G.a[o.id] === m ? "on" : ""}" onclick="App.gmark('${jq(o.id)}','${m}')" aria-label="${sym[m]}">${sym[m]}</button>`).join("")}</div></div>`).join("")}</div>
         <div class="grid2"><div><label for="g-name">お名前<span class="req">*</span></label><input id="g-name" value="${esc(G.name)}" oninput="App.gset('name',this.value)" autocomplete="name"></div>
         <div><label for="g-org">所属（任意）</label><input id="g-org" value="${esc(G.org)}" oninput="App.gset('org',this.value)" placeholder="例：〇〇サークル"></div></div>
         <label for="g-c">コメント（任意）</label><input id="g-c" value="${esc(G.comment)}" oninput="App.gset('comment',this.value)">

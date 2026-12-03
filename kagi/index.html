@@ -513,6 +513,8 @@ const OWNER = "30l0044.ngu@gmail.com";
 const $app = document.getElementById("app");
 const S = { token: null, me: null, data: {}, err: {}, q: "" };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// onclick="…('値')" の中に入れる文字列用（HTMLとして戻されたあとにJSの文字列を抜け出さないよう、先に \ と ' をエスケープする）
+const jq = s => esc(String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"));
 const val = id => document.getElementById(id)?.value ?? "";
 function toast(m) { document.querySelectorAll(".toast.tmsg").forEach(x => x.remove()); const t = document.createElement("div"); t.className = "toast tmsg"; t.setAttribute("role", "status"); t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 4200); }
 function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch { return null; } }
@@ -602,7 +604,7 @@ function people() {
 const roleSelect = (a, p) => {
   const cur = p ? p.roles[a.key] || "" : "";
   const locked = !isAdminIn(a.key) || (p && p.email === OWNER);
-  return `<select ${p ? `onchange="App.change('${a.key}','${esc(p.email)}',this)"` : `id="n-${a.key}"`} class="${cur ? "" : "none"}" ${locked ? "disabled" : ""} aria-label="${a.name}の役職">
+  return `<select ${p ? `onchange="App.change('${a.key}','${jq(p.email)}',this)"` : `id="n-${a.key}"`} class="${cur ? "" : "none"}" ${locked ? "disabled" : ""} aria-label="${a.name}の役職">
     <option value="">—（使わない）</option>${Object.entries(a.roles).map(([k, v]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${v}</option>`).join("")}</select>`;
 };
 function render() {
@@ -629,7 +631,7 @@ function render() {
         ${list.length ? `<div class="mxwrap"><table class="mx"><thead><tr><th>名前・メール</th>${head}<th></th></tr></thead><tbody>
         ${list.map(p => `<tr><td class="who" title="${esc(p.email)}">${p.type === "group" ? `<b><span class="badge b-withdrawn">グループ</span></b>` : `<b>${p.name ? esc(p.name) : `<span class="muted">未ログイン</span>`}</b>`}<div class="sub">${esc(p.email)}</div></td>
           ${APPS.map(a => `<td>${roleSelect(a, p)}</td>`).join("")}
-          <td style="text-align:right;white-space:nowrap">${p.email === OWNER ? `<span class="sub">システム管理者</span>` : `<button class="btn sm ng" onclick="App.removeAll('${esc(p.email)}')">すべて外す</button>`}</td></tr>`).join("")}
+          <td style="text-align:right;white-space:nowrap">${p.email === OWNER ? `<span class="sub">システム管理者</span>` : `<button class="btn sm ng" onclick="App.removeAll('${jq(p.email)}')">すべて外す</button>`}</td></tr>`).join("")}
         </tbody></table></div><p class="mxhint">表は横にスクロールできます（名前の列は固定）。</p>` : `<div class="empty">該当する人はいません</div>`}</div>
       <div class="card"><h2>役職でできること</h2><table><tbody>
         <tr><td style="width:110px"><b>HANKO</b></td><td class="sub">一般：申請・取下げ　／　会計担当・委員長：承認・差戻し・却下（2人の承認で承認済）、会計担当は精算も</td></tr>

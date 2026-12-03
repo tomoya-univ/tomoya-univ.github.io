@@ -555,6 +555,8 @@ const KLABEL = { org: "団体", contact: "連絡先", deal: "協賛", act: "や�
 const STAGE_ORDER = ["lead", "asked", "review", "won", "lost"];
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// onclick="…('値')" の中に入れる文字列用（HTMLとして戻されたあとにJSの文字列を抜け出さないよう、先に \ と ' をエスケープする）
+const jq = s => esc(String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"));
 const fmt = ms => ms ? new Date(ms).toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 const val = id => document.getElementById(id)?.value ?? "";
 const pad = n => String(n).padStart(2, "0");
@@ -710,7 +712,7 @@ function orgsView() {
     .sort((a, b) => (a.kana || a.name).localeCompare(b.kana || b.name, "ja"));
   return `${filterBar()}<div class="card" style="padding:8px 14px">${list.length ? `<table class="list wide"><thead><tr><th>団体</th><th>区分</th><th class="hide-sm">担当</th><th class="hide-sm">最後のやり取り</th><th>協賛</th></tr></thead><tbody>
     ${list.map(o => { const la = lastAct(o.id), ds = S.deals.filter(d => d.orgId === o.id && ["asked", "review"].includes(d.stage));
-      return `<tr onclick="App.openOrg('${esc(o.id)}')" tabindex="0" onkeydown="if(event.key==='Enter')App.openOrg('${esc(o.id)}')"><td><b>${esc(o.name)}</b>${o.archived ? ` <span class="muted" style="font-size:12px">（しまった）</span>` : ""}<div class="sub">${esc([o.sub, o.tags].filter(Boolean).join("　"))}</div></td><td>${catTag(o.cat)}</td><td class="hide-sm">${esc(nameOf(o.owner))}</td><td class="hide-sm">${la ? `${md(la.at)}<div class="sub">${esc(la.summary)}</div>` : `<span class="muted">—</span>`}</td><td>${ds.length ? `${ds.length}件進行中` : ""}</td></tr>`; }).join("")}</tbody></table>`
+      return `<tr onclick="App.openOrg('${jq(o.id)}')" tabindex="0" onkeydown="if(event.key==='Enter')App.openOrg('${jq(o.id)}')"><td><b>${esc(o.name)}</b>${o.archived ? ` <span class="muted" style="font-size:12px">（しまった）</span>` : ""}<div class="sub">${esc([o.sub, o.tags].filter(Boolean).join("　"))}</div></td><td>${catTag(o.cat)}</td><td class="hide-sm">${esc(nameOf(o.owner))}</td><td class="hide-sm">${la ? `${md(la.at)}<div class="sub">${esc(la.summary)}</div>` : `<span class="muted">—</span>`}</td><td>${ds.length ? `${ds.length}件進行中` : ""}</td></tr>`; }).join("")}</tbody></table>`
     : `<div class="empty">${S.orgs.length ? "条件に合う団体はありません" : "まだ団体が登録されていません"}<br><br><button class="btn primary" onclick="App.new('org')">団体を追加</button></div>`}</div>`;
 }
 function contactsView() {
@@ -718,7 +720,7 @@ function contactsView() {
   const list = S.contacts.filter(c => (S.showArchived || !c.archived) && (!S.cat || c.cat === S.cat) && hit(q, c.name, c.kana, c.title, c.dept, org(c.orgId)?.name, c.email))
     .sort((a, b) => (a.kana || a.name).localeCompare(b.kana || b.name, "ja"));
   return `${filterBar()}<div class="card" style="padding:8px 14px">${list.length ? `<table class="list wide"><thead><tr><th>氏名</th><th>団体・所属</th><th class="hide-sm">連絡先</th><th class="hide-sm">担当</th></tr></thead><tbody>
-    ${list.map(c => `<tr onclick="App.openContact('${esc(c.id)}')" tabindex="0" onkeydown="if(event.key==='Enter')App.openContact('${esc(c.id)}')"><td><b>${esc(c.name)}</b>${c.archived ? ` <span class="muted" style="font-size:12px">（しまった）</span>` : ""}<div class="sub">${esc([c.title, c.dept].filter(Boolean).join("　"))}</div></td>
+    ${list.map(c => `<tr onclick="App.openContact('${jq(c.id)}')" tabindex="0" onkeydown="if(event.key==='Enter')App.openContact('${jq(c.id)}')"><td><b>${esc(c.name)}</b>${c.archived ? ` <span class="muted" style="font-size:12px">（しまった）</span>` : ""}<div class="sub">${esc([c.title, c.dept].filter(Boolean).join("　"))}</div></td>
       <td>${c.orgId ? esc(org(c.orgId)?.name || "") : `<span class="muted">個人</span>`}<div class="sub">${catTag(c.cat)}${c.gradYear ? `　${esc(c.gradYear)}卒` : ""}</div></td>
       <td class="hide-sm">${esc(c.email)}<div class="sub">${esc(c.phone)}</div></td><td class="hide-sm">${esc(nameOf(c.owner))}</td></tr>`).join("")}</tbody></table>`
     : `<div class="empty">${S.contacts.length ? "条件に合う連絡先はありません" : "まだ連絡先が登録されていません"}<br><br><button class="btn primary" onclick="App.new('contact')">連絡先を追加</button></div>`}</div>`;
@@ -738,19 +740,19 @@ function dealsView() {
     <div class="board">${STAGE_ORDER.map(st => { const ds = list.filter(d => d.stage === st).sort((a, b) => b.updatedAt - a.updatedAt);
       return `<section class="col" aria-label="${esc(S.stages[st])}"><h3><span>${stageTag(st)} <span class="muted" style="font-weight:500">${ds.length}</span></span><span class="sum money">${ds.some(d => d.amount) ? yen(ds.reduce((s, d) => s + d.amount, 0)) : ""}</span></h3>
         ${ds.map(d => { const i = STAGE_ORDER.indexOf(st);
-          return `<div class="dcard" onclick="App.openDeal('${esc(d.id)}')"><div class="o">${esc(org(d.orgId)?.name || "")}</div><div class="t">${esc(d.title)}</div>
+          return `<div class="dcard" onclick="App.openDeal('${jq(d.id)}')"><div class="o">${esc(org(d.orgId)?.name || "")}</div><div class="t">${esc(d.title)}</div>
             <div class="a">${d.amount ? `<span class="money">${yen(d.amount)}</span>` : ""}${d.kind !== "cash" ? `<span class="muted" style="font-size:12px">${d.amount ? "＋" : ""}${esc(d.goods || S.dealKinds[d.kind])}</span>` : ""}</div>
             <div class="o">${d.owner ? "担当 " + esc(nameOf(d.owner)) : ""}${d.expected && !["won", "lost"].includes(st) ? `　${md(d.expected)}ごろ` : ""}${st === "won" ? (d.thanks ? "　お礼状 済" : `　<span class="due-today">お礼状 まだ</span>`) : ""}</div>
-            <div class="mv">${i > 0 ? `<button onclick="event.stopPropagation();App.stage('${esc(d.id)}','${STAGE_ORDER[i - 1]}')" aria-label="${esc(S.stages[STAGE_ORDER[i - 1]])}に戻す">← ${esc(S.stages[STAGE_ORDER[i - 1]])}</button>` : "<span></span>"}${i < 4 ? `<button onclick="event.stopPropagation();App.stage('${esc(d.id)}','${STAGE_ORDER[i + 1]}')" aria-label="${esc(S.stages[STAGE_ORDER[i + 1]])}に進める">${esc(S.stages[STAGE_ORDER[i + 1]])} →</button>` : ""}</div></div>`; }).join("")}
+            <div class="mv">${i > 0 ? `<button onclick="event.stopPropagation();App.stage('${jq(d.id)}','${STAGE_ORDER[i - 1]}')" aria-label="${esc(S.stages[STAGE_ORDER[i - 1]])}に戻す">← ${esc(S.stages[STAGE_ORDER[i - 1]])}</button>` : "<span></span>"}${i < 4 ? `<button onclick="event.stopPropagation();App.stage('${jq(d.id)}','${STAGE_ORDER[i + 1]}')" aria-label="${esc(S.stages[STAGE_ORDER[i + 1]])}に進める">${esc(S.stages[STAGE_ORDER[i + 1]])} →</button>` : ""}</div></div>`; }).join("")}
         <button class="btn sm" style="background:transparent;border-style:dashed" onclick="App.new('deal',{stage:'${st}'})">＋ 追加</button></section>`; }).join("")}</div>`;
 }
 
 // ---------- 対応予定 ----------
 function taskRow(t) {
   const o = org(t.orgId), c = contact(t.contactId);
-  return `<div class="task ${t.done ? "done" : ""}"><input type="checkbox" ${t.done ? "checked" : ""} onchange="App.done('${esc(t.id)}',this.checked)" aria-label="${esc(t.title)}を完了にする">
-    <div class="b"><div class="t" onclick="App.edit('task','${esc(t.id)}')">${esc(t.title)}</div>
-    <div class="m"><span class="${t.done ? "" : dueClass(t.due)}">${t.done ? "完了 " + fmt(t.doneAt) : dueText(t.due)}</span>${o ? `　<a href="#" onclick="event.preventDefault();App.openOrg('${esc(o.id)}')">${esc(o.name)}</a>` : ""}${c ? `　${esc(c.name)}さん` : ""}${t.assignee !== S.me.email ? `　担当 ${esc(nameOf(t.assignee))}` : ""}</div></div></div>`;
+  return `<div class="task ${t.done ? "done" : ""}"><input type="checkbox" ${t.done ? "checked" : ""} onchange="App.done('${jq(t.id)}',this.checked)" aria-label="${esc(t.title)}を完了にする">
+    <div class="b"><div class="t" onclick="App.edit('task','${jq(t.id)}')">${esc(t.title)}</div>
+    <div class="m"><span class="${t.done ? "" : dueClass(t.due)}">${t.done ? "完了 " + fmt(t.doneAt) : dueText(t.due)}</span>${o ? `　<a href="#" onclick="event.preventDefault();App.openOrg('${jq(o.id)}')">${esc(o.name)}</a>` : ""}${c ? `　${esc(c.name)}さん` : ""}${t.assignee !== S.me.email ? `　担当 ${esc(nameOf(t.assignee))}` : ""}</div></div></div>`;
 }
 function tasksView() {
   const list = S.tasks.filter(t => (S.taskWho === "all" || t.assignee === S.me.email) && t.done === S.taskDone);
@@ -767,8 +769,8 @@ function tasksView() {
 // ---------- やり取りの記録 ----------
 function actList(list, showOrg) {
   return `<ul class="tl">${list.map(a => { const o = org(a.orgId), c = contact(a.contactId), d = deal(a.dealId);
-    return `<li><div class="when">${md(a.at)}　${esc(S.actTypes[a.type] || "")}　${esc(a.byName || nameOf(a.by))}${showOrg && o ? `　<a href="#" onclick="event.preventDefault();App.openOrg('${esc(o.id)}')">${esc(o.name)}</a>` : ""}${c ? `　${esc(c.name)}さん` : ""}${d ? `　［${esc(d.title)}］` : ""}
-      ${a.createdBy === S.me.email || S.me.role === "admin" ? `<a href="#" style="margin-left:6px" onclick="event.preventDefault();App.edit('act','${esc(a.id)}')">直す</a>` : ""}</div>
+    return `<li><div class="when">${md(a.at)}　${esc(S.actTypes[a.type] || "")}　${esc(a.byName || nameOf(a.by))}${showOrg && o ? `　<a href="#" onclick="event.preventDefault();App.openOrg('${jq(o.id)}')">${esc(o.name)}</a>` : ""}${c ? `　${esc(c.name)}さん` : ""}${d ? `　［${esc(d.title)}］` : ""}
+      ${a.createdBy === S.me.email || S.me.role === "admin" ? `<a href="#" style="margin-left:6px" onclick="event.preventDefault();App.edit('act','${jq(a.id)}')">直す</a>` : ""}</div>
       <div class="what">${esc(a.summary)}</div>${a.detail ? `<div class="det">${esc(a.detail)}</div>` : ""}</li>`; }).join("")}</ul>`;
 }
 
@@ -791,43 +793,43 @@ function openOrg(id) {
   const cs = S.contacts.filter(c => c.orgId === id && (!c.archived || S.showArchived)), ds = S.deals.filter(d => d.orgId === id).sort((a, b) => b.updatedAt - a.updatedAt);
   const as = S.acts.filter(a => a.orgId === id), ts = S.tasks.filter(t => t.orgId === id && !t.done);
   const admin = S.me.role === "admin";
-  sheet(`${head("org", o.name, `${catTag(o.cat)}${o.archived ? ` <span class="muted">（しまった団体）</span>` : ""}`, `<button class="btn sm" onclick="App.edit('org','${esc(id)}')">編集</button>`)}
+  sheet(`${head("org", o.name, `${catTag(o.cat)}${o.archived ? ` <span class="muted">（しまった団体）</span>` : ""}`, `<button class="btn sm" onclick="App.edit('org','${jq(id)}')">編集</button>`)}
     ${dl([["業種・部署", esc(o.sub)], ["よみがな", esc(o.kana)], ["住所", esc(o.address)], ["電話", o.phone ? `<a href="tel:${esc(o.phone.replace(/[^\d+]/g, ""))}">${esc(o.phone)}</a>` : ""], ["メール", o.email ? `<a href="mailto:${esc(o.email)}">${esc(o.email)}</a>` : ""], ["ホームページ", o.url ? link(/^https?:/.test(o.url) ? o.url : "https://" + o.url, o.url) : ""], ["自治会の担当", esc(nameOf(o.owner))], ["タグ", esc(o.tags)], ["メモ", o.note ? `<div style="white-space:pre-wrap">${esc(o.note)}</div>` : ""]])}
-    <div class="dsec"><h3>連絡先（${cs.length}）<button class="btn sm" onclick="App.new('contact',{orgId:'${esc(id)}'})">＋ 追加</button></h3>
-      ${cs.length ? `<div class="mini">${cs.map(c => `<div class="it" onclick="App.openContact('${esc(c.id)}')"><div><b>${esc(c.name)}</b>${c.title ? `　<span class="sub">${esc(c.title)}</span>` : ""}<div class="sub">${esc([c.email, c.phone].filter(Boolean).join("　"))}</div></div><span class="sub">›</span></div>`).join("")}</div>` : `<p class="muted" style="font-size:13px;margin:0">まだ登録されていません</p>`}</div>
-    <div class="dsec"><h3>協賛（${ds.length}）<button class="btn sm" onclick="App.new('deal',{orgId:'${esc(id)}'})">＋ 追加</button></h3>
-      ${ds.length ? `<div class="mini">${ds.map(d => `<div class="it" onclick="App.openDeal('${esc(d.id)}')"><div><b>${esc(d.title)}</b><div class="sub">${d.fy}年度${d.event ? "　" + esc(d.event) : ""}</div></div><div style="text-align:right">${stageTag(d.stage)}<div class="sub money">${d.amount ? yen(d.amount) : ""}</div></div></div>`).join("")}</div>` : `<p class="muted" style="font-size:13px;margin:0">まだありません</p>`}</div>
-    <div class="dsec"><h3>対応予定（${ts.length}）<button class="btn sm" onclick="App.new('task',{orgId:'${esc(id)}'})">＋ 追加</button></h3>
+    <div class="dsec"><h3>連絡先（${cs.length}）<button class="btn sm" onclick="App.new('contact',{orgId:'${jq(id)}'})">＋ 追加</button></h3>
+      ${cs.length ? `<div class="mini">${cs.map(c => `<div class="it" onclick="App.openContact('${jq(c.id)}')"><div><b>${esc(c.name)}</b>${c.title ? `　<span class="sub">${esc(c.title)}</span>` : ""}<div class="sub">${esc([c.email, c.phone].filter(Boolean).join("　"))}</div></div><span class="sub">›</span></div>`).join("")}</div>` : `<p class="muted" style="font-size:13px;margin:0">まだ登録されていません</p>`}</div>
+    <div class="dsec"><h3>協賛（${ds.length}）<button class="btn sm" onclick="App.new('deal',{orgId:'${jq(id)}'})">＋ 追加</button></h3>
+      ${ds.length ? `<div class="mini">${ds.map(d => `<div class="it" onclick="App.openDeal('${jq(d.id)}')"><div><b>${esc(d.title)}</b><div class="sub">${d.fy}年度${d.event ? "　" + esc(d.event) : ""}</div></div><div style="text-align:right">${stageTag(d.stage)}<div class="sub money">${d.amount ? yen(d.amount) : ""}</div></div></div>`).join("")}</div>` : `<p class="muted" style="font-size:13px;margin:0">まだありません</p>`}</div>
+    <div class="dsec"><h3>対応予定（${ts.length}）<button class="btn sm" onclick="App.new('task',{orgId:'${jq(id)}'})">＋ 追加</button></h3>
       ${ts.length ? `<div class="tasks">${ts.map(taskRow).join("")}</div>` : `<p class="muted" style="font-size:13px;margin:0">いまはありません</p>`}</div>
-    <div class="dsec"><h3>やり取りの記録（${as.length}）<button class="btn sm primary" onclick="App.new('act',{orgId:'${esc(id)}'})">＋ 記録する</button></h3>
+    <div class="dsec"><h3>やり取りの記録（${as.length}）<button class="btn sm primary" onclick="App.new('act',{orgId:'${jq(id)}'})">＋ 記録する</button></h3>
       ${as.length ? actList(as, false) : `<p class="muted" style="font-size:13px;margin:0">まだ記録はありません</p>`}</div>
     <div class="actions" style="margin-top:26px;justify-content:flex-start">
-      <button class="btn sm" onclick="App.archive('org','${esc(id)}',${!o.archived})">${o.archived ? "一覧に戻す" : "しまう（一覧に出さない）"}</button>
-      ${admin ? `<button class="btn sm ng" onclick="App.del('org','${esc(id)}')">削除</button>` : ""}</div>`);
+      <button class="btn sm" onclick="App.archive('org','${jq(id)}',${!o.archived})">${o.archived ? "一覧に戻す" : "しまう（一覧に出さない）"}</button>
+      ${admin ? `<button class="btn sm ng" onclick="App.del('org','${jq(id)}')">削除</button>` : ""}</div>`);
 }
 function openContact(id) {
   const c = contact(id); if (!c) return; S.view = ["contact", id];
   const o = org(c.orgId), as = S.acts.filter(a => a.contactId === id), ds = S.deals.filter(d => d.contactId === id), ts = S.tasks.filter(t => t.contactId === id && !t.done);
   const canDel = c.createdBy === S.me.email || S.me.role === "admin";
-  sheet(`${head("contact", c.name, `${catTag(c.cat)} ${o ? `<a href="#" onclick="event.preventDefault();App.openOrg('${esc(o.id)}')">${esc(o.name)}</a>` : ""}`, `<button class="btn sm" onclick="App.edit('contact','${esc(id)}')">編集</button>`)}
+  sheet(`${head("contact", c.name, `${catTag(c.cat)} ${o ? `<a href="#" onclick="event.preventDefault();App.openOrg('${jq(o.id)}')">${esc(o.name)}</a>` : ""}`, `<button class="btn sm" onclick="App.edit('contact','${jq(id)}')">編集</button>`)}
     ${dl([["よみがな", esc(c.kana)], ["役職", esc(c.title)], ["部署", esc(c.dept)], ["メール", c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ""], ["電話", c.phone ? `<a href="tel:${esc(c.phone.replace(/[^\d+]/g, ""))}">${esc(c.phone)}</a>` : ""], ["卒業年度", esc(c.gradYear)], ["自治会の担当", esc(nameOf(c.owner))], ["メモ", c.note ? `<div style="white-space:pre-wrap">${esc(c.note)}</div>` : ""]])}
-    ${ds.length ? `<div class="dsec"><h3>協賛（${ds.length}）</h3><div class="mini">${ds.map(d => `<div class="it" onclick="App.openDeal('${esc(d.id)}')"><div><b>${esc(d.title)}</b><div class="sub">${d.fy}年度</div></div>${stageTag(d.stage)}</div>`).join("")}</div></div>` : ""}
-    <div class="dsec"><h3>対応予定（${ts.length}）<button class="btn sm" onclick="App.new('task',{orgId:'${esc(c.orgId)}',contactId:'${esc(id)}'})">＋ 追加</button></h3>${ts.length ? `<div class="tasks">${ts.map(taskRow).join("")}</div>` : `<p class="muted" style="font-size:13px;margin:0">いまはありません</p>`}</div>
-    <div class="dsec"><h3>やり取りの記録（${as.length}）<button class="btn sm primary" onclick="App.new('act',{orgId:'${esc(c.orgId)}',contactId:'${esc(id)}'})">＋ 記録する</button></h3>${as.length ? actList(as, false) : `<p class="muted" style="font-size:13px;margin:0">まだ記録はありません</p>`}</div>
-    <div class="actions" style="margin-top:26px;justify-content:flex-start"><button class="btn sm" onclick="App.archive('contact','${esc(id)}',${!c.archived})">${c.archived ? "一覧に戻す" : "しまう（異動・退職など）"}</button>
-      ${canDel ? `<button class="btn sm ng" onclick="App.del('contact','${esc(id)}')">削除</button>` : ""}</div>`);
+    ${ds.length ? `<div class="dsec"><h3>協賛（${ds.length}）</h3><div class="mini">${ds.map(d => `<div class="it" onclick="App.openDeal('${jq(d.id)}')"><div><b>${esc(d.title)}</b><div class="sub">${d.fy}年度</div></div>${stageTag(d.stage)}</div>`).join("")}</div></div>` : ""}
+    <div class="dsec"><h3>対応予定（${ts.length}）<button class="btn sm" onclick="App.new('task',{orgId:'${jq(c.orgId)}',contactId:'${jq(id)}'})">＋ 追加</button></h3>${ts.length ? `<div class="tasks">${ts.map(taskRow).join("")}</div>` : `<p class="muted" style="font-size:13px;margin:0">いまはありません</p>`}</div>
+    <div class="dsec"><h3>やり取りの記録（${as.length}）<button class="btn sm primary" onclick="App.new('act',{orgId:'${jq(c.orgId)}',contactId:'${jq(id)}'})">＋ 記録する</button></h3>${as.length ? actList(as, false) : `<p class="muted" style="font-size:13px;margin:0">まだ記録はありません</p>`}</div>
+    <div class="actions" style="margin-top:26px;justify-content:flex-start"><button class="btn sm" onclick="App.archive('contact','${jq(id)}',${!c.archived})">${c.archived ? "一覧に戻す" : "しまう（異動・退職など）"}</button>
+      ${canDel ? `<button class="btn sm ng" onclick="App.del('contact','${jq(id)}')">削除</button>` : ""}</div>`);
 }
 function openDeal(id) {
   const d = deal(id); if (!d) return; S.view = ["deal", id];
   const o = org(d.orgId), c = contact(d.contactId), as = S.acts.filter(a => a.dealId === id), ts = S.tasks.filter(t => t.dealId === id && !t.done);
   const canDel = d.createdBy === S.me.email || S.me.role === "admin";
-  sheet(`${head("deal", d.title, `${stageTag(d.stage)} <a href="#" onclick="event.preventDefault();App.openOrg('${esc(o?.id || "")}')">${esc(o?.name || "")}</a>`, `<button class="btn sm" onclick="App.edit('deal','${esc(id)}')">編集</button>`)}
-    <label>段階</label><div class="seg" role="group" aria-label="段階">${STAGE_ORDER.map(s => `<button class="${d.stage === s ? "on" : ""}" onclick="App.stage('${esc(id)}','${s}')">${esc(S.stages[s])}</button>`).join("")}</div>
-    ${d.stage === "won" ? `<label class="inline" style="gap:8px;margin-top:12px;font-weight:500;color:var(--ink)"><input type="checkbox" style="width:auto;margin:0" ${d.thanks ? "checked" : ""} onchange="App.thanks('${esc(id)}',this.checked)">お礼状を送った</label>` : ""}
-    ${dl([["金額", d.amount ? `<b class="money">${yen(d.amount)}</b>` : ""], ["種類", esc(S.dealKinds[d.kind])], ["物品の内容", esc(d.goods)], ["対象の企画", esc(d.event)], ["先方の担当", c ? `<a href="#" onclick="event.preventDefault();App.openContact('${esc(c.id)}')">${esc(c.name)}</a>` : ""], ["自治会の担当", esc(nameOf(d.owner))], ["決定の見込み", d.expected ? ymdFull(d.expected) : ""], ["決まった日", d.closedAt ? fmt(d.closedAt) : ""], ["年度", d.fy + "年度"], ["メモ", d.note ? `<div style="white-space:pre-wrap">${esc(d.note)}</div>` : ""]])}
-    <div class="dsec"><h3>対応予定（${ts.length}）<button class="btn sm" onclick="App.new('task',{orgId:'${esc(d.orgId)}',contactId:'${esc(d.contactId)}',dealId:'${esc(id)}'})">＋ 追加</button></h3>${ts.length ? `<div class="tasks">${ts.map(taskRow).join("")}</div>` : `<p class="muted" style="font-size:13px;margin:0">いまはありません</p>`}</div>
-    <div class="dsec"><h3>やり取りの記録（${as.length}）<button class="btn sm primary" onclick="App.new('act',{orgId:'${esc(d.orgId)}',contactId:'${esc(d.contactId)}',dealId:'${esc(id)}'})">＋ 記録する</button></h3>${as.length ? actList(as, false) : `<p class="muted" style="font-size:13px;margin:0">まだ記録はありません</p>`}</div>
-    ${canDel ? `<div class="actions" style="margin-top:26px;justify-content:flex-start"><button class="btn sm ng" onclick="App.del('deal','${esc(id)}')">削除</button></div>` : ""}`);
+  sheet(`${head("deal", d.title, `${stageTag(d.stage)} <a href="#" onclick="event.preventDefault();App.openOrg('${jq(o?.id || "")}')">${esc(o?.name || "")}</a>`, `<button class="btn sm" onclick="App.edit('deal','${jq(id)}')">編集</button>`)}
+    <label>段階</label><div class="seg" role="group" aria-label="段階">${STAGE_ORDER.map(s => `<button class="${d.stage === s ? "on" : ""}" onclick="App.stage('${jq(id)}','${s}')">${esc(S.stages[s])}</button>`).join("")}</div>
+    ${d.stage === "won" ? `<label class="inline" style="gap:8px;margin-top:12px;font-weight:500;color:var(--ink)"><input type="checkbox" style="width:auto;margin:0" ${d.thanks ? "checked" : ""} onchange="App.thanks('${jq(id)}',this.checked)">お礼状を送った</label>` : ""}
+    ${dl([["金額", d.amount ? `<b class="money">${yen(d.amount)}</b>` : ""], ["種類", esc(S.dealKinds[d.kind])], ["物品の内容", esc(d.goods)], ["対象の企画", esc(d.event)], ["先方の担当", c ? `<a href="#" onclick="event.preventDefault();App.openContact('${jq(c.id)}')">${esc(c.name)}</a>` : ""], ["自治会の担当", esc(nameOf(d.owner))], ["決定の見込み", d.expected ? ymdFull(d.expected) : ""], ["決まった日", d.closedAt ? fmt(d.closedAt) : ""], ["年度", d.fy + "年度"], ["メモ", d.note ? `<div style="white-space:pre-wrap">${esc(d.note)}</div>` : ""]])}
+    <div class="dsec"><h3>対応予定（${ts.length}）<button class="btn sm" onclick="App.new('task',{orgId:'${jq(d.orgId)}',contactId:'${jq(d.contactId)}',dealId:'${jq(id)}'})">＋ 追加</button></h3>${ts.length ? `<div class="tasks">${ts.map(taskRow).join("")}</div>` : `<p class="muted" style="font-size:13px;margin:0">いまはありません</p>`}</div>
+    <div class="dsec"><h3>やり取りの記録（${as.length}）<button class="btn sm primary" onclick="App.new('act',{orgId:'${jq(d.orgId)}',contactId:'${jq(d.contactId)}',dealId:'${jq(id)}'})">＋ 記録する</button></h3>${as.length ? actList(as, false) : `<p class="muted" style="font-size:13px;margin:0">まだ記録はありません</p>`}</div>
+    ${canDel ? `<div class="actions" style="margin-top:26px;justify-content:flex-start"><button class="btn sm ng" onclick="App.del('deal','${jq(id)}')">削除</button></div>` : ""}`);
 }
 const reopen = () => { const v = S.view; if (!v) return; ({ org: openOrg, contact: openContact, deal: openDeal })[v[0]]?.(v[1]); };
 
@@ -897,7 +899,7 @@ function renderForm() {
   sheet(`<div class="inline" style="justify-content:space-between"><span class="muted" style="font-size:13px">${f.id ? "編集" : "新しく追加"}</span><button class="btn sm" onclick="App.cancel()">やめる</button></div>
     <h2 class="title">${KLABEL[k]}${f.id ? "を編集" : "を追加"}</h2>
     <form id="form" onsubmit="event.preventDefault();App.save()" oninput="App.fin(event)" onchange="App.fin(event)">${body}
-      <div class="actions" style="margin-top:22px">${canDel ? `<button type="button" class="btn ng" style="margin-right:auto" onclick="App.del('${k}','${esc(f.id)}')">削除</button>` : ""}<button type="button" class="btn" onclick="App.cancel()">やめる</button><button type="submit" class="btn primary">保存する</button></div>
+      <div class="actions" style="margin-top:22px">${canDel ? `<button type="button" class="btn ng" style="margin-right:auto" onclick="App.del('${k}','${jq(f.id)}')">削除</button>` : ""}<button type="button" class="btn" onclick="App.cancel()">やめる</button><button type="submit" class="btn primary">保存する</button></div>
       <p class="muted" style="font-size:12px;text-align:right;margin:8px 0 0">入力中の内容は、この端末に自動で一時保存されます</p></form>`);
   const first = document.querySelector("#form input:not([type=hidden]), #form select, #form textarea");
   if (first && !f.id) first.focus({ preventScroll: true });
@@ -920,8 +922,8 @@ function adminView() {
     <div class="actions"><button class="btn primary" onclick="App.addUser()">追加</button></div>
     <table style="margin-top:12px"><thead><tr><th>表示名</th><th>メール</th><th>役職</th><th></th></tr></thead><tbody>
     ${S.users.map(u => `<tr><td>${u.type === "group" ? `<span class="badge b-withdrawn">グループ</span>` : (u.name ? esc(u.name) : `<span class="muted">未ログイン</span>`)}</td><td>${esc(u.email)}</td>
-      <td><select onchange="App.setRole('${esc(u.email)}',this.value)" style="max-width:130px">${opts(u.role)}</select></td>
-      <td style="text-align:right">${u.email === S.me.email ? "" : `<button class="btn sm ng" onclick="App.delUser('${esc(u.email)}')">削除</button>`}</td></tr>`).join("")}</tbody></table></div>
+      <td><select onchange="App.setRole('${jq(u.email)}',this.value)" style="max-width:130px">${opts(u.role)}</select></td>
+      <td style="text-align:right">${u.email === S.me.email ? "" : `<button class="btn sm ng" onclick="App.delUser('${jq(u.email)}')">削除</button>`}</td></tr>`).join("")}</tbody></table></div>
   <div class="card"><h2>一括登録</h2>
     <p class="muted" style="margin:0;font-size:13px">名刺の一覧や過去の協賛先リストを、表計算ソフトからコピーして貼り付けると、団体と連絡先をまとめて登録できます。1行目に見出しを入れてください（使える見出し：<b>団体名・区分・業種・住所・団体電話・ホームページ・姓・名・せい・めい・役職・部署・メール・電話・卒業年度・メモ</b>。姓と名が1つの列（「氏名」「よみがな」）のときは、間の空白で分けます）。区分は「協賛」「学内」「外部」「OB」のどれかの言葉が入っていれば判別します。同じ団体名の行は1つの団体にまとめます。</p>
     <textarea id="imp" style="min-height:120px;margin-top:10px;font-family:ui-monospace,monospace;font-size:12.5px" placeholder="団体名	区分	氏名	役職	メール&#10;株式会社〇〇	協賛	山田 太郎	広報部長	yamada@example.com"></textarea>

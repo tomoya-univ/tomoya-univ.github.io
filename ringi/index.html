@@ -504,6 +504,8 @@ const S = { token: null, me: null, users: [], reqs: [], budgets: [], categories:
 const isClosed = y => S.closedYears.includes(Number(y));
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// onclick="…('値')" の中に入れる文字列用（HTMLとして戻されたあとにJSの文字列を抜け出さないよう、先に \ と ' をエスケープする）
+const jq = s => esc(String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"));
 const yen = n => (n === null || n === undefined || n === "") ? "—" : "¥" + Number(n).toLocaleString("ja-JP");
 const fmt = ms => ms ? new Date(ms).toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 const fmtD = ms => ms ? new Date(ms).toLocaleDateString("ja-JP") : "";
@@ -700,7 +702,7 @@ function badge(r) {
 function table(list) {
   if (!list.length) return `<div class="empty">該当する申請はありません</div>`;
   return `<table><thead><tr><th class="hide-sm">申請番号</th><th>件名</th><th class="hide-sm">申請者</th><th class="num">金額</th><th>状態</th><th class="hide-sm">申請日</th></tr></thead><tbody>
-  ${list.map(r => `<tr class="row" onclick="App.open('${esc(r.id)}')"><td class="hide-sm">${esc(r.no)}</td>
+  ${list.map(r => `<tr class="row" onclick="App.open('${jq(r.id)}')"><td class="hide-sm">${esc(r.no)}</td>
     <td><span style="font-weight:500">${esc(r.title)}</span>${r.attachments?.length ? `<span class="clip">添付${r.attachments.length}</span>` : ""}${dueTag(r)}<div class="sub">${esc(r.category)}／${r.fiscalYear}年度${isClosed(r.fiscalYear) ? `<span class="lock">締め済</span>` : ""}</div></td>
     <td class="hide-sm" style="white-space:nowrap">${esc(r.applicantName)}</td><td class="num">${yen(r.amount)}${r.actualAmount != null ? `<div class="sub">実額 ${yen(r.actualAmount)}</div>` : ""}</td><td>${badge(r)}</td>
     <td class="hide-sm">${fmtD(r.createdAt)}</td></tr>`).join("")}</tbody></table>`;
@@ -822,8 +824,8 @@ function usersView() {
     <p class="muted" style="margin-top:0;font-size:12px">一般：申請・取下げ　／　会計担当・委員長：申請・取下げ・承認・差戻し・却下（会計担当は精算も）　／　個人登録の役職はグループより優先されます</p>
     <table><thead><tr><th>表示名</th><th>メール</th><th>役職</th><th></th></tr></thead><tbody>
     ${S.users.map(u => `<tr><td>${u.type === "group" ? `<span class="badge b-withdrawn">グループ</span>` : (u.name ? esc(u.name) : `<span class="muted">未ログイン</span>`)}</td><td>${esc(u.email)}</td>
-    <td><select onchange="App.setRole('${esc(u.email)}',this.value)" style="max-width:130px">${opts(u.role)}</select></td>
-    <td style="text-align:right">${u.email === S.me.email ? `<span class="muted" style="font-size:12px">管理者</span>` : `<button class="btn sm ng" onclick="App.delUser('${esc(u.email)}')">削除</button>`}</td></tr>`).join("")}
+    <td><select onchange="App.setRole('${jq(u.email)}',this.value)" style="max-width:130px">${opts(u.role)}</select></td>
+    <td style="text-align:right">${u.email === S.me.email ? `<span class="muted" style="font-size:12px">管理者</span>` : `<button class="btn sm ng" onclick="App.delUser('${jq(u.email)}')">削除</button>`}</td></tr>`).join("")}
     </tbody></table></div>`;
 }
 
@@ -882,7 +884,7 @@ function openDetail(id, fresh) {
       : `<div class="stamp wait"><span class="role">${ROLES[k]}</span><span class="who">${r.status === "pending" ? "承認待ち" : "—"}</span></div>`;
   }).join("")}</div>`;
   const files = (r.attachments || []).map(a => `<div class="file"><span class="tag ${a.kind === "receipt" ? "receipt" : ""}">${a.kind === "receipt" ? "領収書" : "添付"}</span>
-    <a href="#" onclick="App.dl('${rid}','${esc(a.id)}');return false">${esc(a.name)}</a><span class="muted">${kb(a.size)}・${esc(a.by)}</span></div>`).join("");
+    <a href="#" onclick="App.dl('${rid}','${jq(a.id)}');return false">${esc(a.name)}</a><span class="muted">${kb(a.size)}・${esc(a.by)}</span></div>`).join("");
 
   let budgetNote = "";
   if (canManage() && r.status === "pending") {
@@ -1122,7 +1124,7 @@ async function download(id, fileId) {
       parts.push(dec((await call("fileChunk", { id, fileId, start: st })).data));
     }
   } finally { unbusy(); }
-  const url = URL.createObjectURL(new Blob(parts, { type: d.mime }));
+  const url = URL.createObjectURL(new Blob(parts, { type: /html|svg|xml|javascript/i.test(d.mime) ? "application/octet-stream" : d.mime }));
   const a = document.createElement("a"); a.href = url; a.download = d.name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }

@@ -557,6 +557,8 @@ const S = {
   tab: "home", fy: null, q: "", fType: "", fAcc: "", fCat: "", fProj: "", showVoid: false, form: null, budgetDraft: null
 };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// onclick="…('値')" の中に入れる文字列用（HTMLとして戻されたあとにJSの文字列を抜け出さないよう、先に \ と ' をエスケープする）
+const jq = s => esc(String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"));
 const fmt = ms => ms ? new Date(ms).toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 const val = id => document.getElementById(id)?.value ?? "";
 const pad = n => String(n).padStart(2, "0");
@@ -709,12 +711,12 @@ function homeView() {
       <div class="stat"><div class="k">${fy}年度の収支</div><div class="v money" style="color:${inc - exp < 0 ? "var(--shu)" : "inherit"}">${inc - exp < 0 ? "−" : ""}${num(Math.abs(inc - exp))}<small>円</small></div><div class="k">前年度からの繰越 ${yen(carryIn(fy))}</div></div>
       <div class="stat"><div class="k">支出予算の執行率</div><div class="v">${bIn ? Math.round(exp / bIn * 100) : "—"}<small>${bIn ? "%" : ""}</small></div><div class="k">${bIn ? `予算 ${yen(bIn)}` : `<a href="#" onclick="event.preventDefault();App.go('budget')">予算を入れる</a>`}</div></div>
     </div>
-    ${sp.length ? `<div class="card"><h2 style="margin-top:0">入金待ちの協賛（TSUNAGU で決定）</h2><div class="mini">${sp.map(s => `<div class="it" style="cursor:default"><div><b>${esc(s.org)}</b>　${esc(s.title)}<div class="sub">${s.event ? esc(s.event) + "・" : ""}${s.fy}年度</div></div><div class="inline"><b class="money">${yen(s.amount)}</b><button class="btn sm primary" onclick="App.sponsor('${esc(s.id)}')">入金を記録</button></div></div>`).join("")}</div></div>` : ""}
+    ${sp.length ? `<div class="card"><h2 style="margin-top:0">入金待ちの協賛（TSUNAGU で決定）</h2><div class="mini">${sp.map(s => `<div class="it" style="cursor:default"><div><b>${esc(s.org)}</b>　${esc(s.title)}<div class="sub">${s.event ? esc(s.event) + "・" : ""}${s.fy}年度</div></div><div class="inline"><b class="money">${yen(s.amount)}</b><button class="btn sm primary" onclick="App.sponsor('${jq(s.id)}')">入金を記録</button></div></div>`).join("")}</div></div>` : ""}
     <div class="card"><h2 style="margin-top:0">口座の残高</h2><table class="wide"><thead><tr><th>口座</th><th style="text-align:right">いまの残高</th><th class="hide-sm">最後に照合した日</th><th></th></tr></thead><tbody>
       ${accs.map(a => { const r = lastRecon(a), diff = r ? r.balance - balance(a, r.date) : 0;
         return `<tr><td><b>${esc(a.name)}</b><div class="sub muted" style="font-size:12px">${a.kind === "bank" ? "銀行口座" : "現金"}</div></td><td style="text-align:right" class="money"><b>${yen(balance(a, today()))}</b></td>
           <td class="hide-sm">${r ? `${md(r.date)}　${diff ? `<span class="due-over">帳簿と ${yen(Math.abs(diff))} ${diff > 0 ? "多い" : "少ない"}</span>` : `<span style="color:var(--ok)">一致</span>`}` : `<span class="muted">まだ</span>`}</td>
-          <td style="text-align:right"><button class="btn sm" onclick="App.recon('${esc(a.id)}')">残高を照合</button></td></tr>`; }).join("")}</tbody></table></div>
+          <td style="text-align:right"><button class="btn sm" onclick="App.recon('${jq(a.id)}')">残高を照合</button></td></tr>`; }).join("")}</tbody></table></div>
     <div class="card"><div class="toolbar"><h2 style="margin:0">最近の記録</h2><button class="btn sm" onclick="App.go('book')">出納帳を開く</button></div>${recent.length ? entryTable(recent, false) : `<div class="empty">まだ記録はありません。「＋ 記録する」から入れてください。${S.links.hanko ? "HANKO で精算済みになった稟議は自動で入ります。" : ""}</div>`}</div>`;
 }
 
@@ -728,7 +730,7 @@ function entryTable(list, running) {
       const outAmt = e.type === "expense" || (e.type === "transfer" && one && e.accountId === one.id) ? e.amount : 0;
       if (one && !e.void) bal += delta(e, one.id);
       const src = e.source === "hanko" ? `<span class="tag s-asked">HANKO</span> ` : e.source === "tsunagu" ? `<span class="tag c-alumni">TSUNAGU</span> ` : "";
-      return `<tr class="${e.void ? "void" : ""}" onclick="App.edit('${esc(e.id)}')" tabindex="0" onkeydown="if(event.key==='Enter')App.edit('${esc(e.id)}')"><td style="white-space:nowrap">${md(e.date)}</td>
+      return `<tr class="${e.void ? "void" : ""}" onclick="App.edit('${jq(e.id)}')" tabindex="0" onkeydown="if(event.key==='Enter')App.edit('${jq(e.id)}')"><td style="white-space:nowrap">${md(e.date)}</td>
         <td>${e.type === "transfer" ? `<span class="tag s-lead">振替</span>` : `<span class="tag ${e.type === "income" ? "t-in" : "t-out"}">${esc(e.category)}</span>`}</td>
         <td>${src}${esc(e.counterparty || (e.type === "transfer" ? `${acc(e.accountId)?.name || ""} → ${acc(e.toAccountId)?.name || ""}` : ""))}${e.project ? ` <span class="sub">［${esc(e.project)}］</span>` : ""}<div class="sub">${esc(e.memo.split("\n")[0])}</div></td>
         <td class="hide-sm">${esc(e.type === "transfer" ? `${acc(e.accountId)?.name || ""}→${acc(e.toAccountId)?.name || ""}` : acc(e.accountId)?.name || "")}</td>
@@ -786,7 +788,7 @@ function projView() {
   return `<div class="toolbar2">${fySelect(false)}${S.links.tane ? "" : `<span class="muted" style="font-size:13px">TANE と連携すると、承認済みの企画と企画書の予算が並びます</span>`}</div>
     <div class="card" style="padding:8px 14px">${ps.length ? `<table class="list wide"><thead><tr><th>企画</th><th style="text-align:right">企画書の予算</th><th style="text-align:right">収入</th><th style="text-align:right">支出</th><th style="text-align:right">収支</th><th>予算に対する支出</th></tr></thead><tbody>
       ${ps.map(p => { const r = p.budget ? Math.round(p.exp / p.budget * 100) : null;
-        return `<tr onclick="App.byProj('${esc(p.key)}')"><td><b>${esc(p.title)}</b><div class="sub">${p.tane ? `TANE ${esc(p.no || "")}` : "企画名で記録"}・${p.n}件</div></td><td style="text-align:right" class="money">${p.budget ? num(p.budget) : ""}</td><td style="text-align:right" class="money">${num(p.inc)}</td><td style="text-align:right" class="money">${num(p.exp)}</td>
+        return `<tr onclick="App.byProj('${jq(p.key)}')"><td><b>${esc(p.title)}</b><div class="sub">${p.tane ? `TANE ${esc(p.no || "")}` : "企画名で記録"}・${p.n}件</div></td><td style="text-align:right" class="money">${p.budget ? num(p.budget) : ""}</td><td style="text-align:right" class="money">${num(p.inc)}</td><td style="text-align:right" class="money">${num(p.exp)}</td>
           <td style="text-align:right" class="money">${p.inc - p.exp < 0 ? `<span class="due-over">−${num(p.exp - p.inc)}</span>` : num(p.inc - p.exp)}</td><td style="min-width:120px">${r === null ? "" : `<div class="bar"><i style="width:${Math.min(100, r)}%;background:${r > 100 ? "var(--shu)" : "var(--ai)"}"></i></div><span class="sub" style="font-size:12px">${r}%</span>`}</td></tr>`; }).join("")}</tbody></table>`
       : `<div class="empty">この年度はまだ企画ごとの記録がありません。記録するときに「企画」を選ぶと、ここで企画ごとに集計されます。</div>`}</div>
     ${noProj ? `<p class="muted" style="font-size:12.5px;margin:8px 4px">企画を選んでいない支出：${yen(noProj)}（運営費など）</p>` : ""}`;
@@ -836,7 +838,7 @@ function setupView() {
       <table class="wide"><thead><tr><th>口座</th><th style="text-align:right">開始残高</th><th class="hide-sm">使い始めた日</th><th style="text-align:right">いまの残高</th><th></th></tr></thead><tbody>
       ${S.accounts.map(a => `<tr><td><b>${esc(a.name)}</b>${a.archived ? ` <span class="muted" style="font-size:12px">（使っていない）</span>` : ""}<div class="sub muted" style="font-size:12px">${a.kind === "bank" ? "銀行口座" : "現金"}${a.note ? "・" + esc(a.note) : ""}</div></td>
         <td style="text-align:right" class="money">${num(a.opening)}</td><td class="hide-sm">${a.openingDate ? md(a.openingDate) : `<span class="muted">最初から</span>`}</td><td style="text-align:right" class="money"><b>${num(balance(a, today()))}</b></td>
-        <td style="text-align:right;white-space:nowrap"><button class="btn sm" onclick="App.recon('${esc(a.id)}')">照合</button> <button class="btn sm" onclick="App.accForm('${esc(a.id)}')">編集</button></td></tr>`).join("")}</tbody></table>
+        <td style="text-align:right;white-space:nowrap"><button class="btn sm" onclick="App.recon('${jq(a.id)}')">照合</button> <button class="btn sm" onclick="App.accForm('${jq(a.id)}')">編集</button></td></tr>`).join("")}</tbody></table>
       <p class="muted" style="font-size:12px;margin:8px 0 0">開始残高は、SOROBAN を使い始めた日の残高です。前の年度から引き継いだお金は、開始残高に入れてください。</p></div>
     <div class="grid2" style="gap:16px">${["income", "expense"].map(t => `<div class="card" style="margin:0"><h2 style="margin-top:0">${S.types[t]}の科目</h2>
       <div id="cat-${t}" class="rows">${S.cats[t].map((n, i) => `<div class="inline catrow" style="gap:6px"><input value="${esc(n)}" data-from="${esc(n)}" aria-label="科目名"><button class="x" title="上へ" aria-label="上へ" onclick="App.catMove('${t}',${i},-1)">↑</button><button class="x" title="削除" aria-label="${esc(n)}を削除" onclick="App.catDel('${t}',${i})">×</button></div>`).join("")}</div>
@@ -862,8 +864,8 @@ function adminView() {
     <div class="actions"><button class="btn primary" onclick="App.addUser()">追加</button></div>
     <table style="margin-top:12px"><thead><tr><th>表示名</th><th>メール</th><th>役職</th><th></th></tr></thead><tbody>
     ${S.users.map(u => `<tr><td>${u.type === "group" ? `<span class="badge b-withdrawn">グループ</span>` : (u.name ? esc(u.name) : `<span class="muted">未ログイン</span>`)}</td><td>${esc(u.email)}</td>
-      <td><select onchange="App.setRole('${esc(u.email)}',this.value)" style="max-width:130px">${opts(u.role)}</select></td>
-      <td style="text-align:right">${u.email === S.me.email ? "" : `<button class="btn sm ng" onclick="App.delUser('${esc(u.email)}')">削除</button>`}</td></tr>`).join("")}</tbody></table></div>
+      <td><select onchange="App.setRole('${jq(u.email)}',this.value)" style="max-width:130px">${opts(u.role)}</select></td>
+      <td style="text-align:right">${u.email === S.me.email ? "" : `<button class="btn sm ng" onclick="App.delUser('${jq(u.email)}')">削除</button>`}</td></tr>`).join("")}</tbody></table></div>
   <div class="card"><h2>データ管理</h2><p class="muted" style="margin:0;font-size:13px">毎週月曜3時に自動でバックアップします（ドライブの「学生自治会アプリ／SOROBAN（会計）」）。</p>
     <p style="font-size:13px">最終バックアップ：${S.lastBackup ? fmt(S.lastBackup) : "まだありません"}</p><button class="btn sm" onclick="App.backup()">今すぐバックアップ</button></div>
   <div class="card"><h2>操作の記録</h2>${S.audit.length ? `<table class="wide"><thead><tr><th>日時</th><th>操作した人</th><th>操作</th><th>内容</th></tr></thead><tbody>
@@ -906,9 +908,9 @@ function renderForm() {
              <div><label for="f-project">企画（任意）</label>${d.projectId ? `<div class="mfield"><span class="pchip" style="margin:0">${esc(d.project)}<button type="button" aria-label="企画を外す" onclick="App.setF('projectId','');App.setF('project','')">×</button></span></div>`
                : `<input id="f-project" data-f="project" value="${esc(d.project)}" data-suggest="pick" data-suggest-src="projects" data-suggest-pick="project" placeholder="企画名を入力すると候補が出ます" autocomplete="off">`}</div>`}
         <div class="full"><label for="f-memo">メモ</label><textarea id="f-memo" data-f="memo" style="min-height:70px" placeholder="領収書の番号・内訳など">${esc(d.memo)}</textarea></div></div>
-      ${lock ? "" : `<div class="actions" style="margin-top:20px">${f.id && !e?.void ? `<button type="button" class="btn ng" style="margin-right:auto" onclick="App.voidE('${esc(f.id)}')">取り消す</button>` : ""}<button type="button" class="btn" onclick="App.cancel()">やめる</button><button type="submit" class="btn primary">保存する</button></div>`}
+      ${lock ? "" : `<div class="actions" style="margin-top:20px">${f.id && !e?.void ? `<button type="button" class="btn ng" style="margin-right:auto" onclick="App.voidE('${jq(f.id)}')">取り消す</button>` : ""}<button type="button" class="btn" onclick="App.cancel()">やめる</button><button type="submit" class="btn primary">保存する</button></div>`}
     </fieldset></form>
-    ${e?.void && !closed(e.fy) ? `<div class="actions"><button class="btn" onclick="App.unvoid('${esc(f.id)}')">取消を元に戻す</button></div>` : ""}
+    ${e?.void && !closed(e.fy) ? `<div class="actions"><button class="btn" onclick="App.unvoid('${jq(f.id)}')">取消を元に戻す</button></div>` : ""}
     ${e ? `<p class="muted" style="font-size:12px;margin:14px 0 0">記録した人：${esc(e.createdByName)}（${fmt(e.createdAt)}）${e.updatedBy && e.updatedAt !== e.createdAt ? `　最後に直した人：${esc(e.updatedBy)}（${fmt(e.updatedAt)}）` : ""}</p>` : ""}`);
   if (!f.id) document.getElementById("f-amount")?.focus({ preventScroll: true });
 }
@@ -921,10 +923,10 @@ function reconForm(id) {
   const a = acc(id), b = balance(a, today());
   sheet(`<div class="inline" style="justify-content:space-between"><span class="muted" style="font-size:13px">残高の照合</span><button class="btn sm" onclick="App.close()">閉じる</button></div>
     <h2 class="title">${esc(a.name)}</h2><p class="muted" style="font-size:13px">${a.kind === "bank" ? "通帳やネットバンキング" : "手元の現金を数えた"}の残高を入れてください。帳簿（SOROBAN）の残高と合っているか確かめます。</p>
-    <div class="fgrid"><div><label for="r-date">日付</label><input id="r-date" type="date" value="${today()}" oninput="App.reconCalc('${esc(id)}')"></div><div><label for="r-bal">実際の残高（円）</label><input id="r-bal" type="number" min="0" inputmode="numeric" oninput="App.reconCalc('${esc(id)}')"></div>
+    <div class="fgrid"><div><label for="r-date">日付</label><input id="r-date" type="date" value="${today()}" oninput="App.reconCalc('${jq(id)}')"></div><div><label for="r-bal">実際の残高（円）</label><input id="r-bal" type="number" min="0" inputmode="numeric" oninput="App.reconCalc('${jq(id)}')"></div>
       <div class="full"><label for="r-note">メモ</label><input id="r-note" placeholder="例：記帳済み"></div></div>
     <div class="note" id="r-res" style="margin-top:14px">帳簿の残高：<b class="money">${yen(b)}</b></div>
-    <div class="actions"><button class="btn primary" onclick="App.reconSave('${esc(id)}')">記録する</button></div>
+    <div class="actions"><button class="btn primary" onclick="App.reconSave('${jq(id)}')">記録する</button></div>
     <div class="dsec"><h3>これまでの照合</h3>${S.recon.filter(r => r.accountId === id).slice().reverse().slice(0, 10).map(r => { const diff = r.balance - balance(a, r.date); return `<div class="sub" style="font-size:13px;padding:4px 0">${md(r.date)}　実際 ${yen(r.balance)}　${diff ? `<span class="due-over">差 ${diff > 0 ? "+" : "−"}${num(Math.abs(diff))}</span>` : `<span style="color:var(--ok)">一致</span>`}　${esc(r.by)}${r.note ? "　" + esc(r.note) : ""}</div>`; }).join("") || `<p class="muted" style="font-size:13px">まだありません</p>`}</div>`);
 }
 function accForm(id) {
@@ -937,7 +939,7 @@ function accForm(id) {
       <div><label for="a-od">使い始めた日（任意）</label><input id="a-od" type="date" value="${esc(a.openingDate)}"></div>
       <div class="full"><label for="a-note">メモ</label><input id="a-note" value="${esc(a.note)}" placeholder="例：支店名・名義（口座番号は書かないでください）"></div>
       ${id ? `<label class="inline full" style="gap:8px;margin-top:10px;font-weight:500"><input id="a-arch" type="checkbox" style="width:auto;margin:0" ${a.archived ? "checked" : ""}>使っていない（記録の選択肢から外す）</label>` : ""}</div>
-    <div class="actions"><button class="btn primary" onclick="App.accSave('${esc(id || "")}')">保存する</button></div>`);
+    <div class="actions"><button class="btn primary" onclick="App.accSave('${jq(id || "")}')">保存する</button></div>`);
 }
 
 // ---------- 操作 ----------
