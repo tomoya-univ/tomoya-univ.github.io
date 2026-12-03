@@ -264,6 +264,28 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:no-preference){.done .seal{animation:press .45s cubic-bezier(.2,1.6,.4,1)}}
 .fine{font-size:12px;color:var(--muted);margin-top:16px}
 </style>
+<style>
+/* 全画面の署名 */
+.pad.tpad{display:grid;place-items:center;touch-action:auto}
+.pad.tpad canvas{position:absolute;inset:0;pointer-events:none}
+.signbtn{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;padding:18px 26px;border-radius:14px;background:var(--ai-soft,#EEF1F8);color:var(--ink);text-align:center;position:relative}
+.signbtn b{font-size:16px}.signbtn span{font-size:12px;color:var(--muted)}
+.signbtn:focus-visible{outline:2px solid var(--ai,#2E3B5C)}
+.pad.signed{border-style:solid;border-color:var(--line-2)}
+.pad [hidden]{display:none!important}
+html.fs-on,html.fs-on body{overflow:hidden;overscroll-behavior:none}
+.fsign{position:fixed;inset:0;z-index:100;background:#F4F6F9;touch-action:none;-webkit-user-select:none;user-select:none}
+.fs-stage{position:absolute;display:flex;flex-direction:column;padding:10px 14px 14px;box-sizing:border-box}
+.fsign.rot .fs-stage{transform-origin:top left;transform:rotate(90deg)}
+.fs-bar{display:flex;align-items:center;gap:8px;padding:0 2px 10px}
+.fs-bar b{font-size:16px}.fs-hint{flex:1;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fs-b{all:unset;cursor:pointer;padding:9px 16px;border-radius:999px;background:#fff;border:1px solid var(--line-2);font-size:14px;font-weight:500}
+.fs-b.ok{background:var(--band,#2E3B5C);border-color:var(--band,#2E3B5C);color:#fff;padding:9px 22px}
+.fs-area{flex:1;position:relative;background:#fff;border:2px dashed var(--line-2);border-radius:14px;overflow:hidden}
+.fs-area canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.fs-line{position:absolute;left:6%;right:6%;top:70%;border-top:1.5px solid #D5DAE3;pointer-events:none}
+.fs-ph{position:absolute;inset:0;display:grid;place-items:center;color:#B7BDCB;font-size:22px;pointer-events:none;letter-spacing:.1em}
+</style>
 <!-- jichi-motion: 読み込み中の動き・画面切り替えのモーション（自治会アプリ共通） -->
 <link rel="preconnect" href="https://script.google.com" crossorigin>
 <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
@@ -647,13 +669,21 @@ function renderPublic() {
     <p class="fine">ご記入いただいたお名前とサインは、本同意の記録としてのみ使用し、${esc(d.org)}で管理します。${d.contact ? `お問い合わせ：${esc(d.contact)}` : ""}</p></div>`;
   initPad("me"); initPad("g");
 }
-function padHtml(k) { return `<div class="pad" id="pad-${k}"><canvas></canvas><div class="ph">ここに指でサイン</div><button class="btn sm clr" type="button" onclick="App.clearPad('${k}')">書き直す</button></div>`; }
+// 指で書く端末（スマホ・タブレット）では、ボタンから全画面・横向きの署名画面を開く
+const TOUCH = window.matchMedia && matchMedia("(pointer: coarse)").matches;
+function padHtml(k) {
+  if (TOUCH) return `<div class="pad tpad" id="pad-${k}"><canvas></canvas>
+    <button class="signbtn" type="button" onclick="App.fsSign('${k}')"><b>✍ タップしてサインする</b><span>画面いっぱいの横向きで書けます</span></button>
+    <button class="btn sm clr" type="button" onclick="App.fsSign('${k}')" hidden>書き直す</button></div>`;
+  return `<div class="pad" id="pad-${k}"><canvas></canvas><div class="ph">ここにサイン</div><button class="btn sm clr" type="button" onclick="App.clearPad('${k}')">書き直す</button></div>`;
+}
 function initPad(k) {
   const box = document.getElementById("pad-" + k); if (!box) return;
   const cv = box.querySelector("canvas"), ph = box.querySelector(".ph");
-  const pad = P.pads[k] = { cv, strokes: 0 };
-  const fit = () => { const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; if (!r.width) return; cv.width = r.width * dpr; cv.height = r.height * dpr; const c = cv.getContext("2d"); c.scale(dpr, dpr); c.lineCap = "round"; c.lineJoin = "round"; c.lineWidth = 2.6; c.strokeStyle = "#111"; pad.strokes = 0; ph.style.display = ""; };
+  const pad = P.pads[k] = { cv, strokes: 0, img: "" };
+  const fit = () => { const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; if (!r.width) return; cv.width = r.width * dpr; cv.height = r.height * dpr; const c = cv.getContext("2d"); c.scale(dpr, dpr); c.lineCap = "round"; c.lineJoin = "round"; c.lineWidth = 2.6; c.strokeStyle = "#111"; pad.strokes = 0; pad.img = ""; if (ph) ph.style.display = ""; };
   pad.fit = fit; fit();
+  if (TOUCH) return;   // スマホは全画面の署名画面で書く
   let down = false, last = null;
   const pt = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   cv.addEventListener("pointerdown", e => { down = true; last = pt(e); cv.setPointerCapture(e.pointerId); ph.style.display = "none"; const c = cv.getContext("2d"); c.beginPath(); c.arc(last[0], last[1], 1.2, 0, 7); c.fillStyle = "#111"; c.fill(); pad.strokes++; e.preventDefault(); });
@@ -663,9 +693,79 @@ function initPad(k) {
 }
 function padData(k) {
   const pad = P.pads[k]; if (!pad || !pad.strokes) return "";
+  if (pad.img) return pad.img;
   const out = document.createElement("canvas"); out.width = 600; out.height = Math.round(600 * pad.cv.height / pad.cv.width);
   const c = out.getContext("2d"); c.drawImage(pad.cv, 0, 0, out.width, out.height);
   return out.toDataURL("image/png");
+}
+
+// ---------- 全画面・横向きの署名画面 ----------
+// 線は 0〜1 の座標で持つので、画面を回したり大きさが変わったりしても書いた内容は消えない
+const FS = { k: null, strokes: [], el: null };
+function fsOpen(k) {
+  FS.k = k; FS.strokes = [];
+  const who = k === "g" ? "保護者の方" : "ご本人";
+  const el = FS.el = document.createElement("div"); el.className = "fsign"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true");
+  el.innerHTML = `<div class="fs-stage"><div class="fs-bar"><b>${who}のサイン</b><span class="fs-hint">枠の中に指でサインしてください</span>
+      <button type="button" class="fs-b" data-a="clear">書き直す</button><button type="button" class="fs-b" data-a="cancel">やめる</button><button type="button" class="fs-b ok" data-a="ok">決定</button></div>
+    <div class="fs-area"><canvas></canvas><div class="fs-line"></div><div class="fs-ph">ここにサイン</div></div></div>`;
+  document.body.appendChild(el); document.documentElement.classList.add("fs-on");
+  el.querySelector(".fs-bar").addEventListener("click", e => { const a = e.target.closest("[data-a]")?.dataset.a; if (a === "clear") { FS.strokes = []; fsDraw(); } else if (a === "cancel") fsClose(false); else if (a === "ok") fsClose(true); });
+  // 全画面と横向きの固定（Android など対応している端末のみ。iPhone は画面を回転表示する）
+  try { const r = el.requestFullscreen ? el.requestFullscreen({ navigationUI: "hide" }) : null; if (r && r.then) r.then(() => screen.orientation?.lock?.("landscape").catch(() => {})).catch(() => {}); } catch (e) {}
+  const cv = el.querySelector("canvas"); let cur = null;
+  const local = e => {   // 画面上の位置 → 署名欄の中の位置（0〜1）。縦持ちで回転表示しているときも正しく変換する
+    const a = el.querySelector(".fs-area").getBoundingClientRect(), rot = el.classList.contains("rot");
+    return rot ? [(e.clientY - a.top) / a.height, (a.right - e.clientX) / a.width] : [(e.clientX - a.left) / a.width, (e.clientY - a.top) / a.height];
+  };
+  cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); cur = [local(e)]; FS.strokes.push(cur); fsDraw(); e.preventDefault(); });
+  cv.addEventListener("pointermove", e => { if (!cur) return; cur.push(local(e)); fsDraw(); e.preventDefault(); });
+  const end = () => { cur = null; }; cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+  fsLayout(); window.addEventListener("resize", fsLayout); screen.orientation?.addEventListener?.("change", fsLayout);
+}
+function fsLayout() {
+  const el = FS.el; if (!el) return;
+  const rot = innerHeight > innerWidth, st = el.querySelector(".fs-stage");   // 縦持ちのままなら、横向きに回して表示する
+  el.classList.toggle("rot", rot);
+  Object.assign(st.style, rot ? { width: innerHeight + "px", height: innerWidth + "px", left: innerWidth + "px", top: "0px" } : { width: innerWidth + "px", height: innerHeight + "px", left: "0px", top: "0px" });
+  setTimeout(fsDraw, 30);
+}
+function fsDraw() {
+  const el = FS.el; if (!el) return;
+  const area = el.querySelector(".fs-area"), cv = el.querySelector("canvas"), rot = el.classList.contains("rot");
+  const w = rot ? area.getBoundingClientRect().height : area.getBoundingClientRect().width, h = rot ? area.getBoundingClientRect().width : area.getBoundingClientRect().height, dpr = window.devicePixelRatio || 1;
+  if (w && h) FS.ar = w / h;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const c = cv.getContext("2d"); c.scale(dpr, dpr); c.lineCap = "round"; c.lineJoin = "round"; c.strokeStyle = "#111"; c.fillStyle = "#111"; c.lineWidth = Math.max(3, Math.min(w, h) / 90);
+  FS.strokes.forEach(st => { c.beginPath(); c.moveTo(st[0][0] * w, st[0][1] * h); if (st.length === 1) { c.arc(st[0][0] * w, st[0][1] * h, c.lineWidth / 2, 0, 7); c.fill(); } else { st.forEach(p => c.lineTo(p[0] * w, p[1] * h)); c.stroke(); } });
+  el.querySelector(".fs-ph").style.display = FS.strokes.length ? "none" : "";
+}
+function fsImage(W, H) {   // 書いた線を、余白を詰めて画像にする
+  const pts = FS.strokes.flat(); if (!pts.length) return "";
+  let x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1]));
+  const AR = FS.ar || 2.6;   // 署名欄の横:縦
+  const bw = Math.max(x1 - x0, 0.05) * AR, bh = Math.max(y1 - y0, 0.05);
+  const sc = Math.min((W * 0.86) / bw, (H * 0.8) / bh), ox = (W - bw * sc) / 2, oy = (H - bh * sc) / 2;
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const c = cv.getContext("2d"); c.fillStyle = "#fff"; c.fillRect(0, 0, W, H); c.lineCap = "round"; c.lineJoin = "round"; c.strokeStyle = "#111"; c.fillStyle = "#111"; c.lineWidth = Math.max(2.4, sc / 160);
+  const X = p => ox + (p[0] - x0) * AR * sc, Y = p => oy + (p[1] - y0) * sc;
+  FS.strokes.forEach(st => { c.beginPath(); c.moveTo(X(st[0]), Y(st[0])); if (st.length === 1) { c.arc(X(st[0]), Y(st[0]), c.lineWidth / 2, 0, 7); c.fill(); } else { st.forEach(p => c.lineTo(X(p), Y(p))); c.stroke(); } });
+  return cv.toDataURL("image/png");
+}
+function fsClose(ok) {
+  const k = FS.k, pad = P.pads[k];
+  if (ok) {
+    if (!FS.strokes.length) return toast("サインを書いてから「決定」を押してください");
+    pad.img = fsImage(600, 230); pad.strokes = FS.strokes.length;
+    const box = document.getElementById("pad-" + k), cv = pad.cv, c = cv.getContext("2d"), r = cv.getBoundingClientRect(), img = new Image();
+    img.onload = () => { const dpr = window.devicePixelRatio || 1; cv.width = r.width * dpr; cv.height = r.height * dpr; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); const s = Math.min(cv.width / img.width, cv.height / img.height); c.drawImage(img, (cv.width - img.width * s) / 2, (cv.height - img.height * s) / 2, img.width * s, img.height * s); };
+    img.src = pad.img;
+    box.classList.add("signed"); box.querySelector(".signbtn").hidden = true; box.querySelector(".clr").hidden = false;
+  }
+  window.removeEventListener("resize", fsLayout); screen.orientation?.removeEventListener?.("change", fsLayout);
+  try { screen.orientation?.unlock?.(); } catch (e) {}
+  try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
+  FS.el?.remove(); FS.el = null; document.documentElement.classList.remove("fs-on");
 }
 async function signPublic() {
   const name = val("p-name").trim(), g = document.getElementById("p-g").checked, gname = val("p-gname").trim();
@@ -923,7 +1023,7 @@ window.App = {
   saveDoc: safe(async () => { await api("setDoc", { org: val("d-org"), contact: val("d-contact") }); render(); toast("保存しました"); }),
   backup: safe(async () => { await api("backup"); render(); toast("バックアップしました"); }),
   // 一般の方の画面
-  sign: safe(signPublic), clearPad: k => P.pads[k]?.fit(),
+  sign: safe(signPublic), clearPad: k => P.pads[k]?.fit(), fsSign: k => fsOpen(k),
   toggleG: on => { document.getElementById("g-area").hidden = !on; if (on) setTimeout(() => P.pads.g?.fit(), 0); },
   receipt: () => openDoc(`撮影許諾書_控え_${P.shoot.title}`, consentPage(P.shoot, P.signed, P.doc.org)),
 };

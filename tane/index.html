@@ -898,9 +898,16 @@ h1{text-align:center;font-weight:900;font-size:17pt;letter-spacing:.12em;margin:
 .greet p{margin:0 0 1.5mm;text-indent:1em}
 .ki{text-align:center;margin:5mm 0 4mm;letter-spacing:.5em}
 table{width:100%;border-collapse:collapse;margin-bottom:4mm;page-break-inside:auto}
-tr{page-break-inside:avoid}
+tr{page-break-inside:avoid;break-inside:avoid}
+tr:has(.tall){break-inside:auto}
+tbody.keep{break-inside:avoid}
+.addr,.greet,h1{break-inside:avoid}
+h1{break-after:avoid}
 td,th{border:.7pt solid #333;padding:1.8mm 2.6mm;vertical-align:top;text-align:left;font-weight:400}
-.sec{width:9mm;writing-mode:vertical-rl;text-align:center;vertical-align:middle;letter-spacing:.25em;font-weight:700;background:#EEF2EF;padding:2mm 0}
+th.sl{width:9mm;min-width:9mm;padding:0;background:#EEF2EF;position:relative;border-top-style:none;border-bottom-style:none}
+th.sl.first{border-top-style:solid}th.sl.last{border-bottom-style:solid}
+th.sl span{position:absolute;z-index:2;top:3mm;left:50%;transform:translateX(-50%);writing-mode:vertical-rl;letter-spacing:.25em;line-height:1.3;font-weight:700;white-space:nowrap}
+th.k.kt{border-bottom-style:none}th.k.km{border-top-style:none;border-bottom-style:none}th.k.km.kb{border-bottom-style:solid}
 .k{width:34mm;background:#F6F7F6;vertical-align:middle}
 .k2{width:22mm;background:#FAFAFA;vertical-align:middle}
 .v{white-space:pre-wrap;word-break:break-word}
@@ -938,7 +945,22 @@ function docHtml(r) {
   const when = r.submittedAt ? new Date(r.submittedAt) : new Date();
   const v = (x, cls = "") => `<td class="v ${cls}" colspan="COLS">${esc(x ?? "")}</td>`;
   // 表：左に縦書きの大見出し、2列目に項目名
-  const tbl = (name, rows) => `<table>${rows.map((rw, i) => `<tr>${i === 0 ? `<th class="sec" rowspan="${rows.length}">${name}</th>` : ""}${rw}</tr>`).join("")}</table>`;
+  // 左の縦書き見出しは表の外に出す（rowspan を使わないので、長い内容でもページの途中できれいに分かれる）
+  // 見出しの縦書きは1行目のセルに重ねて置き、行ごとに分けられるようにする（見出しの分だけ表の最低の高さを確保）
+  const tbl = (name, rows) => {
+    const need = [...name].length * 4.6 + 7;   // 縦書き見出しに必要な高さ(mm)
+    // 見出しが切れないよう、見出しの高さ分までの行はページをまたがないようにまとめる（行の高さは文字数からおおよそ見積もる）
+    const est = h => { const t = h.replace(/<br>/g, "\n").replace(/<[^>]+>/g, "").replace(/&[a-z#0-9]+;/g, "x"); return t.split("\n").reduce((a, l) => a + Math.max(1, Math.ceil([...l].length / 40)), 0) * 5.4 + 3.6 + (/class="v tall"/.test(h) ? 18 : 0); };
+    let acc = 0, cut = rows.length;
+    let spanEnd = 0;   // rowspan のまとまりの途中では区切らない
+    for (let i = 0; i < rows.length; i++) {
+      const m = rows[i].match(/rowspan="(\d+)"/); if (m) spanEnd = Math.max(spanEnd, i + Number(m[1]));
+      acc += est(rows[i]);
+      if (acc >= need && i + 1 >= spanEnd) { cut = i + 1; break; }
+    }
+    const tr = (rw, i) => `<tr><th class="sl${i === 0 ? " first" : ""}${i === rows.length - 1 ? " last" : ""}">${i === 0 ? `<span>${name}</span>` : ""}</th>${rw}</tr>`;
+    return `<table style="height:${Math.round(need)}mm"><tbody class="keep">${rows.slice(0, cut).map(tr).join("")}</tbody>${cut < rows.length ? `<tbody>${rows.slice(cut).map((rw, j) => tr(rw, j + cut)).join("")}</tbody>` : ""}</table>`;
+  };
   const kv = (k, x, cls) => `<th class="k">${k}</th>${v(x, cls).replace("COLS", 2)}`;
   const kv2 = (k1, k2, x, cls) => `${k1 !== null ? `<th class="k" ${k1.rs ? `rowspan="${k1.rs}"` : ""}>${k1.t}</th>` : ""}<th class="k2">${k2}</th>${v(x, cls).replace("COLS", 1)}`;
   const risks = (d.risks || []).length ? d.risks : [{ risk: "", measure: "" }];
@@ -959,15 +981,15 @@ function docHtml(r) {
       kv2({ t: "各役職依頼", rs: 5 }, "委員長", d.reqChair), kv2(null, "副委員長", d.reqVice), kv2(null, "情報宣伝", d.reqPR), kv2(null, "会計", d.reqAccounting), kv2(null, "その他", d.reqOther)])}
     ${tbl("使用備品・設備", [kv("使用予定備品", d.equipment), kv("予定設備・施設", d.facilities)])}
     <div class="note">※災害や大規模事故等、大学全体の安全対応は学生課の指示に従います。</div>
-    <table>${risks.map((x, i) => `<tr>${i === 0 ? `<th class="sec" rowspan="${risks.length}">リスク・対策</th>` : ""}<th class="k2">想定リスク</th><td class="v" style="width:40%">${esc(x.risk)}</td><th class="k2">対策</th><td class="v">${esc(x.measure)}</td></tr>`).join("")}</table>
+    ${tbl("リスク・対策", risks.map(x => `<th class="k2">想定リスク</th><td class="v" style="width:40%">${esc(x.risk)}</td><th class="k2">対策</th><td class="v">${esc(x.measure)}</td>`))}
     <div class="note">※本欄はPMが「どのような広報を希望するか」を記載します。実際の実施可否・内容決定は、情報宣伝担当者が確認・調整の上、決定されます。</div>
     ${tbl("広報計画", [kv("広報手段", d.prMethod), kv("広報内容", d.prContent), kv("学生課への依頼", d.prToOffice), kv("情報宣伝への依頼", d.prToPR)])}
-    <table><tr><th class="sec" rowspan="${budget.length + 2}">予算・経費</th><th class="k">予算総額</th><td colspan="2" class="n" style="font-weight:700">${d.budgetTotal != null ? Number(d.budgetTotal).toLocaleString("ja-JP") : "　"} 円</td></tr>
-      <tr><th class="k" rowspan="${budget.length + 1}">内訳</th><th class="k2" style="text-align:center">品目</th><th class="k2" style="text-align:center;width:35mm">金額</th></tr>
-      ${budget.map(x => `<tr><td class="v">${esc(x.item)}</td><td class="n">${x.amount != null && x.amount !== "" ? Number(x.amount).toLocaleString("ja-JP") + " 円" : ""}</td></tr>`).join("")}</table>
+    ${tbl("予算・経費", [`<th class="k">予算総額</th><td colspan="2" class="n" style="font-weight:700">${d.budgetTotal != null ? Number(d.budgetTotal).toLocaleString("ja-JP") : "　"} 円</td>`,
+      `<th class="k kt">内訳</th><th class="k2" style="text-align:center">品目</th><th class="k2" style="text-align:center;width:35mm">金額</th>`]
+      .concat(budget.map((x, i) => `<th class="k km${i === budget.length - 1 ? " kb" : ""}"></th><td class="v">${esc(x.item)}</td><td class="n">${x.amount != null && x.amount !== "" ? Number(x.amount).toLocaleString("ja-JP") + " 円" : ""}</td>`)))}
     <div class="note">※添付資料がある場合は、「別紙○○」とし、資料名・簡単な内容を記載してください。</div>
-    <table><tr><th class="sec">添付資料</th><td class="v tall">${esc(d.attachmentsNote)}</td></tr></table>
-    <table><tr><th class="sec">備考</th><td class="v tall">${esc(d.remarks)}</td></tr></table>
+    ${tbl("添付資料", [`<td class="v tall">${esc(d.attachmentsNote)}</td>`])}
+    ${tbl("備考", [`<td class="v tall">${esc(d.remarks)}</td>`])}
     <table class="kes"><tr><td class="lab h" rowspan="2">決裁欄<br>（学生自治会）</td><td class="h">委員長</td><td class="h">副委員長</td><td class="h">情報宣伝</td><td class="h">会計</td></tr>
       <tr><td class="b">${hanko(r.approvals?.chair, "chair")}</td><td class="b">${hanko(r.approvals?.vice, "vice")}</td><td class="b"></td><td class="b"></td></tr></table>
     <table class="kes"><tr><td class="lab h" rowspan="2">決裁欄<br>（名古屋）</td><td class="h">学生部長</td><td class="h">課　　長</td><td class="h">課長補佐</td><td class="h">担当</td><td class="h">受付</td></tr>
