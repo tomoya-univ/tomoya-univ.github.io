@@ -257,6 +257,23 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .sec-t{font-size:13px;color:var(--muted);margin:28px 0 10px}
 @media(max-width:600px){.ptop .in,.pmain{padding:0 14px}.hello h1{font-size:22px}}
 </style>
+<style>
+/* すべてのアプリから探す */
+.xs{margin-top:20px}
+.xs input{width:100%;max-width:620px;border:0;border-radius:999px;padding:13px 20px;font-size:15px;background:#fff;color:var(--ink);box-shadow:0 2px 10px rgba(0,0,0,.12)}
+.xs input:focus-visible{outline:3px solid rgba(255,255,255,.45);outline-offset:2px}
+.xsum{font-size:13px;color:var(--ink-2);margin:0 0 12px;background:var(--surface);border:1px solid var(--line);border-radius:999px;display:inline-block;padding:6px 14px}.xsum span{color:var(--muted);margin-left:6px}
+.xg{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);padding:16px 18px;margin-bottom:14px}
+.xg h2{display:flex;align-items:center;gap:8px;font-size:15px;margin:0 0 6px}
+.xg h2 small{font-weight:400;color:var(--muted);font-size:12px}.xg h2 em{font-style:normal;margin-left:auto;font-size:12px;color:var(--muted);font-weight:400}
+.seal.sm{width:26px;height:26px;font-size:13px;color:var(--ink);border:0;border-radius:50%;display:inline-grid;place-items:center;font-family:var(--mincho);font-weight:900;flex:none}
+.xi i{display:block;font-style:normal;font-size:12.5px;color:var(--ink-2);margin-top:2px}
+.xi{display:block;padding:9px 2px;border-top:1px solid var(--line);text-decoration:none;color:var(--ink)}
+.xi b{display:block;font-weight:600;font-size:14.5px}.xi span{display:block;font-size:12.5px;color:var(--muted);margin-top:1px}
+.xi:hover b{text-decoration:underline;text-underline-offset:3px}
+.xi mark{background:#FFF1B8;color:inherit;border-radius:2px;padding:0 1px}
+.xmore{all:unset;cursor:pointer;font-size:13px;color:var(--ai,#2E3B5C);padding:8px 2px 0;display:inline-block;text-decoration:underline;text-underline-offset:3px}
+</style>
 <!-- jichi-motion: 読み込み中の動き・画面切り替えのモーション（自治会アプリ共通） -->
 <link rel="preconnect" href="https://script.google.com" crossorigin>
 <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
@@ -353,6 +370,18 @@ body:has(.jm-load) .busy{display:none}
     new MutationObserver(function () { if (!queued) { queued = true; requestAnimationFrame(check); } }).observe(app, { childList: true, subtree: true });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+
+  // ---- ?open=ID で開いたら、画面の準備ができたところでその項目を開く（ポータルの検索から来たとき） ----
+  var openId = new URLSearchParams(location.search).get("open");
+  if (openId) {
+    var tries = 0, ti = setInterval(function () {
+      if (++tries > 200) return clearInterval(ti);
+      if (window.App && typeof App.open === "function" && document.querySelector(".shell")) {
+        clearInterval(ti);
+        setTimeout(function () { try { App.open(openId); } catch (e) {} history.replaceState(null, "", location.pathname + location.hash); }, 250);
+      }
+    }, 100);
+  }
 })();
 </script>
 <!-- /jichi-motion -->
@@ -465,7 +494,7 @@ function prefetch(fresh) {
     const d = fresh[a.key]; if (!d || !d.me) return;           // 使っていないアプリは読まない
     if (!a.action) return save(a.key, d);                       // ポータル用に読んだものがそのまま使える
     if (age(a.key) < 120000) return;                            // 2分以内に読んだものがあれば十分
-    call(a, "list").then(x => { if (x && x.me) save(a.key, x); }).catch(() => {});
+    call(a, "list").then(x => { if (x && x.me) { save(a.key, x); if (S.q) xsearch(S.q); } }).catch(() => {});
   });
 }
 function logout() {
@@ -535,6 +564,7 @@ function noticePanel() {
       <span class="muted" style="font-size:12px;white-space:nowrap">${w(n.createdAt)}</span></a>`).join("")}</div>`;
 }
 function render() {
+  const xf = document.activeElement && document.activeElement.id === "xq";
   const name = S.me.name || S.me.email;
   const h = new Date().getHours(), greet = h < 11 ? "おはようございます" : h < 18 ? "こんにちは" : "おつかれさまです";
   const isAdmin = APPS.some(a => { const m = S.data[a.key]?.me; return m && (m.isAdmin || m.role === "admin"); });
@@ -546,8 +576,9 @@ function render() {
   $app.innerHTML = `<div class="ptop"><div class="in">
       <div class="row"><div class="brand"><span class="seal">扉</span><div><b>TOBIRA</b><small>学生自治会ポータル</small></div></div>
       <div class="who">${esc(S.me.email)}<br><button onclick="App.logout()">ログアウト</button></div></div>
-      <div class="hello"><h1>${greet}、${esc(name)}さん</h1><p>${total ? `あなたの対応を待っているものが ${total} 件あります。` : S.loading ? "各アプリの状況を確認しています…" : "いま対応が必要なものはありません。"}${S.loading && total ? "（確認中）" : ""}</p></div></div></div>
-    <div class="pmain">${noticePanel()}<div class="apps">
+      <div class="hello"><h1>${greet}、${esc(name)}さん</h1><p>${total ? `あなたの対応を待っているものが ${total} 件あります。` : S.loading ? "各アプリの状況を確認しています…" : "いま対応が必要なものはありません。"}${S.loading && total ? "（確認中）" : ""}</p></div>
+      <form class="xs" role="search" onsubmit="event.preventDefault()"><input id="xq" type="search" value="${esc(S.q || "")}" placeholder="すべてのアプリから探す（申請・企画書・文書・資料・連携先・予定…）" aria-label="すべてのアプリから探す" oninput="App.search(this.value)" autocomplete="off"></form></div></div>
+    <div class="pmain"><div id="xres"></div><div id="home">${noticePanel()}<div class="apps">
       ${APPS.map(a => {
         const d = S.data[a.key];
         if (a.private && !d) return "";
@@ -558,10 +589,61 @@ function render() {
     </div>
     ${LINKS.length ? `<div class="sec-t">ほかのサービス</div><div class="apps">${LINKS.map(l => card(l, true, "別のタブで開きます ↗", [])).join("")}</div>` : ""}
     ${isAdmin ? `<div class="sec-t">管理者メニュー</div><div class="apps">${card(KAGI, true, "管理者のみ", [])}</div>` : ""}
-    <p class="muted" style="font-size:12px;margin-top:28px">一度ログインすると、このブラウザでは30日間ログインしたままになり、すべての自治会アプリにそのまま入れます。共用のパソコンでは使い終わったら「ログアウト」してください。</p></div>`;
+    </div><p class="muted" style="font-size:12px;margin-top:28px">一度ログインすると、このブラウザでは30日間ログインしたままになり、すべての自治会アプリにそのまま入れます。共用のパソコンでは使い終わったら「ログアウト」してください。</p></div>`;
+  if (S.q) xsearch(S.q);
+  if (xf) { const q = document.getElementById("xq"); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
 }
 
-window.App = { logout };
+// ---------- すべてのアプリから探す（各アプリの画面データ＝この端末に保存した内容から探す） ----------
+const XS = {
+  hanko: { list: d => d.requests, t: r => r.title, sub: r => [r.no, r.applicantName, r.amount != null ? Number(r.amount).toLocaleString() + "円" : "", r.vendor].filter(Boolean).join("・"), text: r => [r.reason, r.category], at: r => r.updatedAt, url: r => "ringi/?open=" + r.id },
+  tane: { list: d => d.proposals, t: r => r.title, sub: r => [r.no, r.applicantName, r.eventDate].filter(Boolean).join("・"), text: r => [r.data && r.data.purpose, r.data && r.data.place, r.data && r.data.detail], at: r => r.updatedAt, url: r => "tane/?open=" + r.id },
+  utsusu: { list: d => d.shoots, t: r => r.title, sub: r => [r.when, r.place, r.createdByName].filter(Boolean).join("・"), text: r => [r.purpose], at: r => r.updatedAt || r.createdAt, url: r => "utsusu/?open=" + r.id },
+  shirase: { list: d => d.notices, t: r => r.title, sub: r => [r.fromName, r.all ? "全員あて" : ""].filter(Boolean).join("・"), text: r => [r.body], at: r => r.postedAt || r.createdAt, url: r => "shirase/?n=" + r.id },
+  tsudoi: { list: d => d.events, t: r => r.title, sub: r => [r.kind === "attendance" ? "出欠確認" : "日程調整", r.place, r.createdByName].filter(Boolean).join("・"), text: r => [r.note], at: r => r.updatedAt || r.createdAt, url: r => "tsudoi/?e=" + r.id },
+  tsunagu: { list: d => [].concat((d.orgs || []).map(o => Object.assign({ _k: "団体" }, o)), (d.contacts || []).map(c => Object.assign({ _k: "連絡先" }, c)), (d.deals || []).map(x => Object.assign({ _k: "協賛" }, x))),
+    t: r => r.name || r.title, sub: r => [r._k, r._k === "団体" ? r.sub : ((XS._orgs || {})[r.orgId] || ""), r.title && r._k === "連絡先" ? r.title : ""].filter(Boolean).join("・"),
+    text: r => [r.kana, r.tags, r.note, r.email], at: r => r.updatedAt || r.createdAt, url: r => "tsunagu/?o=" + (r._k === "団体" ? r.id : r.orgId) },
+  fumi: { list: d => d.docs, t: r => r.subject, sub: r => [r.number || "下書き", r.toText, r.issueDate].filter(Boolean).join("・"), text: r => [], at: r => r.updatedAt, url: r => "fumi/?open=" + r.id },
+  soroban: { list: d => (d.entries || []).filter(e => !e.void), t: r => r.memo || r.category, sub: r => [r.date, r.type === "income" ? "収入" : r.type === "expense" ? "支出" : "振替", r.category, Number(r.amount || 0).toLocaleString() + "円", r.counterparty].filter(Boolean).join("・"), text: r => [r.project, r.counterparty], at: r => Date.parse(r.date) || 0, url: r => "soroban/" },
+  shiori: { list: d => d.pages, t: r => r.title, sub: r => [r.category, (r.tags || []).map(x => "#" + x).join(" "), r.updatedByName].filter(Boolean).join("・"), text: r => [r.body], at: r => r.updatedAt, url: r => "shiori/#/p/" + r.id }
+};
+const xnorm = v => String(v || "").normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+function xsData(key) { try { const c = JSON.parse(localStorage.getItem("cache_" + key) || "null"); return c && c.email === S.me.email ? c.j.data : null; } catch (e) { return null; } }
+function xsearch(q) {
+  const box = document.getElementById("xres"), home = document.getElementById("home"); if (!box) return;
+  const words = xnorm(q).split(/\s+/).filter(Boolean);
+  if (!words.length) { box.innerHTML = ""; home.hidden = false; return; }
+  home.hidden = true;
+  const mark = t => { let h = esc(t); words.forEach(w => { const i = xnorm(t).indexOf(w); if (i >= 0 && xnorm(t).length === String(t).length) h = esc(t.slice(0, i)) + "<mark>" + esc(t.slice(i, i + w.length)) + "</mark>" + esc(t.slice(i + w.length)); }); return h; };
+  // タイトルや補足に出ていない言葉で当たったときは、本文の該当箇所を少し見せる
+  const snip = (x, r) => {
+    const shown = xnorm([x.t(r), x.sub(r)].join(" "));
+    const w = words.find(w => !shown.includes(w)); if (!w) return "";
+    const t = (x.text(r) || []).map(v => String(v || "")).find(v => xnorm(v).includes(w)); if (!t) return "";
+    const flat = t.replace(/\s+/g, " "), i = xnorm(flat).indexOf(w); if (i < 0 || xnorm(flat).length !== flat.length) return `<i>${esc(flat.slice(0, 80))}</i>`;
+    const a = Math.max(0, i - 30);
+    return `<i>${a ? "…" : ""}${esc(flat.slice(a, i))}<mark>${esc(flat.slice(i, i + w.length))}</mark>${esc(flat.slice(i + w.length, i + w.length + 50))}</i>`;
+  };
+  const groups = [], missing = [];
+  APPS.forEach(a => {
+    const x = XS[a.key], d = xsData(a.key);
+    if (!x) return; if (!d) { if (S.data[a.key]) missing.push(a.name); return; }
+    if (a.key === "tsunagu") XS._orgs = Object.fromEntries((d.orgs || []).map(o => [o.id, o.name]));
+    const hits = (x.list(d) || []).filter(r => { const hay = xnorm([x.t(r), x.sub(r)].concat(x.text(r) || []).join(" ")); return words.every(w => hay.includes(w)); })
+      .sort((p, q2) => (x.at(q2) || 0) - (x.at(p) || 0));
+    if (hits.length) groups.push({ a, x, hits });
+  });
+  const total = groups.reduce((n, g) => n + g.hits.length, 0);
+  box.innerHTML = `<div class="xsum">${total ? `「${esc(q)}」の検索結果：${total}件` : `「${esc(q)}」に当てはまるものはありませんでした`}${missing.length ? `<span>（${esc(missing.join("・"))} はまだ読み込み中です）</span>` : ""}</div>`
+    + groups.map(g => `<section class="xg"><h2><span class="seal sm" style="background:${g.a.color}">${g.a.seal}</span>${g.a.name}<small>${g.a.sub}</small><em>${g.hits.length}件</em></h2>
+      ${g.hits.slice(0, g.a.more ? 50 : 6).map(r => `<a class="xi" href="${BASE}${g.x.url(r)}"><b>${mark(String(g.x.t(r) || "（無題）"))}</b><span>${esc(g.x.sub(r))}</span>${snip(g.x, r)}</a>`).join("")}
+      ${g.hits.length > 6 && !g.a.more ? `<button class="xmore" onclick="App.xmore('${g.a.key}')">ほか ${g.hits.length - 6} 件を表示</button>` : ""}</section>`).join("");
+}
+window.App = { logout,
+  search: v => { S.q = v; xsearch(v); },
+  xmore: k => { const a = APPS.find(x => x.key === k); a.more = true; xsearch(S.q); }
+};
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
 boot();
 </script>

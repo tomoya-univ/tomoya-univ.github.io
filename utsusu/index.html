@@ -360,6 +360,18 @@ body:has(.jm-load) .busy{display:none}
     new MutationObserver(function () { if (!queued) { queued = true; requestAnimationFrame(check); } }).observe(app, { childList: true, subtree: true });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+
+  // ---- ?open=ID で開いたら、画面の準備ができたところでその項目を開く（ポータルの検索から来たとき） ----
+  var openId = new URLSearchParams(location.search).get("open");
+  if (openId) {
+    var tries = 0, ti = setInterval(function () {
+      if (++tries > 200) return clearInterval(ti);
+      if (window.App && typeof App.open === "function" && document.querySelector(".shell")) {
+        clearInterval(ti);
+        setTimeout(function () { try { App.open(openId); } catch (e) {} history.replaceState(null, "", location.pathname + location.hash); }, 250);
+      }
+    }, 100);
+  }
 })();
 </script>
 <!-- /jichi-motion -->
