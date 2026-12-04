@@ -262,6 +262,11 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .tasks .trow b{font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tasks .tdue{font-size:12px;white-space:nowrap}
 @media (max-width:560px){.tasks .trow{flex-wrap:wrap;gap:4px 8px}.tasks .trow b{flex-basis:100%;white-space:normal}.tasks .tapp{min-width:0}}
+.inst{display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.1);font-size:13px;line-height:1.5}
+.inst span{flex:1}
+.inst .ib{all:unset;cursor:pointer;background:#fff;color:#1B2540;font-weight:700;border-radius:999px;padding:7px 14px;white-space:nowrap;font-size:13px}
+.inst .ix{all:unset;cursor:pointer;opacity:.7;padding:4px 6px;font-size:16px}
+.inst .ib:focus-visible,.inst .ix:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .sec-t{font-size:13px;color:var(--muted);margin:28px 0 10px}
 @media(max-width:600px){.ptop .in,.pmain{padding:0 14px}.hello h1{font-size:22px}}
 </style>
@@ -628,6 +633,7 @@ function render() {
   const h = new Date().getHours(), greet = h < 11 ? "おはようございます" : h < 18 ? "こんにちは" : "おつかれさまです";
   const isAdmin = APPS.some(a => { const m = S.data[a.key]?.me; return m && (m.isAdmin || m.role === "admin"); });
   const total = APPS.reduce((s, a) => s + todos(a.key).filter(t => !/^(受付中|下書き|今月)/.test(t)).reduce((x, t) => x + Number(t.split(" ").pop()), 0), 0);
+  setBadge(S.loading ? null : total);
   const card = (a, on, roleLabel, tags) => `<a class="appc ${on ? "" : "off"}" style="--c:${a.color}" href="${on ? (a.url || BASE + a.path) : "#"}" ${a.url ? `target="_blank" rel="noopener"` : ""} ${on ? "" : `aria-disabled="true" tabindex="-1"`}>
       <div class="h"><span class="seal">${a.seal}</span><div><div class="nm">${a.name}</div><div class="ds">${a.sub}</div></div></div>
       <p class="tx">${a.text}</p>
@@ -635,6 +641,7 @@ function render() {
   $app.innerHTML = `<div class="ptop"><div class="in">
       <div class="row"><div class="brand"><span class="seal">扉</span><div><b>TOBIRA</b><small>学生自治会ポータル</small></div></div>
       <div class="who">${esc(S.me.email)}<br><button onclick="App.logout()">ログアウト</button>　<button onclick="App.logoutAll()" title="スマホをなくしたときなどに">全端末からログアウト</button></div></div>
+      ${installBar()}
       <div class="hello"><h1>${greet}、${esc(name)}さん</h1><p>${total ? `あなたの対応を待っているものが ${total} 件あります。` : S.loading ? "各アプリの状況を確認しています…" : "いま対応が必要なものはありません。"}${S.loading && total ? "（確認中）" : ""}</p></div>
       <form class="xs" role="search" onsubmit="event.preventDefault()"><input id="xq" type="search" value="${esc(S.q || "")}" placeholder="すべてのアプリから探す（申請・企画書・文書・資料・連携先・予定…）" aria-label="すべてのアプリから探す" oninput="App.search(this.value)" autocomplete="off"></form></div></div>
     <div class="pmain"><div id="xres"></div><div id="home">${taskPanel()}${noticePanel()}<div class="apps">
@@ -708,7 +715,33 @@ async function logoutAll() {
   logout();
   if (fails.length) alert("次のアプリではうまくいきませんでした。KAGI の管理者に「全端末からログアウト」を依頼してください。\n\n" + fails.join("\n"));
 }
-window.App = { logout, logoutAll, moreTasks: () => { S.allTasks = true; render(); },
+// ---------- パソコン・スマホにインストール（1つの「自治会アプリ」として） ----------
+// manifest.json の scope を "/" にしているので、インストールしたウィンドウの中で HANKO・TANE なども開ける。
+let installEvt = null;
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; if (S.me) render(); });
+window.addEventListener("appinstalled", () => { installEvt = null; try { localStorage.setItem("tobira_installed", "1"); } catch (e) {} if (S.me) render(); });
+function installBar() {
+  if (standalone()) return "";
+  try { if (localStorage.getItem("tobira_install_hide") === "1") return ""; } catch (e) {}
+  const touch = matchMedia("(pointer: coarse)").matches;
+  if (installEvt) return `<div class="inst"><span>${touch ? "ホーム画面" : "パソコン"}にインストールすると、すべての自治会アプリを1つのアプリとして開けます。</span><button class="ib" onclick="App.install()">${touch ? "ホーム画面に追加" : "パソコンにインストール"}</button><button class="ix" onclick="App.hideInstall()" aria-label="閉じる">×</button></div>`;
+  if (isIOS) return `<div class="inst"><span>iPhone・iPad では、Safari の共有ボタン（□に↑）から「ホーム画面に追加」を選ぶと、アプリのように開けます。</span><button class="ix" onclick="App.hideInstall()" aria-label="閉じる">×</button></div>`;
+  return "";
+}
+async function install() {
+  if (!installEvt) return;
+  installEvt.prompt();
+  try { await installEvt.userChoice; } catch (e) {}
+  installEvt = null; render();
+}
+// 対応が必要な件数を、アプリのアイコンに数字で出す（対応している端末のみ。TOBIRA を開いたときに更新）
+function setBadge(n) {
+  if (n == null || !("setAppBadge" in navigator)) return;
+  try { n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } catch (e) {}
+}
+window.App = { logout, logoutAll, install, hideInstall: () => { try { localStorage.setItem("tobira_install_hide", "1"); } catch (e) {} render(); }, moreTasks: () => { S.allTasks = true; render(); },
   search: v => { S.q = v; xsearch(v); },
   xmore: k => { const a = APPS.find(x => x.key === k); a.more = true; xsearch(S.q); }
 };
