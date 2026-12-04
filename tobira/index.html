@@ -640,7 +640,7 @@ function render() {
       <div class="ft"><span>${roleLabel}</span><span class="todo">${tags.map(t => `<span class="pill ${/^(受付中|下書き|今月)/.test(t) ? "q" : ""}">${esc(t)}</span>`).join("")}</span></div></a>`;
   $app.innerHTML = `<div class="ptop"><div class="in">
       <div class="row"><div class="brand"><span class="seal">扉</span><div><b>TOBIRA</b><small>学生自治会ポータル</small></div></div>
-      <div class="who">${esc(S.me.email)}<br><button onclick="App.logout()">ログアウト</button>　<button onclick="App.logoutAll()" title="スマホをなくしたときなどに">全端末からログアウト</button></div></div>
+      <div class="who">${esc(S.me.email)}<br><button onclick="App.logout()">ログアウト</button>　<button onclick="App.logoutAll()" title="スマホをなくしたときなどに">全端末からログアウト</button><br>${notifBtn()}</div></div>
       ${installBar()}
       <div class="hello"><h1>${greet}、${esc(name)}さん</h1><p>${total ? `あなたの対応を待っているものが ${total} 件あります。` : S.loading ? "各アプリの状況を確認しています…" : "いま対応が必要なものはありません。"}${S.loading && total ? "（確認中）" : ""}</p></div>
       <form class="xs" role="search" onsubmit="event.preventDefault()"><input id="xq" type="search" value="${esc(S.q || "")}" placeholder="すべてのアプリから探す（申請・企画書・文書・資料・連携先・予定…）" aria-label="すべてのアプリから探す" oninput="App.search(this.value)" autocomplete="off"></form></div></div>
@@ -712,6 +712,7 @@ async function logoutAll() {
   const fails = [];
   await Promise.all(APPS.filter(a => S.data[a.key]).map(a => fetch(a.api, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action: "logoutAll", payload: {} }) })
     .then(r => r.json()).then(j => { if (!j.ok) fails.push(`${a.name}：${j.error}`); }).catch(e => fails.push(`${a.name}：${e.message}`))));
+  try { await pushCall("/push/clear"); const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) {}
   logout();
   if (fails.length) alert("次のアプリではうまくいきませんでした。KAGI の管理者に「全端末からログアウト」を依頼してください。\n\n" + fails.join("\n"));
 }
@@ -736,16 +737,58 @@ async function install() {
   try { await installEvt.userChoice; } catch (e) {}
   installEvt = null; render();
 }
+// ---------- この端末への通知（Windows・Mac・Android・iPhone） ----------
+// メールでお知らせが送られるときに、同じ内容をこの端末にも通知する（中継サーバーが送る）。
+const PUSH_API = "https://jichi-mail-relay.tomoya-univ.workers.dev";
+const N = { on: false, busy: false };
+const pushOK = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+async function notifState() {
+  if (!pushOK()) return;
+  try { const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); N.on = !!sub && Notification.permission === "granted"; } catch (e) {}
+  if (S.me) render();
+}
+function notifBtn() {
+  if (!pushOK()) return isIOS && !standalone() ? `<button onclick="alert('iPhone・iPad で通知を受け取るには、まず Safari の共有ボタンから「ホーム画面に追加」をして、ホーム画面のアイコンから開いてください。')">🔔 通知を受け取るには</button>` : "";
+  if (N.busy) return `<button disabled>🔔 設定しています…</button>`;
+  return N.on ? `<button onclick="App.notifTest()" title="この端末にテストの通知を送ります">🔔 通知：オン（テスト）</button>　<button onclick="App.notifOff()">通知を止める</button>`
+    : `<button onclick="App.notifOn()" title="承認の依頼や出欠の催促などを、この端末に通知します">🔔 この端末に通知を届ける</button>`;
+}
+const pushCall = (path, body) => fetch(PUSH_API + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ session: localStorage.getItem("jichi_session") }, body || {})) }).then(r => r.json());
+async function notifOn() {
+  N.busy = true; render();
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") throw new Error("通知が許可されませんでした。ブラウザ（またはスマホ）の設定で、このサイトの通知を「許可」にしてください。");
+    const reg = await navigator.serviceWorker.ready;
+    const k = await fetch(PUSH_API + "/push/key").then(r => r.json());
+    if (!k.ok) throw new Error("通知の準備ができていません（" + k.error + "）");
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(k.key.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((k.key.length + 3) % 4)), c => c.charCodeAt(0)) });
+    const j = await pushCall("/push/subscribe", { sub: sub.toJSON(), ua: navigator.userAgent.match(/(Windows|Mac OS X|Android|iPhone|iPad)/)?.[1] || "" });
+    if (!j.ok) throw new Error(j.error);
+    N.on = true;
+    await pushCall("/push/test");
+  } catch (e) { alert(e.message || String(e)); }
+  N.busy = false; render();
+}
+async function notifOff() {
+  N.busy = true; render();
+  try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if (sub) { await pushCall("/push/unsubscribe", { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); } } catch (e) {}
+  N.on = false; N.busy = false; render();
+}
+async function notifTest() {
+  const j = await pushCall("/push/test").catch(e => ({ ok: false, error: e.message }));
+  if (!j.ok) alert("送れませんでした：" + j.error); else if (!j.sent) alert("この端末の登録が見つかりませんでした。「通知を止める」を押してから、もう一度オンにしてください。");
+}
 // 対応が必要な件数を、アプリのアイコンに数字で出す（対応している端末のみ。TOBIRA を開いたときに更新）
 function setBadge(n) {
   if (n == null || !("setAppBadge" in navigator)) return;
   try { n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } catch (e) {}
 }
-window.App = { logout, logoutAll, install, hideInstall: () => { try { localStorage.setItem("tobira_install_hide", "1"); } catch (e) {} render(); }, moreTasks: () => { S.allTasks = true; render(); },
+window.App = { logout, logoutAll, install, notifOn, notifOff, notifTest, hideInstall: () => { try { localStorage.setItem("tobira_install_hide", "1"); } catch (e) {} render(); }, moreTasks: () => { S.allTasks = true; render(); },
   search: v => { S.q = v; xsearch(v); },
   xmore: k => { const a = APPS.find(x => x.key === k); a.more = true; xsearch(S.q); }
 };
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(() => notifState()).catch(() => {});
 boot();
 </script>
 </body>
