@@ -238,6 +238,7 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .mx tr.grow td{background:var(--sunken,#F6F7F9)}
 .mx tr.grow td:first-child{background:var(--sunken,#F6F7F9)}
 .mx .tree{color:var(--muted);margin-right:4px}
+.mx select.ovr{border-color:var(--ai,#2E3B5C);font-weight:600}
 .inh{font-size:12.5px;color:var(--ink);padding:2px 8px;border-radius:999px;background:#fff;border:1px dashed var(--line-2,#ccd)}
 .inh.none{color:var(--muted);border-style:none;background:none}
 .csvprev tr.bad td{background:#FFF4F2}
@@ -668,10 +669,28 @@ function groupRows(g, key, depth) {
   if (st.error) return `<tr class="grow"><td colspan="${APPS.length + 2}" ${pad}><span class="muted">${esc(st.error)}</span></td></tr>`;
   const own = new Map(people().map(p => [p.email, p]));
   const roleCell = a => { const r = g.roles[a.key]; return `<td><span class="inh ${r ? "" : "none"}">${r ? esc(a.roles[r] || r) : "—"}</span></td>`; };
-  const rows = st.members.map(m => { const p = own.get(m.email); return `<tr class="grow"><td class="who" ${pad} title="${esc(m.email)}"><div class="wl"><span class="tree">└</span><b>${m.name || p?.name ? esc(m.name || p.name) : `<span class="muted">未ログイン</span>`}</b></div><div class="sub">${esc(m.email)}${p && p.type !== "group" ? "・個人でも登録あり" : ""}</div></td>
-      ${APPS.map(roleCell).join("")}<td style="text-align:right;white-space:nowrap"><button class="btn sm" onclick="App.revokeAll('${jq(m.email)}')" title="スマホをなくしたときなどに、すべての端末でログインを無効にします">全端末からログアウト</button></td></tr>`; }).join("");
+  // メンバーごとの役職：「グループと同じ」以外を選ぶと、その人だけ個人として登録して役職を上書きする
+  const memberCell = (a, m) => {
+    const gr = g.roles[a.key], mine = own.get(m.email)?.type === "user" ? own.get(m.email).roles[a.key] || "" : "";
+    const locked = !isAdminIn(a.key) || m.email === OWNER;
+    return `<td><select class="${mine ? "ovr" : "none"}" title="${mine ? "この人だけ役職を変えています。「（グループ）」を選ぶとグループと同じに戻ります" : "グループの役職を使っています。ほかの役職を選ぶと、この人だけ変えられます"}" onchange="App.memberRole('${a.key}','${jq(m.email)}',this)" ${locked ? "disabled" : ""} aria-label="${a.name}での役職">
+      <option value="">${gr ? esc(a.roles[gr] || gr) : "—"}（グループ）</option>${Object.entries(a.roles).map(([k, v]) => `<option value="${k}" ${mine === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>`;
+  };
+  const rows = st.members.map(m => { const p = own.get(m.email); return `<tr class="grow"><td class="who" ${pad} title="${esc(m.email)}"><div class="wl"><span class="tree">└</span><b>${m.name || p?.name ? esc(m.name || p.name) : `<span class="muted">未ログイン</span>`}</b></div><div class="sub">${esc(m.email)}${p && p.type !== "group" ? "・個別の役職あり" : ""}</div></td>
+      ${APPS.map(a => memberCell(a, m)).join("")}<td style="text-align:right;white-space:nowrap"><button class="btn sm" onclick="App.revokeAll('${jq(m.email)}')" title="スマホをなくしたときなどに、すべての端末でログインを無効にします">全端末からログアウト</button></td></tr>`; }).join("");
   const subs = (st.groups || []).map(e => { const k = key + ">" + e; return `<tr class="grow"><td class="who" ${pad} title="${esc(e)}"><div class="wl"><span class="tree">└</span><button class="gtog" onclick="App.toggleGroup('${jq(k)}')" aria-label="グループのメンバーを表示">${S.gopen[k] ? "▼" : "▶"}</button><b><span class="badge b-withdrawn">グループ</span></b></div><div class="sub">${esc(e)}</div></td>${APPS.map(roleCell).join("")}<td></td></tr>${depth < 3 ? groupRows(g, k, depth + 1) : ""}`; }).join("");
   return (rows || subs) ? rows + subs : `<tr class="grow"><td colspan="${APPS.length + 2}" ${pad}><span class="muted">メンバーはいません</span></td></tr>`;
+}
+async function memberRole(key, email, sel) {
+  const a = APPS.find(x => x.key === key), next = sel.value;
+  const mine = (S.data[key]?.users || []).find(u => u.email === email && u.type !== "group");
+  busy(`${a.name}に反映中…`);
+  try {
+    if (!next) { if (mine) await call(a, "delUser", { email }); toast(`${a.name}：${email} をグループと同じ役職に戻しました`); }
+    else { await call(a, mine ? "setRole" : "addUser", mine ? { email, role: next } : { email, role: next, type: "user" }); toast(`${a.name}：${email} を${a.roles[next]}にしました（この人だけ）`); }
+    await loadAll(true);
+  } catch (e) { toast(`${a.name}：${e.message}`); }
+  finally { unbusy(); render(); }
 }
 async function toggleGroup(key) {
   if (S.gopen[key]) { delete S.gopen[key]; Object.keys(S.gopen).forEach(k => { if (k.startsWith(key + ">")) delete S.gopen[k]; }); return render(); }
@@ -841,7 +860,7 @@ async function revokeAll(email) {
 }
 
 let qTimer = null;
-window.App = { toggleGroup, csvTemplate, csvFile, csvRun, csvClear: () => { S.csv = null; render(); },
+window.App = { toggleGroup, memberRole, csvTemplate, csvFile, csvRun, csvClear: () => { S.csv = null; render(); },
   logout, change, add: () => add().catch(e => { unbusy(); toast(e.message); }), removeAll, revokeAll,
   reload: async () => { await loadAll(); render(); toast("最新の状態にしました"); },
   search: v => { S.q = v; clearTimeout(qTimer); qTimer = setTimeout(() => { render(); const q = document.getElementById("q"); q.focus(); q.setSelectionRange(v.length, v.length); }, 250); },
