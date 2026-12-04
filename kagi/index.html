@@ -231,6 +231,17 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 @media(max-width:860px){.fsec{grid-template-columns:1fr;padding:4px 16px 18px}.fsec>h2,.fsec>div{grid-column:1}.rowi,.rowi.b{grid-template-columns:1fr 34px}.rowi>:nth-child(2){grid-column:1}.rowi .x{grid-row:1;grid-column:2}}
 </style>
 <style>
+.mx td.who .wl{display:flex;align-items:center;gap:2px;flex-wrap:nowrap}
+.mx td.who .wl b{display:inline}
+.gtog{all:unset;cursor:pointer;width:18px;display:inline-block;text-align:center;color:var(--muted);font-size:11px;margin-right:2px}
+.gtog:focus-visible{outline:2px solid var(--ai,#2E3B5C);border-radius:4px}
+.mx tr.grow td{background:var(--sunken,#F6F7F9)}
+.mx tr.grow td:first-child{background:var(--sunken,#F6F7F9)}
+.mx .tree{color:var(--muted);margin-right:4px}
+.inh{font-size:12.5px;color:var(--ink);padding:2px 8px;border-radius:999px;background:#fff;border:1px dashed var(--line-2,#ccd)}
+.inh.none{color:var(--muted);border-style:none;background:none}
+.csvprev tr.bad td{background:#FFF4F2}
+.ngt{color:#B3261E;font-size:12.5px}
 .mx td,.mx th{vertical-align:middle}
 .mxwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:6px}
 .mx{width:auto;min-width:100%;border-collapse:separate;border-spacing:0}
@@ -511,7 +522,7 @@ const OWNER = "30l0044.ngu@gmail.com";
 // ================================================
 
 const $app = document.getElementById("app");
-const S = { token: null, me: null, data: {}, err: {}, q: "" };
+const S = { token: null, me: null, data: {}, err: {}, q: "", gopen: {}, csv: null };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // onclick="…('値')" の中に入れる文字列用（HTMLとして戻されたあとにJSの文字列を抜け出さないよう、先に \ と ' をエスケープする）
 const jq = s => esc(String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"));
@@ -625,14 +636,15 @@ function render() {
         <div><label for="n-type">種類</label><select id="n-type"><option value="user">個人（Googleアカウント）</option><option value="group">Googleグループ（メンバー全員）</option></select></div></div>
         <div class="grid2" style="grid-template-columns:repeat(auto-fill,minmax(180px,1fr))">${APPS.map(a => `<div><label>${a.name}（${a.sub}）</label>${roleSelect(a, null)}</div>`).join("")}</div>
         <div class="actions"><button class="btn primary" onclick="App.add()">追加する</button></div></div>
+      ${csvCard()}
       <div class="card"><div class="toolbar"><h2 style="margin:0">登録されている人（${list.length}）</h2>
         <input style="max-width:260px" placeholder="名前・メールで絞り込み" value="${esc(S.q)}" oninput="App.search(this.value)" id="q"></div>
         <p class="muted" style="margin:0 0 8px;font-size:12px">役職を変えるとすぐ各アプリに反映されます。「—（使わない）」にするとそのアプリから外れます。表示名は各アプリにログインしたときのGoogleアカウント名です。</p>
         ${list.length ? `<div class="mxwrap"><table class="mx"><thead><tr><th>名前・メール</th>${head}<th></th></tr></thead><tbody>
-        ${list.map(p => `<tr><td class="who" title="${esc(p.email)}">${p.type === "group" ? `<b><span class="badge b-withdrawn">グループ</span></b>` : `<b>${p.name ? esc(p.name) : `<span class="muted">未ログイン</span>`}</b>`}<div class="sub">${esc(p.email)}</div></td>
+        ${list.map(p => `<tr><td class="who" title="${esc(p.email)}">${p.type === "group" ? `<div class="wl"><button class="gtog" onclick="App.toggleGroup('${jq(p.email)}')" aria-expanded="${S.gopen[p.email] ? "true" : "false"}" aria-label="グループのメンバーを${S.gopen[p.email] ? "閉じる" : "表示"}">${S.gopen[p.email] ? "▼" : "▶"}</button><b><span class="badge b-withdrawn">グループ</span></b></div>` : `<b>${p.name ? esc(p.name) : `<span class="muted">未ログイン</span>`}</b>`}<div class="sub">${esc(p.email)}</div></td>
           ${APPS.map(a => `<td>${roleSelect(a, p)}</td>`).join("")}
-          <td style="text-align:right;white-space:nowrap"><button class="btn sm" onclick="App.revokeAll('${jq(p.email)}')" title="スマホをなくしたときなどに、すべての端末でログインを無効にします">全端末からログアウト</button>
-          ${p.email === OWNER ? `<span class="sub">システム管理者</span>` : `<button class="btn sm ng" onclick="App.removeAll('${jq(p.email)}')">すべて外す</button>`}</td></tr>`).join("")}
+          <td style="text-align:right;white-space:nowrap">${p.type === "group" ? "" : `<button class="btn sm" onclick="App.revokeAll('${jq(p.email)}')" title="スマホをなくしたときなどに、すべての端末でログインを無効にします">全端末からログアウト</button>`}
+          ${p.email === OWNER ? `<span class="sub">システム管理者</span>` : `<button class="btn sm ng" onclick="App.removeAll('${jq(p.email)}')">すべて外す</button>`}</td></tr>${p.type === "group" ? groupRows(p, p.email, 1) : ""}`).join("")}
         </tbody></table></div><p class="mxhint">表は横にスクロールできます（名前の列は固定）。</p>` : `<div class="empty">該当する人はいません</div>`}</div>
       <div class="card"><h2>役職でできること</h2><table><tbody>
         <tr><td style="width:110px"><b>HANKO</b></td><td class="sub">一般：申請・取下げ　／　会計担当・委員長：承認・差戻し・却下（2人の承認で承認済）、会計担当は精算も</td></tr>
@@ -645,6 +657,123 @@ function render() {
         <tr><td><b>SOROBAN</b></td><td class="sub">会計・副委員長・委員長：出納帳の記録・予算・口座の管理　／　会計・委員長：年度の締め・メンバー管理も（登録されていない人は見られません）</td></tr>
         <tr><td><b>SHIORI</b></td><td class="sub">メンバー：資料を読む・書く・直す・自分のページの削除　／　管理者：すべてのページの削除・メンバー管理も</td></tr></tbody></table></div>
       </main></div></div>`;
+}
+
+// ---------- グループのメンバー（階層で表示） ----------
+// グループの行の ▶ を押すと、そのグループのメンバー（中のグループも）を下に並べる。役職はグループの役職がそのまま使われる。
+function groupRows(g, key, depth) {
+  const st = S.gopen[key]; if (!st) return "";
+  const pad = `style="padding-left:${depth * 18}px"`;
+  if (st.loading) return `<tr class="grow"><td colspan="${APPS.length + 2}" ${pad}><span class="muted">メンバーを読み込んでいます…</span></td></tr>`;
+  if (st.error) return `<tr class="grow"><td colspan="${APPS.length + 2}" ${pad}><span class="muted">${esc(st.error)}</span></td></tr>`;
+  const own = new Map(people().map(p => [p.email, p]));
+  const roleCell = a => { const r = g.roles[a.key]; return `<td><span class="inh ${r ? "" : "none"}">${r ? esc(a.roles[r] || r) : "—"}</span></td>`; };
+  const rows = st.members.map(m => { const p = own.get(m.email); return `<tr class="grow"><td class="who" ${pad} title="${esc(m.email)}"><div class="wl"><span class="tree">└</span><b>${m.name || p?.name ? esc(m.name || p.name) : `<span class="muted">未ログイン</span>`}</b></div><div class="sub">${esc(m.email)}${p && p.type !== "group" ? "・個人でも登録あり" : ""}</div></td>
+      ${APPS.map(roleCell).join("")}<td style="text-align:right;white-space:nowrap"><button class="btn sm" onclick="App.revokeAll('${jq(m.email)}')" title="スマホをなくしたときなどに、すべての端末でログインを無効にします">全端末からログアウト</button></td></tr>`; }).join("");
+  const subs = (st.groups || []).map(e => { const k = key + ">" + e; return `<tr class="grow"><td class="who" ${pad} title="${esc(e)}"><div class="wl"><span class="tree">└</span><button class="gtog" onclick="App.toggleGroup('${jq(k)}')" aria-label="グループのメンバーを表示">${S.gopen[k] ? "▼" : "▶"}</button><b><span class="badge b-withdrawn">グループ</span></b></div><div class="sub">${esc(e)}</div></td>${APPS.map(roleCell).join("")}<td></td></tr>${depth < 3 ? groupRows(g, k, depth + 1) : ""}`; }).join("");
+  return (rows || subs) ? rows + subs : `<tr class="grow"><td colspan="${APPS.length + 2}" ${pad}><span class="muted">メンバーはいません</span></td></tr>`;
+}
+async function toggleGroup(key) {
+  if (S.gopen[key]) { delete S.gopen[key]; Object.keys(S.gopen).forEach(k => { if (k.startsWith(key + ">")) delete S.gopen[k]; }); return render(); }
+  const email = key.split(">").pop(), root = key.split(">")[0];
+  const p = people().find(x => x.email === root);
+  const a = APPS.find(x => p && p.roles[x.key] && isAdminIn(x.key));
+  if (!a) { S.gopen[key] = { error: "このグループが登録されているアプリの管理者ではないため、メンバーを表示できません" }; return render(); }
+  S.gopen[key] = { loading: true }; render();
+  try { const d = await call(a, "groupMembers", { email }); S.gopen[key] = d.error ? { error: d.error } : { members: d.members || [], groups: d.groups || [] }; }
+  catch (e) { S.gopen[key] = { error: /不明な操作|unknown/i.test(e.message) ? "アプリの更新が済んでいないため、まだ表示できません" : e.message }; }
+  render();
+}
+
+// ---------- CSV で一括登録 ----------
+// 1行に1人（またはグループ）。アプリの列に役職を書くとそのアプリに登録し、空欄のアプリは変更しない。
+const CSV_HEAD = ["メールアドレス", "種類", ...APPS.map(a => a.name)];
+function csvTemplate() {
+  const q = v => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  const lines = [
+    "# 自治会アプリ メンバー一括登録用（# で始まる行は読み込まれません）",
+    "# 1行に1人。種類は「個人」か「グループ」（空欄は個人）。アプリの列に役職を書くと、そのアプリに登録します。空欄のアプリは変更しません。",
+    ...APPS.map(a => `# ${a.name}（${a.sub}）の役職：${Object.values(a.roles).join("／")}`),
+    CSV_HEAD.join(","),
+    ["taro.yamada@gmail.com", "個人", ...APPS.map(a => Object.values(a.roles)[0])].map(q).join(","),
+    ["hanako.sato@gmail.com", "個人", ...APPS.map((a, i) => i < 2 ? Object.values(a.roles)[0] : "")].map(q).join(","),
+    ["staff-group@googlegroups.com", "グループ", ...APPS.map(a => Object.values(a.roles)[0])].map(q).join(",")
+  ];
+  const blob = new Blob(["\uFEFF" + lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
+  const u = URL.createObjectURL(blob), el = document.createElement("a");
+  el.href = u; el.download = "自治会アプリ_メンバー一括登録_テンプレート.csv"; document.body.appendChild(el); el.click(); el.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 2000);
+}
+function parseCsv(text) {
+  const rows = []; let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { row.push(f); f = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; }
+    else f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows.map(r => r.map(x => x.trim())).filter(r => r.some(Boolean) && !r[0].startsWith("#"));
+}
+async function csvFile(input) {
+  const file = input.files && input.files[0]; if (!file) return;
+  const buf = await file.arrayBuffer();
+  let text; try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch (e) { text = new TextDecoder("shift_jis").decode(buf); }   // Excel で保存した CSV（Shift_JIS）にも対応
+  text = text.replace(/^\uFEFF/, "");
+  const rows = parseCsv(text);
+  if (!rows.length) return toast("CSV に登録する行がありません");
+  const head = rows[0].map(h => h.replace(/[（(].*$/, "").trim().toUpperCase());
+  const iE = head.findIndex(h => /メール|MAIL/.test(h)), iT = head.findIndex(h => /種類|種別|TYPE/.test(h));
+  if (iE < 0) return toast("1行目に「メールアドレス」の列が見つかりません。テンプレートを使ってください");
+  const cols = APPS.map(a => [a, head.indexOf(a.name.toUpperCase())]).filter(([, i]) => i >= 0);
+  const items = rows.slice(1).map((r, n) => {
+    const email = String(r[iE] || "").toLowerCase(), errs = [];
+    const type = /グループ|group/i.test(r[iT] || "") ? "group" : "user";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errs.push("メールアドレスが正しくありません");
+    const picks = [];
+    cols.forEach(([a, i]) => {
+      const v = String(r[i] || "").trim(); if (!v) return;
+      const key = Object.keys(a.roles).find(k => a.roles[k] === v || k === v.toLowerCase());
+      if (!key) errs.push(`${a.name}の役職「${v}」がありません（${Object.values(a.roles).join("・")}）`);
+      else if (!isAdminIn(a.key)) errs.push(`${a.name}の管理者ではないため登録できません`);
+      else picks.push([a, key]);
+    });
+    if (!errs.length && !picks.length) errs.push("どのアプリにも役職が書かれていません");
+    return { line: n + 2, email, type, picks, errs };
+  });
+  const dup = new Set(); items.forEach(x => { if (dup.has(x.email)) x.errs.push("同じメールアドレスが2回あります"); dup.add(x.email); });
+  S.csv = { name: file.name, items }; input.value = ""; render();
+}
+function csvCard() {
+  const c = S.csv;
+  const prev = c ? (() => {
+    const ok = c.items.filter(x => !x.errs.length), ng = c.items.filter(x => x.errs.length);
+    return `<div class="csvprev"><p style="margin:10px 0 6px"><b>${esc(c.name)}</b>：登録できる行 ${ok.length}件${ng.length ? `／<span class="ngt">直す必要がある行 ${ng.length}件</span>` : ""}</p>
+      <div class="mxwrap"><table><thead><tr><th>行</th><th>メールアドレス</th><th>種類</th><th>登録する内容</th></tr></thead><tbody>
+      ${c.items.map(x => `<tr class="${x.errs.length ? "bad" : ""}"><td>${x.line}</td><td>${esc(x.email || "（空欄）")}</td><td>${x.type === "group" ? "グループ" : "個人"}</td>
+        <td>${x.errs.length ? `<span class="ngt">${x.errs.map(esc).join("<br>")}</span>` : x.picks.map(([a, k]) => `${a.name}：${esc(a.roles[k])}`).join("　")}</td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="actions"><button class="btn" onclick="App.csvClear()">やめる</button><button class="btn primary" onclick="App.csvRun()" ${ok.length ? "" : "disabled"}>${ok.length}件を登録する${ng.length ? "（直す必要がある行は登録しません）" : ""}</button></div></div>`;
+  })() : "";
+  return `<div class="card"><h2>CSVで一括登録</h2>
+    <p class="muted" style="margin:0;font-size:13px">テンプレートをダウンロードして、Excel やスプレッドシートで1行に1人ずつ書き、CSVで保存して読み込んでください。アプリの列に役職を書くとそのアプリに登録します（空欄のアプリは変更しません）。読み込むと、登録する前に内容を確認できます。</p>
+    <div class="actions" style="justify-content:flex-start"><button class="btn" onclick="App.csvTemplate()">テンプレートをダウンロード</button>
+      <label class="btn" style="cursor:pointer">CSVファイルを選ぶ<input type="file" accept=".csv,text/csv" style="display:none" onchange="App.csvFile(this)"></label></div>${prev}</div>`;
+}
+async function csvRun() {
+  const items = (S.csv?.items || []).filter(x => !x.errs.length); if (!items.length) return;
+  if (!confirm(`${items.length}件を登録します。すでに登録されている人は役職を書き換えます。よろしいですか？`)) return;
+  const total = items.reduce((n, x) => n + x.picks.length, 0), fails = []; let done = 0;
+  for (const x of items) for (const [a, role] of x.picks) {
+    busy(`登録しています…（${++done}/${total}）`);
+    const exists = (S.data[a.key]?.users || []).some(u => u.email === x.email);
+    try { await call(a, exists ? "setRole" : "addUser", exists ? { email: x.email, role } : { email: x.email, role, type: x.type }); }
+    catch (e) { fails.push(`${x.line}行目 ${x.email}（${a.name}）：${e.message}`); }
+  }
+  unbusy(); S.csv = null; await loadAll(true); render();
+  fails.length ? alert(`一部うまくいきませんでした（${fails.length}件）。\n\n` + fails.join("\n")) : toast(`${items.length}件を登録しました`);
 }
 
 // ---------- 操作 ----------
@@ -712,7 +841,7 @@ async function revokeAll(email) {
 }
 
 let qTimer = null;
-window.App = {
+window.App = { toggleGroup, csvTemplate, csvFile, csvRun, csvClear: () => { S.csv = null; render(); },
   logout, change, add: () => add().catch(e => { unbusy(); toast(e.message); }), removeAll, revokeAll,
   reload: async () => { await loadAll(); render(); toast("最新の状態にしました"); },
   search: v => { S.q = v; clearTimeout(qTimer); qTimer = setTimeout(() => { render(); const q = document.getElementById("q"); q.focus(); q.setSelectionRange(v.length, v.length); }, 250); },
