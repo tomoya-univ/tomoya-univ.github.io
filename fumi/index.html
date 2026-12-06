@@ -206,6 +206,13 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .only-sm{display:none}
 @media(max-width:860px){.only-sm{display:inline-flex}}
 @media(max-width:520px){.grid2{grid-template-columns:1fr}}
+.tplbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1px dashed var(--line);border-radius:12px;padding:10px 12px;margin:0 0 14px;font-size:13px}
+.tplbar>b{font-size:12.5px;margin-right:4px}.tplbar select{width:auto;min-width:180px;margin:0}
+.tplbar.col{flex-direction:column;align-items:stretch}
+.tplrow{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:6px}
+.tplrow small{display:block;color:var(--muted);font-size:11px}
+
+.seal svg{width:64%;height:64%;display:block}.seal:has(svg){transform:none}
 </style>
 
 <style>
@@ -545,7 +552,7 @@ const DRAFT = { tab: "new", label: "新しい文書",
   get: () => { const f = collect(); const k = KINDS[f?.kind] || {}; return f && (f.toOrg || f.toName || f.subject !== k.subj || f.body !== k.body) ? { f, editId: S.editId } : null; },
   set: st => { S.form = st.f; S.editId = st.editId && S.docs.some(d => d.id === st.editId && d.status === "draft") ? st.editId : null; } };
 
-const SEAL = "文";
+const SEAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.8h8.2L17 6.6v5.2"/><path d="M13.2 2.8v3.8H17"/><path d="M5 2.8v18.4h7"/><path d="M7.6 9.5h6.4M7.6 12.5h5.5M7.6 15.5h3.5"/><path d="M20.3 11.9a1.6 1.6 0 0 1 2.2 2.2l-7.1 7.1-3 .8.8-3z" fill="currentColor" fill-opacity=".14"/><path d="M18.9 13.3l2.2 2.2"/></svg>';
 const ROLES = { member: "メンバー", admin: "管理者" };
 const STATUS = { draft: "下書き", issued: "発番済", canceled: "取消" };
 const S = { token: null, me: null, docs: [], conf: {}, users: [], audit: [], lastBackup: null, tab: "list", form: null, editId: null, f: {} };
@@ -690,6 +697,45 @@ function collect() {
   d.items = [...document.querySelectorAll(".it")].map(r => ({ label: r.querySelector(".it-l").value, value: r.querySelector(".it-v").value }));
   return d;
 }
+
+// ---------- ひな形（よく使う内容を保存して、次から呼び出す） ----------
+const TPL = { list: null, busy: false, manage: false };
+async function tplLoad(force) {
+  if (TPL.busy || (TPL.list && !force)) return; TPL.busy = true;
+  try { TPL.list = await call("tplList"); } catch (e) { TPL.list = e === null ? null : []; }
+  TPL.busy = false; const b = document.getElementById("tplbar"); if (b) b.outerHTML = tplBar();
+}
+function tplBar() {
+  if (!TPL.list) { setTimeout(tplLoad, 600); return `<div id="tplbar" class="tplbar"><b>保存したひな形</b><span class="muted">読み込み中…</span></div>`; }
+  const l = TPL.list;
+  if (TPL.manage) return `<div id="tplbar" class="tplbar col"><b>保存したひな形の整理</b>${l.map(t => `<div class="tplrow"><span>${esc(t.name)}<small>${esc(t.byName || t.by)}・${fmt(t.at)}</small></span>
+      ${t.by === S.me.email || S.me.isAdmin || S.me.role === "admin" ? `<button class="btn sm ng" onclick="App.tplDel('${jq(t.id)}')">削除</button>` : ""}</div>`).join("") || `<span class="muted">ありません</span>`}
+    <div><button class="btn sm" onclick="App.tplManage(false)">閉じる</button></div></div>`;
+  return `<div id="tplbar" class="tplbar"><b>保存したひな形</b>${l.length ? `<select aria-label="ひな形から作る" onchange="App.tplUse(this.value);this.value=''"><option value="">ひな形から作る…</option>${l.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("")}</select>` : `<span class="muted">まだありません</span>`}
+    <button class="btn sm" onclick="App.tplSave()">いまの内容をひな形として保存</button>${l.length ? `<button class="btn sm" onclick="App.tplManage(true)">整理</button>` : ""}</div>`;
+}
+function tplUse(id) {
+  const t = (TPL.list || []).find(x => x.id === id); if (!t) return;
+  if (!confirm(`ひな形「${t.name}」の内容を入れます。いま入力している内容は置き換わります。よろしいですか？`)) return;
+  TPL_PUT(JSON.parse(JSON.stringify(t.data || {}))); toast(`「${t.name}」を入れました。日付や金額を確かめてください`);
+}
+async function tplSave() {
+  const data = TPL_GET(); if (!data) return;
+  const name = prompt("ひな形の名前（例：消耗品の購入、協賛のお願い）", data.title || data.subject || ""); if (!name || !name.trim()) return;
+  const same = (TPL.list || []).find(x => x.name === name.trim());
+  if (same && !confirm(`「${same.name}」はすでにあります。上書きしますか？`)) return;
+  try { TPL.list = await call("tplSave", { id: same ? same.id : "", name: name.trim(), data }); } catch (e) { return toast(e && e.message || "保存できませんでした"); }
+  const b = document.getElementById("tplbar"); if (b) b.outerHTML = tplBar(); toast("ひな形として保存しました。メンバー全員が使えます");
+}
+async function tplDel(id) {
+  if (!confirm("このひな形を削除します。よろしいですか？")) return;
+  try { TPL.list = await call("tplDel", { id }); } catch (e) { return toast(e && e.message || "削除できませんでした"); }
+  const b = document.getElementById("tplbar"); if (b) b.outerHTML = tplBar();
+}
+
+const call = (a, p) => api(a, p);
+const TPL_GET = () => { const d = JSON.parse(JSON.stringify(collect() || {})); delete d.issueDate; if (!d.subject && !d.body) { toast("件名か本文を入れてから保存してください"); return null; } return d; };
+const TPL_PUT = d => { S.form = Object.assign(blank(KINDS[d.kind] ? d.kind : "その他"), d, { issueDate: today() }); render(); };
 function formView() {
   const d = S.form || (S.form = blank());
   const t = (k, label, o = {}) => `<label for="f-${k}">${label}${o.req ? `<span class="req">*</span>` : ""}</label>${o.area
@@ -698,7 +744,7 @@ function formView() {
   const sec = (h, inner) => `<section class="fsec"><h2>${h}</h2><div>${inner}</div></section>`;
   const hon = ["様", "殿", "御中", "各位", ""].map(h => `<option value="${h}" ${d.honorific === h ? "selected" : ""}>${h || "（なし）"}</option>`).join("");
   const gre = [["haikei", "拝啓 ～ 敬具"], ["kinkei", "謹啓 ～ 謹白（改まった相手）"], ["none", "なし（お知らせ・通知など）"]].map(([k, l]) => `<option value="${k}" ${d.greeting === k ? "selected" : ""}>${l}</option>`).join("");
-  return `${S.editId ? "" : sec("文書の種類", `<p class="hint" style="margin-top:12px">選ぶと件名・本文のひな形が入ります（入力中の内容は置き換わります）。</p>
+  return `${S.editId ? "" : sec("文書の種類", `${tplBar()}<p class="hint" style="margin-top:12px">選ぶと件名・本文のひな形が入ります（入力中の内容は置き換わります）。</p>
       <div class="tpl">${Object.keys(KINDS).map(k => `<button class="${d.kind === k ? "on" : ""}" onclick="App.kind('${k}')">${k}</button>`).join("")}</div>`)}
     ${sec("宛先", `${t("toOrg", "団体名・所属", { ph: "例：名古屋学院大学 学生課" })}
       <div class="grid2"><div>${t("toTitle", "役職", { ph: "例：課長" })}</div><div>${t("toName", "氏名", { ph: "例：名古屋 太郎" })}</div></div>
@@ -895,6 +941,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal()
 
 { const r0 = render; render = function () { r0.apply(this, arguments); draftHint(); draftSave(); }; }
 window.App = {
+  tplUse, tplSave, tplDel, tplManage: on => { TPL.manage = on; const b = document.getElementById("tplbar"); if (b) b.outerHTML = tplBar(); },
   logout: () => { clearLocal(); logout(); }, close: closeModal, open: openDoc, csv,
   fmtEx: f => { const fy = fyOf(today()); const p = (v, k) => String(v).padStart(k, "0"); return "例：" + String(f).replace(/\{nnn\}/g, p(1, 3)).replace(/\{nn\}/g, p(1, 2)).replace(/\{n\}/g, 1).replace(/\{fy\}/g, fy).replace(/\{r\}/g, fy - 2018); },
   go: k => { if (S.tab === "new") collect(); if (k !== "new" && S.editId) { S.editId = null; S.form = null; } S.tab = k; closeModal(); render(); window.scrollTo(0, 0); },

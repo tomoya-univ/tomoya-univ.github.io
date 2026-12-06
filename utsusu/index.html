@@ -206,6 +206,8 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .only-sm{display:none}
 @media(max-width:860px){.only-sm{display:inline-flex}}
 @media(max-width:520px){.grid2{grid-template-columns:1fr}}
+
+.seal svg{width:64%;height:64%;display:block}.seal:has(svg){transform:none}
 </style>
 
 <style>
@@ -575,7 +577,7 @@ const DRAFT = { tab: "new", label: "新しい撮影",
   get: () => { if (!document.getElementById("f-title")) return S.fd || null; const d = { title: val("f-title"), when: val("f-when"), place: val("f-place"), purpose: val("f-purpose"), media: [...document.querySelectorAll(".f-media:checked")].map(x => x.value), other: val("f-other"), editId: S.editId }; return d.title || d.when || d.place || d.purpose || d.other ? d : null; },
   set: st => { S.fd = st; S.editId = st.editId && S.shoots.some(s => s.id === st.editId && !s.count) ? st.editId : null; } };
 
-const SEAL = "許";
+const SEAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="9" width="12" height="8.5" rx="1.5"/><path d="M14.5 10.6 21 8.2v10.6l-6.5-2.4"/><path d="M4.5 9V6.4h8.5V9"/><path d="M13 6.4h4"/><circle cx="9.6" cy="13.2" r="2.1"/><circle cx="5.4" cy="11.6" r=".9" fill="currentColor" stroke="none"/><path d="M5.5 17.5v2.5M11.5 17.5v2.5"/></svg>';
 const ROLES = { member: "メンバー", admin: "管理者" };
 const MEDIA = ["Webサイト・SNS等", "自治会の広報物（チラシ・ポスター等）", "学内での上映・掲示", "記録・報告資料"];
 const S = { token: null, me: null, users: [], shoots: [], doc: {}, audit: [], lastBackup: null, tab: "list", editId: null, detail: null };

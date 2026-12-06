@@ -205,6 +205,27 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .only-sm{display:none}
 @media(max-width:860px){.only-sm{display:inline-flex}}
 @media(max-width:520px){.grid2{grid-template-columns:1fr}}
+
+.rel{border:1px solid var(--line);border-radius:12px;padding:12px;margin:6px 0 14px}
+.relsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:10px}
+.relsum div{background:var(--sunken,#F6F7F9);border-radius:10px;padding:8px 10px}
+.relsum span{display:block;font-size:11.5px;color:var(--muted)}.relsum b{font-size:16px}.relsum b.over{color:#B3261E}.relsum small{display:block;font-size:11px;color:var(--muted)}
+.relg{margin-top:8px}.relh{font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--muted);margin-bottom:2px}.relh span{font-weight:400;margin-left:6px}
+.relr{display:flex;align-items:baseline;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:13.5px}
+.relr a,.relr>span:first-child{font-weight:600;color:var(--ink)}.relr .muted{flex:1;font-size:12px}
+.relx{all:unset;cursor:pointer;color:var(--muted);padding:0 6px;font-size:15px}.relx:hover{color:#B3261E}
+.relpk{margin-top:8px;border-top:1px dashed var(--line);padding-top:10px}
+.relpk>button{all:unset;cursor:pointer;display:inline-flex;flex-direction:column;align-items:center;padding:6px 10px;margin:0 4px 6px 0;border-radius:10px;border:1px solid var(--line);font-size:12.5px;font-weight:700}
+.relpk>button small{font-weight:400;color:var(--muted);font-size:10.5px}.relpk>button.on{border-color:var(--ink);background:var(--sunken,#F6F7F9)}
+.relpk input{width:100%;margin:4px 0 6px}
+.relc{max-height:280px;overflow:auto}
+.relit{all:unset;cursor:pointer;display:block;width:100%;box-sizing:border-box;padding:7px 8px;border-radius:8px;font-size:13px}
+.relit:hover,.relit:focus-visible{background:var(--sunken,#F6F7F9)}.relit .muted{display:block;font-size:11.5px}
+.relhint{font-size:10.5px;color:#1F7A4D;border:1px solid #1F7A4D;border-radius:999px;padding:0 6px;margin-left:6px}
+.dgban{border:1px solid #1F7A4D;background:#EEF7F1;color:#174F33;border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:13.5px;line-height:1.6}
+.dgban b{display:inline-block;margin-right:8px;background:#1F7A4D;color:#fff;border-radius:999px;padding:0 9px;font-size:12px}
+
+.seal svg{width:64%;height:64%;display:block}.seal:has(svg){transform:none}
 </style>
 
 <style>
@@ -638,7 +659,7 @@ function logout() {
   S.token = null; S.me = null; sessionStorage.removeItem("idt_tane");
   window.google?.accounts?.id?.disableAutoSelect(); closeModal(); renderLogin();
 }
-const SEAL = "企";
+const SEAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20.5h17"/><path d="M8.6 20.5a3.4 2.6 0 0 1 6.8 0" fill="currentColor" fill-opacity=".18"/><path d="M12 17.9V10.5"/><path d="M12 13.6c-.6-2.8-3-4.3-6-3.9.3 2.9 2.8 4.5 6 3.9z" fill="currentColor" fill-opacity=".14"/><path d="M12 11c.6-3.3 3.2-5.2 6.8-4.8-.4 3.4-3.2 5.3-6.8 4.8z" fill="currentColor" fill-opacity=".14"/></svg>';
 function renderLogin() {
   if (!window.__gisOk) { const a = arguments; $app.innerHTML = `<div class="center muted">読み込み中…</div>`; return (window.__gis || waitGis()).then(() => { window.__gisOk = true; renderLogin.apply(null, a); }); }
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div>
@@ -674,17 +695,19 @@ function render() {
   const tabs = [];
   if (isApprover()) tabs.push(["inbox", "承認待ち" + cnt(inbox.length)]);
   tabs.push(["mine", "自分の企画書" + cnt(S.props.filter(myTodo).length)], ["new", S.editId ? "企画書を編集" : "新規作成"], ["all", "すべての企画書"]);
+  if (isApprover() || me.isAdmin) tabs.push(["deleg", "不在・代理"]);
   if (me.isAdmin) tabs.push(["users", "管理"]);
   if (!tabs.some(t => t[0] === S.tab)) S.tab = tabs[0][0];
 
   let body = "";
-  if (S.tab === "inbox") body = `<div class="card"><h2>${ROLES[me.role]}として承認する企画書</h2>${table(inbox)}</div>`;
+  if (S.tab === "inbox") body = dgBanner() + `<div class="card"><h2>${ROLES[me.role]}として承認する企画書</h2>${table(inbox)}</div>`;
+  else if (S.tab === "deleg") body = delegView();
   else if (S.tab === "mine") body = listView(S.props.filter(r => r.applicantEmail === me.email), "自分の企画書", false);
   else if (S.tab === "new") body = formView();
   else if (S.tab === "all") body = listView(S.props.filter(r => r.status !== "draft"), "すべての企画書", true);
   else if (S.tab === "users") body = usersView() + docView() + dataView();
 
-  const titles = { inbox: "承認待ち", mine: "自分の企画書", new: S.editId ? "企画書を編集" : "企画書を作成", all: "すべての企画書", users: "管理" };
+  const titles = { inbox: "承認待ち", mine: "自分の企画書", new: S.editId ? "企画書を編集" : "企画書を作成", all: "すべての企画書", users: "管理", deleg: "不在のときの代理" };
   $app.innerHTML = `<div class="shell"><aside class="side">
       <div class="brand"><span class="seal">${SEAL}</span><div><b>TANE</b><small>企画書システム</small></div></div>
       <nav>${tabs.map(([k, l]) => `<button class="${S.tab === k ? "active" : ""}" onclick="App.go('${k}')">${l}</button>`).join("")}</nav>
@@ -877,11 +900,156 @@ function openDetail(id, fresh) {
     ${block("予算・経費", (d.budget || []).length ? [(d.budget || []).map(x => `<dt>${esc(x.item) || "—"}</dt><dd class="num" style="text-align:left">${yen(x.amount)}</dd>`).join("") + `<dt><b>予算総額</b></dt><dd class="amount">${yen(d.budgetTotal)}</dd>`] : [])}
     ${block("添付資料・備考", [row("添付資料", d.attachmentsNote), row("備考", d.remarks)])}
     <label>添付ファイル</label>${files ? `<div class="files">${files}</div>` : `<div class="muted" style="font-size:13px">なし</div>`}
+    ${r.status !== "draft" || mine ? `<label>この企画のまとめ（関連する稟議・出欠・撮影・文書・協賛と収支）</label><div class="rel" id="rel-${rid}"><div class="muted" style="font-size:13px">読み込み中…</div></div>` : ""}
     <label>履歴・コメント</label><div class="hist">${r.history.map(h => `<div><b>${esc(h.action)}</b>　${esc(h.byName)}　<span class="muted">${fmt(h.at)}</span>${h.comment ? `<div class="c">${esc(h.comment)}</div>` : ""}</div>`).join("")}</div>
     ${acts}<div class="actions">${btns.join("")}</div></div>`;
   document.body.appendChild(m);
+  if (r.status !== "draft" || mine) loadRel(r.id);
 }
+
+// ---------- 不在のときの代理承認 ----------
+// 承認する役職の人が不在の間、メンバーの誰かに期間を決めて承認を任せる（サーバー側で「（代理）」と記録される）
+const DG = { data: null, busy: false };
+async function dgLoad() {
+  if (DG.busy) return; DG.busy = true;
+  try { DG.data = await call("delegList"); } catch (e) { DG.data = { error: (e && e.message) || "読み込めませんでした" }; }
+  DG.busy = false; if (S.tab === "deleg") render();
+}
+function dgBanner() {
+  const d = S.me && S.me.delegated;
+  return d ? `<div class="dgban"><b>代理で承認中</b>${esc(d.fromName || d.from)}さんの代わりに、${esc(ROLES[d.role])}として承認できます（${fmt(d.end)}まで）。承認すると履歴に「（代理）」と残ります。</div>` : "";
+}
+function dgLocal(ms) { const d = new Date(ms - new Date().getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); }
+function delegView() {
+  const D = DG.data;
+  if (!D) { dgLoad(); return `<div class="card"><div class="muted">読み込み中…</div></div>`; }
+  if (D.error) return `<div class="card"><div class="empty">${esc(D.error)}</div></div>`;
+  const own = D.self.ownRole, roles = S.me.isAdmin ? D.approverRoles : D.approverRoles.filter(r => r === own && !D.self.delegated);
+  const cands = (S.users || []).filter(u => u.type !== "group" && !D.approverRoles.includes(u.role));
+  const now = Date.now(), tom = new Date(); tom.setDate(tom.getDate() + 3); tom.setHours(23, 59, 0, 0);
+  const list = D.delegs.length ? `<table><thead><tr><th>役職</th><th>代理する人</th><th>頼んだ人</th><th>期間</th><th></th></tr></thead><tbody>${D.delegs.map(d => `<tr>
+      <td>${esc(D.roles[d.role] || d.role)}${d.start <= now ? `<span class="badge b-approved" style="margin-left:6px">代理中</span>` : ""}</td>
+      <td>${esc(d.toName || d.to)}<div class="sub">${esc(d.to)}</div></td><td>${esc(d.fromName || d.from || "管理者が設定")}</td>
+      <td style="white-space:nowrap">${fmt(d.start)}<div class="sub">〜 ${fmt(d.end)}</div></td>
+      <td style="text-align:right">${[d.by, d.from, d.to].includes(S.me.email) || S.me.isAdmin ? `<button class="btn sm ng" onclick="App.dgDel('${jq(d.id)}')">取り消す</button>` : ""}</td></tr>`).join("")}</tbody></table>`
+    : `<div class="empty">いま設定されている代理はありません</div>`;
+  const form = roles.length ? `<div class="card"><h2>代理を頼む</h2>
+    <p class="muted" style="margin-top:0">不在の間、ほかのメンバーに承認を任せます。代理の人には通知が届き、期間が終わると自動で元に戻ります。承認する役職をすでに持っている人には頼めません（1人で2つの承認をしないため）。期間は90日までです。</p>
+    <div class="grid2"><div><label>任せる役職</label><select id="dg-role">${roles.map(r => `<option value="${r}" ${r === own ? "selected" : ""}>${esc(D.roles[r])}</option>`).join("")}</select></div>
+    <div><label>代理する人</label><input id="dg-to" list="dg-list" placeholder="メールアドレス" autocomplete="off"><datalist id="dg-list">${cands.map(u => `<option value="${esc(u.email)}">${esc(u.name || "")}</option>`).join("")}</datalist></div>
+    <div><label>いつから</label><input id="dg-start" type="datetime-local" value="${dgLocal(now)}"></div>
+    <div><label>いつまで</label><input id="dg-end" type="datetime-local" value="${dgLocal(tom.getTime())}"></div></div>
+    <div class="actions"><button class="btn primary" onclick="App.dgSet()">代理を頼む</button></div></div>`
+    : `<div class="card"><p class="muted" style="margin:0">${D.self.delegated ? "代理で承認している間は、さらに別の人へ代理を頼むことはできません。" : "代理を頼めるのは、承認する役職の本人か管理者です。"}</p></div>`;
+  return dgBanner() + form + `<div class="card"><h2>設定中の代理</h2>${list}</div>`;
+}
+async function dgSet() {
+  const v = id => document.getElementById(id).value, t = s => s ? new Date(s).getTime() : 0;
+  try { DG.data = await call("delegSet", { role: v("dg-role"), to: v("dg-to").trim(), start: t(v("dg-start")), end: t(v("dg-end")) }); }
+  catch (e) { return toast(e && e.message || "設定できませんでした"); }
+  render(); toast("代理を頼みました。代理の人に通知しました");
+}
+async function dgDel(id) {
+  if (!confirm("この代理の設定を取り消します。よろしいですか？")) return;
+  try { DG.data = await call("delegDel", { id }); } catch (e) { return toast(e && e.message || "取り消せませんでした"); }
+  render(); toast("取り消しました");
+}
+
 function closeModal() { document.getElementById("modal")?.remove(); }
+
+// ---------- 企画のまとめ（関連する稟議・出欠・撮影・文書・協賛・収支） ----------
+// 紐付けは TANE に保存し、中身は各アプリから読み込む（その人が見られるものだけ）。会計（SOROBAN）は企画を選んで記録した分を自動で集計する。
+const HK_ST = { draft: "下書き", pending: "申請中", returned: "差戻し", approved: "承認済", purchased: "購入済", settled: "精算済", rejected: "却下", withdrawn: "取下げ" };
+const REL = {
+  apps: {
+    hanko: { name: "HANKO", sub: "稟議", api: "https://script.google.com/macros/s/AKfycbyXCcTBZP_GIiD8mxNKBJIEVyTvVke02gAmV82b6vr5dke1s0ZIK0fHdbGXMeq1rY1H/exec", list: d => d.requests || [], t: x => x.title, url: x => "../ringi/?open=" + x.id,
+      info: x => [x.no, HK_ST[x.status] || x.status, x.amount != null ? yen(x.actualAmount != null ? x.actualAmount : x.amount) : "", x.applicantName].filter(Boolean).join("・"), date: x => x.neededBy || "" },
+    tsudoi: { name: "TSUDOI", sub: "出欠・日程", api: "https://script.google.com/macros/s/AKfycbyJmcDJsVSAmawg8jcROg7pr80RbTajdfgXEZKy3R868W1tzmoK0CxYVkPoQSNRJA/exec", list: d => d.events || [], t: x => x.title, url: x => "../tsudoi/?e=" + x.id,
+      info: x => [x.kind === "attend" ? "出欠確認" : "日程調整", x.status === "fixed" ? "決定" : x.status === "closed" ? "終了" : "受付中", "回答 " + Object.keys(x.answers || {}).length + "人"].join("・"), date: x => (x.options || [])[0]?.date || "" },
+    utsusu: { name: "UTSUSU", sub: "撮影許諾", api: "https://script.google.com/macros/s/AKfycbwG89klkjYo-sPfCH3xx2t6cVIwWKDXmYn3_jkTm0Mr64zVQidRX_Vtf3xYzYeb3wv_/exec", list: d => d.shoots || [], t: x => x.title, url: x => "../utsusu/?open=" + x.id,
+      info: x => [x.when, x.place, "同意 " + (x.count || 0) + "件"].filter(Boolean).join("・"), date: x => "" },
+    fumi: { name: "FUMI", sub: "文書", api: "https://script.google.com/macros/s/AKfycbx8ZctAC7vjFkCwC1vk8qqbdhDdU2whGaApVKE3_PJ4Y2WD4OXPvPcQkrCdiblnzUZX/exec", list: d => d.docs || [], t: x => x.subject || "（件名なし）", url: x => "../fumi/?open=" + x.id,
+      info: x => [x.number || "下書き", x.toText, x.issueDate].filter(Boolean).join("・"), date: x => x.issueDate || "" },
+    tsunagu: { name: "TSUNAGU", sub: "協賛", api: "https://script.google.com/macros/s/AKfycbzSc8Qln44g5GbKp2ceUdaDIMOLR_e1po7XcfHFDy-AuieXh540TWlaIuORtHLyuNZMVg/exec", list: d => { const o = {}; (d.orgs || []).forEach(x => o[x.id] = x.name); return (d.deals || []).map(x => Object.assign({ _org: o[x.orgId] || "" }, x)); }, t: x => x.title, url: x => "../tsunagu/?o=" + x.orgId,
+      info: x => [x._org, ({ lead: "候補", asked: "依頼中", review: "検討中", won: "決定", lost: "見送り" })[x.stage], x.amount ? yen(x.amount) : x.goods].filter(Boolean).join("・"), date: x => x.expected || "" },
+  },
+  data: {}, at: {}, links: {},
+};
+async function relFetch(key) {
+  if (REL.data[key] !== undefined && Date.now() - REL.at[key] < 60000) return REL.data[key];
+  const a = REL.apps[key] || { api: "https://script.google.com/macros/s/AKfycbxYiFaOM2rp7G_t-lq0GtFkExvEmBkfGIS1cwqGmo8Y9MSPXl5M7r_daYMIuvVSV4wEQA/exec" };
+  try {
+    const r = await fetch(a.api, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ session: localStorage.getItem("jichi_session"), action: "list", payload: {} }) }).then(x => x.json());
+    REL.data[key] = r.ok ? r.data : null;
+  } catch (e) { REL.data[key] = null; }
+  REL.at[key] = Date.now();
+  return REL.data[key];
+}
+async function loadRel(id) {
+  const box = document.getElementById("rel-" + id); if (!box) return;
+  let links = [];
+  try { links = await call("links", { id }); } catch (e) { box.innerHTML = `<div class="muted">読み込めませんでした（${esc(e && e.message || "")}）</div>`; return; }
+  REL.links[id] = links;
+  const keys = [...new Set(links.map(l => l.app))];
+  await Promise.all(keys.concat(["soroban"]).map(relFetch));
+  if (!document.getElementById("rel-" + id)) return;
+  renderRel(id);
+}
+function renderRel(id) {
+  const box = document.getElementById("rel-" + id); if (!box) return;
+  const r = S.props.find(x => x.id === id), links = REL.links[id] || [];
+  const rows = Object.entries(REL.apps).map(([k, a]) => {
+    const mine = links.filter(l => l.app === k); if (!mine.length) return "";
+    const d = REL.data[k], items = d ? a.list(d) : null;
+    return `<div class="relg"><div class="relh">${a.name}<span>${a.sub}</span></div>${mine.map(l => {
+      const x = items && items.find(i => String(i.id) === l.itemId);
+      return `<div class="relr">${x ? `<a href="${esc(a.url(x))}" target="_blank" rel="noopener">${esc(a.t(x))}</a><span class="muted">${esc(a.info(x))}</span>` : `<span>${esc(l.title || l.itemId)}</span><span class="muted">${d ? "見つからないか、見る権限がありません" : "読み込めませんでした"}</span>`}
+        <button class="relx" onclick="App.relDel('${jq(id)}','${k}','${jq(l.itemId)}')" aria-label="紐付けを外す" title="紐付けを外す">×</button></div>`;
+    }).join("")}</div>`;
+  }).join("");
+  // 収支（SOROBAN でこの企画を選んで記録したもの）
+  const sb = REL.data.soroban, ents = sb ? (sb.entries || []).filter(e => !e.void && e.projectId === "tane:" + id) : [];
+  const inc = ents.filter(e => e.type === "income").reduce((t, e) => t + Number(e.amount || 0), 0), exp = ents.filter(e => e.type === "expense").reduce((t, e) => t + Number(e.amount || 0), 0);
+  const hk = (REL.data.hanko ? REL.apps.hanko.list(REL.data.hanko) : []).filter(x => links.some(l => l.app === "hanko" && l.itemId === String(x.id)) && ["approved", "purchased", "settled"].includes(x.status));
+  const hkSum = hk.reduce((t, x) => t + Number(x.actualAmount != null ? x.actualAmount : x.amount || 0), 0);
+  const budget = Number(r && r.data && r.data.budgetTotal || 0);
+  const sum = `<div class="relsum">
+    <div><span>予算</span><b>${budget ? yen(budget) : "—"}</b></div>
+    <div><span>承認された稟議</span><b>${hk.length ? yen(hkSum) : "—"}</b><small>${hk.length}件</small></div>
+    ${sb ? `<div><span>会計の記録（収入／支出）</span><b>${yen(inc)}／${yen(exp)}</b><small>${ents.length}件・差引 ${yen(inc - exp)}</small></div>` : ""}
+    ${budget && (sb || hk.length) ? `<div><span>予算の残り</span><b class="${budget - (sb ? exp : hkSum) < 0 ? "over" : ""}">${yen(budget - (sb ? exp : hkSum))}</b><small>${sb ? "会計の支出" : "稟議"}から計算</small></div>` : ""}</div>`;
+  box.innerHTML = sum + (rows || `<div class="muted" style="font-size:13px;margin:6px 0">まだ紐付けられたものはありません。「＋ 関連するものを紐付ける」から、この企画の稟議・出欠・撮影・文書・協賛を選んでください。</div>`)
+    + `<div class="actions" style="justify-content:flex-start;margin-top:8px"><button class="btn sm" onclick="App.relPick('${jq(id)}')">＋ 関連するものを紐付ける</button></div><div id="relp-${esc(id)}"></div>`;
+}
+async function relPick(id, app, q) {
+  const box = document.getElementById("relp-" + id); if (!box) return;
+  app = app || REL.pick?.app || "hanko"; q = q != null ? q : (REL.pick?.id === id ? REL.pick.q : "");
+  REL.pick = { id, app, q };
+  box.innerHTML = `<div class="relpk">${Object.entries(REL.apps).map(([k, a]) => `<button class="${k === app ? "on" : ""}" onclick="App.relPick('${jq(id)}','${k}')">${a.name}<small>${a.sub}</small></button>`).join("")}
+    <input id="relq" placeholder="件名で探す" value="${esc(q)}" oninput="App.relQ('${jq(id)}',this.value)"><div class="relc muted">読み込み中…</div></div>`;
+  const d = await relFetch(app), r = S.props.find(x => x.id === id), a = REL.apps[app], c = box.querySelector(".relc"); if (!c) return;
+  if (!d) { c.textContent = `${a.name} を読み込めませんでした（メンバーでない場合は使えません）`; return; }
+  const linked = new Set((REL.links[id] || []).filter(l => l.app === app).map(l => l.itemId));
+  const words = String(r.title || "").split(/[\s　「」『』（）()・、。]+/).filter(w => w.length >= 2);
+  const near = x => { const dt = a.date(x); if (!dt || !r.eventDate) return 0; return Math.abs((Date.parse(dt) - Date.parse(r.eventDate)) / 864e5) <= 60 ? 1 : 0; };
+  const score = x => words.reduce((t, w) => t + (a.t(x).includes(w) ? 2 : 0), 0) + near(x);
+  const nq = q.trim().toLowerCase();
+  const list = a.list(d).filter(x => !linked.has(String(x.id)) && (!nq || (a.t(x) + " " + a.info(x)).toLowerCase().includes(nq))).map(x => [score(x), x]).sort((m, n) => n[0] - m[0]).slice(0, 30);
+  c.classList.remove("muted");
+  c.innerHTML = list.length ? list.map(([sc, x]) => `<button class="relit" onclick="App.relAdd('${jq(id)}','${app}','${jq(String(x.id))}')"><b>${esc(a.t(x))}</b>${sc ? `<span class="relhint">おすすめ</span>` : ""}<span class="muted">${esc(a.info(x))}</span></button>`).join("")
+    : `<div class="muted">紐付けられるものがありません</div>`;
+}
+async function relAdd(id, app, itemId) {
+  const a = REL.apps[app], x = a.list(REL.data[app] || {}).find(i => String(i.id) === itemId);
+  try { REL.links[id] = await call("link", { id, app, itemId, title: x ? a.t(x) : "" }); } catch (e) { return toast(e.message); }
+  renderRel(id); relPick(id, app); toast(`${a.name}の「${x ? a.t(x) : itemId}」を紐付けました`);
+}
+async function relDel(id, app, itemId) {
+  if (!confirm("この紐付けを外します（元のデータは消えません）。よろしいですか？")) return;
+  try { REL.links[id] = await call("link", { id, app, itemId, remove: true }); } catch (e) { return toast(e.message); }
+  renderRel(id);
+}
+let relQT = null;
 
 // ---------- 書類（テンプレートの体裁で印刷 / PDF） ----------
 const SEASON = ["厳寒の候", "余寒の候", "早春の候", "陽春の候", "新緑の候", "初夏の候", "盛夏の候", "残暑の候", "初秋の候", "秋涼の候", "晩秋の候", "師走の候"];
@@ -1098,6 +1266,8 @@ window.App = {
   cancelEdit: () => { if (confirm("保存していない変更は失われます。編集をやめますか？")) { draftClear(); S.editId = null; S.form = null; S.tab = "mine"; render(); } },
   edit: id => { const r = S.props.find(x => x.id === id); S.editId = id; S.form = formFrom(r); S.tab = "new"; closeModal(); render(); window.scrollTo(0, 0); },
   copy: id => { const r = S.props.find(x => x.id === id); S.editId = null; S.form = formFrom(r); S.form.title = r.title + "（コピー）"; S.form.pmName = S.me.name; S.tab = "new"; closeModal(); render(); window.scrollTo(0, 0); toast("内容を複製しました。日程などを直して保存してください"); },
+  dgSet, dgDel,
+  relPick: (id, app) => relPick(id, app), relAdd, relDel, relQ: (id, v) => { clearTimeout(relQT); relQT = setTimeout(() => { relPick(id, REL.pick?.app, v); setTimeout(() => { const q = document.getElementById("relq"); if (q) { q.focus(); q.setSelectionRange(v.length, v.length); } }, 0); }, 250); },
   save: safe(save), act: safe(act), comment: safe(comment), dl: safe(download),
   addUser: safe(addUser), setRole: safe(setRole), delUser: safe(delUser), del: safe(del), saveDoc: safe(saveDoc),
   backup: safe(async () => { await api("backup"); render(); toast("バックアップしました"); }),

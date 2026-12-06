@@ -205,6 +205,8 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .only-sm{display:none}
 @media(max-width:860px){.only-sm{display:inline-flex}}
 @media(max-width:520px){.grid2{grid-template-columns:1fr}}
+
+.seal svg{width:64%;height:64%;display:block}.seal:has(svg){transform:none}
 </style>
 
 <style>
@@ -575,7 +577,7 @@ function draftSave() { if (!S.me || !S.form) return; clearTimeout(draftT); draft
 function draftClear() { clearTimeout(draftT); try { localStorage.removeItem(draftKey()); } catch (e) {} }
 function draftLoad() { try { return JSON.parse(localStorage.getItem(draftKey()) || "null"); } catch (e) { return null; } }
 
-const SEAL = "栞";
+const SEAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 8h10v13.2l-5-3.6-5 3.6z" fill="currentColor" fill-opacity=".14"/><circle cx="12" cy="11" r="1.1"/><path d="M12 9.9C12 6.4 10 4.3 7.4 3.8"/><circle cx="6.6" cy="3.6" r="1" fill="currentColor"/><path d="M6.4 4.6 5.6 7.4M6.9 4.6l.1 2.9"/></svg>';
 const MONTHS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3];
 const S = {
   token: null, me: null, roles: {}, cats: [], people: [], pages: [], trash: [], users: [], audit: [], lastBackup: null,

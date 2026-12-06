@@ -205,6 +205,8 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .only-sm{display:none}
 @media(max-width:860px){.only-sm{display:inline-flex}}
 @media(max-width:520px){.grid2{grid-template-columns:1fr}}
+
+.seal svg{width:64%;height:64%;display:block}.seal:has(svg){transform:none}
 </style>
 
 <style>
@@ -543,7 +545,7 @@ const DRAFT = { tab: "new", label: "新しい通知",
   get: () => S.form && (S.form.title || S.form.body || S.form.to.length) ? { f: S.form } : null,
   set: st => { S.form = st.f; } };
 
-const SEAL = "知";
+const SEAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 13.4c3.3-.6 6.3-2.1 9.4-2l2.9-2.3c.9-.7 2.3-.5 2.9.5l1.8.4-1.7 1c0 2.9-2 5.1-5.1 5.6-3.4.6-6.8-.7-10.2-3.2z" fill="currentColor" fill-opacity=".14"/><path d="M8.8 11.9C8.2 8.6 9.9 5.3 13.4 3.6c.8 3.3-.3 6.1-2.4 8"/><path d="M3.2 13.4 1.5 11.6l.3 3.6"/><circle cx="16.9" cy="9.7" r=".6" fill="currentColor" stroke="none"/><rect x="9.4" y="17.2" width="6" height="4.3" rx=".6"/><path d="m9.6 17.5 2.8 2.1 2.8-2.1"/><path d="M12.4 15.9v1.3"/></svg>';
 const ROLES = { member: "メンバー", vice: "副委員長", chair: "委員長" };
 const S = { token: null, me: null, notices: [], people: [], users: [], audit: [], lastBackup: null, tab: "inbox", q: "", form: null };
 

@@ -205,6 +205,15 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .only-sm{display:none}
 @media(max-width:860px){.only-sm{display:inline-flex}}
 @media(max-width:520px){.grid2{grid-template-columns:1fr}}
+.dgban{border:1px solid #1F7A4D;background:#EEF7F1;color:#174F33;border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:13.5px;line-height:1.6}
+.dgban b{display:inline-block;margin-right:8px;background:#1F7A4D;color:#fff;border-radius:999px;padding:0 9px;font-size:12px}
+.tplbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1px dashed var(--line);border-radius:12px;padding:10px 12px;margin:0 0 14px;font-size:13px}
+.tplbar>b{font-size:12.5px;margin-right:4px}.tplbar select{width:auto;min-width:180px;margin:0}
+.tplbar.col{flex-direction:column;align-items:stretch}
+.tplrow{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:6px}
+.tplrow small{display:block;color:var(--muted);font-size:11px}
+
+.seal svg{width:64%;height:64%;display:block}.seal:has(svg){transform:none}
 </style>
 <!-- jichi-motion: 読み込み中の動き・画面切り替えのモーション（自治会アプリ共通） -->
 <link rel="preconnect" href="https://script.google.com" crossorigin>
@@ -624,14 +633,14 @@ function logout() {
 }
 function renderLogin() {
   if (!window.__gisOk) { const a = arguments; $app.innerHTML = `<div class="center muted">読み込み中…</div>`; return (window.__gis || waitGis()).then(() => { window.__gisOk = true; renderLogin.apply(null, a); }); }
-  $app.innerHTML = `<div class="center"><div class="login"><div class="seal">稟</div>
+  $app.innerHTML = `<div class="center"><div class="login"><div class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.6" y="9.2" width="17" height="12" rx="1.2"/><path d="M5.4 15.2h5.2M5.4 18.2h3.6"/><rect x="12.7" y="1.4" width="5.6" height="5.4" rx="2.4" fill="currentColor" fill-opacity=".14"/><rect x="12" y="6.8" width="7" height="2.2" rx=".8" fill="currentColor"/><path d="M10.4 7.6 9 7M20.6 7.6 22 7"/><ellipse cx="15.5" cy="13.4" rx="2.4" ry="1.7" fill="currentColor" fill-opacity=".35" stroke="none"/></svg></div>
     <h2 class="brandname">HANKO</h2><div class="tag">稟議承認システム</div>
     <p>登録されたGoogleアカウントでログインしてください</p><div id="gbtn"></div></div></div>`;
   google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
   google.accounts.id.prompt();
 }
 function renderDenied(email) {
-  $app.innerHTML = `<div class="center"><div class="login"><div class="seal">稟</div>
+  $app.innerHTML = `<div class="center"><div class="login"><div class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.6" y="9.2" width="17" height="12" rx="1.2"/><path d="M5.4 15.2h5.2M5.4 18.2h3.6"/><rect x="12.7" y="1.4" width="5.6" height="5.4" rx="2.4" fill="currentColor" fill-opacity=".14"/><rect x="12" y="6.8" width="7" height="2.2" rx=".8" fill="currentColor"/><path d="M10.4 7.6 9 7M20.6 7.6 22 7"/><ellipse cx="15.5" cy="13.4" rx="2.4" ry="1.7" fill="currentColor" fill-opacity=".35" stroke="none"/></svg></div>
     <h2>まだ登録されていません</h2>
     <p>${esc(email)} はこのシステムに登録されていません。管理者に登録を依頼してください。</p>
     <button class="btn" onclick="App.logout()">別のアカウントでログイン</button></div></div>`;
@@ -669,12 +678,13 @@ function render() {
   if (isApprover()) tabs.push(["inbox", "承認待ち" + cnt(inbox.length + settle.length)]);
   tabs.push(["mine", "自分の申請" + cnt(todo)], ["new", S.editId ? "再申請" : "新規申請"]);
   if (canManage()) tabs.push(["all", "全件"], ["dash", "集計"], ["budget", "予算"]);
+  if (isApprover() || me.isAdmin) tabs.push(["deleg", "不在・代理"]);
   if (me.isAdmin) tabs.push(["users", "ユーザー管理"]);
   if (!tabs.some(t => t[0] === S.tab)) S.tab = tabs[0][0];
 
   let body = "";
   if (S.tab === "inbox") {
-    body = `<div class="card"><h2>${ROLES[me.role]}として承認する申請</h2>${table(inbox)}</div>`;
+    body = dgBanner() + `<div class="card"><h2>${ROLES[me.role]}として承認する申請</h2>${table(inbox)}</div>`;
     if (me.role === "accountant") body += `<div class="card"><h2>精算待ち（購入済み）</h2>${table(settle)}</div>`;
   }
   else if (S.tab === "mine") body = listView(S.reqs.filter(r => r.applicantEmail === me.email), "自分の申請", false);
@@ -683,15 +693,65 @@ function render() {
   else if (S.tab === "budget") body = budgetView();
   else if (S.tab === "dash") body = dashView();
   else if (S.tab === "users") body = usersView() + dataView();
+  else if (S.tab === "deleg") body = delegView();
 
-  const titles = { inbox: "承認待ち", mine: "自分の申請", new: S.editId ? "修正して再申請" : "新規申請", all: "すべての申請", dash: "集計", budget: "予算", users: "ユーザー管理" };
+  const titles = { inbox: "承認待ち", mine: "自分の申請", new: S.editId ? "修正して再申請" : "新規申請", all: "すべての申請", dash: "集計", budget: "予算", users: "ユーザー管理", deleg: "不在のときの代理" };
   $app.innerHTML = `<div class="shell"><aside class="side">
-      <div class="brand"><span class="seal">稟</span><div><b>HANKO</b><small>稟議承認システム</small></div></div>
+      <div class="brand"><span class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.6" y="9.2" width="17" height="12" rx="1.2"/><path d="M5.4 15.2h5.2M5.4 18.2h3.6"/><rect x="12.7" y="1.4" width="5.6" height="5.4" rx="2.4" fill="currentColor" fill-opacity=".14"/><rect x="12" y="6.8" width="7" height="2.2" rx=".8" fill="currentColor"/><path d="M10.4 7.6 9 7M20.6 7.6 22 7"/><ellipse cx="15.5" cy="13.4" rx="2.4" ry="1.7" fill="currentColor" fill-opacity=".35" stroke="none"/></svg></span><div><b>HANKO</b><small>稟議承認システム</small></div></div>
       <nav>${tabs.map(([k, l]) => `<button class="${S.tab === k ? "active" : ""}" onclick="App.go('${k}')">${l}</button>`).join("")}</nav>
       <div class="me"><div class="n">${esc(me.name)}</div><div class="r">${ROLES[me.role]}${me.isAdmin ? "・管理者" : ""}</div><button onclick="App.logout()">ログアウト</button></div>
     </aside><div class="content">
       <div class="topbar"><h1>${titles[S.tab]}</h1><div class="inline"><a class="btn sm" href="../tobira/">ポータル</a><button class="btn sm" onclick="App.reload()">最新にする</button><button class="btn sm only-sm" onclick="App.logout()">ログアウト</button></div></div>
       <main>${body}</main></div></div>`;
+}
+
+
+// ---------- 不在のときの代理承認 ----------
+// 承認する役職の人が不在の間、メンバーの誰かに期間を決めて承認を任せる（サーバー側で「（代理）」と記録される）
+const DG = { data: null, busy: false };
+async function dgLoad() {
+  if (DG.busy) return; DG.busy = true;
+  try { DG.data = await call("delegList"); } catch (e) { DG.data = { error: (e && e.message) || "読み込めませんでした" }; }
+  DG.busy = false; if (S.tab === "deleg") render();
+}
+function dgBanner() {
+  const d = S.me && S.me.delegated;
+  return d ? `<div class="dgban"><b>代理で承認中</b>${esc(d.fromName || d.from)}さんの代わりに、${esc(ROLES[d.role])}として承認できます（${fmt(d.end)}まで）。承認すると履歴に「（代理）」と残ります。</div>` : "";
+}
+function dgLocal(ms) { const d = new Date(ms - new Date().getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); }
+function delegView() {
+  const D = DG.data;
+  if (!D) { dgLoad(); return `<div class="card"><div class="muted">読み込み中…</div></div>`; }
+  if (D.error) return `<div class="card"><div class="empty">${esc(D.error)}</div></div>`;
+  const own = D.self.ownRole, roles = S.me.isAdmin ? D.approverRoles : D.approverRoles.filter(r => r === own && !D.self.delegated);
+  const cands = (S.users || []).filter(u => u.type !== "group" && !D.approverRoles.includes(u.role));
+  const now = Date.now(), tom = new Date(); tom.setDate(tom.getDate() + 3); tom.setHours(23, 59, 0, 0);
+  const list = D.delegs.length ? `<table><thead><tr><th>役職</th><th>代理する人</th><th>頼んだ人</th><th>期間</th><th></th></tr></thead><tbody>${D.delegs.map(d => `<tr>
+      <td>${esc(D.roles[d.role] || d.role)}${d.start <= now ? `<span class="badge b-approved" style="margin-left:6px">代理中</span>` : ""}</td>
+      <td>${esc(d.toName || d.to)}<div class="sub">${esc(d.to)}</div></td><td>${esc(d.fromName || d.from || "管理者が設定")}</td>
+      <td style="white-space:nowrap">${fmt(d.start)}<div class="sub">〜 ${fmt(d.end)}</div></td>
+      <td style="text-align:right">${[d.by, d.from, d.to].includes(S.me.email) || S.me.isAdmin ? `<button class="btn sm ng" onclick="App.dgDel('${jq(d.id)}')">取り消す</button>` : ""}</td></tr>`).join("")}</tbody></table>`
+    : `<div class="empty">いま設定されている代理はありません</div>`;
+  const form = roles.length ? `<div class="card"><h2>代理を頼む</h2>
+    <p class="muted" style="margin-top:0">不在の間、ほかのメンバーに承認を任せます。代理の人には通知が届き、期間が終わると自動で元に戻ります。承認する役職をすでに持っている人には頼めません（1人で2つの承認をしないため）。期間は90日までです。</p>
+    <div class="grid2"><div><label>任せる役職</label><select id="dg-role">${roles.map(r => `<option value="${r}" ${r === own ? "selected" : ""}>${esc(D.roles[r])}</option>`).join("")}</select></div>
+    <div><label>代理する人</label><input id="dg-to" list="dg-list" placeholder="メールアドレス" autocomplete="off"><datalist id="dg-list">${cands.map(u => `<option value="${esc(u.email)}">${esc(u.name || "")}</option>`).join("")}</datalist></div>
+    <div><label>いつから</label><input id="dg-start" type="datetime-local" value="${dgLocal(now)}"></div>
+    <div><label>いつまで</label><input id="dg-end" type="datetime-local" value="${dgLocal(tom.getTime())}"></div></div>
+    <div class="actions"><button class="btn primary" onclick="App.dgSet()">代理を頼む</button></div></div>`
+    : `<div class="card"><p class="muted" style="margin:0">${D.self.delegated ? "代理で承認している間は、さらに別の人へ代理を頼むことはできません。" : "代理を頼めるのは、承認する役職の本人か管理者です。"}</p></div>`;
+  return dgBanner() + form + `<div class="card"><h2>設定中の代理</h2>${list}</div>`;
+}
+async function dgSet() {
+  const v = id => document.getElementById(id).value, t = s => s ? new Date(s).getTime() : 0;
+  try { DG.data = await call("delegSet", { role: v("dg-role"), to: v("dg-to").trim(), start: t(v("dg-start")), end: t(v("dg-end")) }); }
+  catch (e) { return toast(e && e.message || "設定できませんでした"); }
+  render(); toast("代理を頼みました。代理の人に通知しました");
+}
+async function dgDel(id) {
+  if (!confirm("この代理の設定を取り消します。よろしいですか？")) return;
+  try { DG.data = await call("delegDel", { id }); } catch (e) { return toast(e && e.message || "取り消せませんでした"); }
+  render(); toast("取り消しました");
 }
 
 function badge(r) {
@@ -757,7 +817,8 @@ function formView() {
   const cat = p.category || S.categories[0];
   const fy = fyOf(), bi = canManage() ? budgetOf(fy, cat) : null;
   return `<div class="card"><h2>${editing ? "修正して再申請" : "新規申請"}</h2>
-    <p class="muted" style="margin:0">提出後、会計担当と委員長の両方が承認すると「承認済」になります。</p>
+    <p class="muted" style="margin:0 0 12px">提出後、会計担当と委員長の両方が承認すると「承認済」になります。</p>
+    ${tplBar()}
     <label>件名 *</label><input id="f-title" maxlength="100" value="${esc(p.title)}">
     <div class="grid2">
       <div><label>区分</label><select id="f-cat" onchange="App.keep()">${S.categories.map(c => `<option ${cat === c ? "selected" : ""}>${c}</option>`).join("")}</select></div>
@@ -776,6 +837,44 @@ function formView() {
     <div class="actions"><button class="btn primary" onclick="App.submit()">${editing ? "再申請する" : "申請する"}</button>
     ${editing ? `<button class="btn" onclick="App.cancelEdit()">キャンセル</button>` : ""}</div></div>`;
 }
+
+// ---------- ひな形（よく使う内容を保存して、次から呼び出す） ----------
+const TPL = { list: null, busy: false, manage: false };
+async function tplLoad(force) {
+  if (TPL.busy || (TPL.list && !force)) return; TPL.busy = true;
+  try { TPL.list = await call("tplList"); } catch (e) { TPL.list = e === null ? null : []; }
+  TPL.busy = false; const b = document.getElementById("tplbar"); if (b) b.outerHTML = tplBar();
+}
+function tplBar() {
+  if (!TPL.list) { setTimeout(tplLoad, 600); return `<div id="tplbar" class="tplbar"><b>保存したひな形</b><span class="muted">読み込み中…</span></div>`; }
+  const l = TPL.list;
+  if (TPL.manage) return `<div id="tplbar" class="tplbar col"><b>保存したひな形の整理</b>${l.map(t => `<div class="tplrow"><span>${esc(t.name)}<small>${esc(t.byName || t.by)}・${fmt(t.at)}</small></span>
+      ${t.by === S.me.email || S.me.isAdmin || S.me.role === "admin" ? `<button class="btn sm ng" onclick="App.tplDel('${jq(t.id)}')">削除</button>` : ""}</div>`).join("") || `<span class="muted">ありません</span>`}
+    <div><button class="btn sm" onclick="App.tplManage(false)">閉じる</button></div></div>`;
+  return `<div id="tplbar" class="tplbar"><b>保存したひな形</b>${l.length ? `<select aria-label="ひな形から作る" onchange="App.tplUse(this.value);this.value=''"><option value="">ひな形から作る…</option>${l.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("")}</select>` : `<span class="muted">まだありません</span>`}
+    <button class="btn sm" onclick="App.tplSave()">いまの内容をひな形として保存</button>${l.length ? `<button class="btn sm" onclick="App.tplManage(true)">整理</button>` : ""}</div>`;
+}
+function tplUse(id) {
+  const t = (TPL.list || []).find(x => x.id === id); if (!t) return;
+  if (!confirm(`ひな形「${t.name}」の内容を入れます。いま入力している内容は置き換わります。よろしいですか？`)) return;
+  TPL_PUT(JSON.parse(JSON.stringify(t.data || {}))); toast(`「${t.name}」を入れました。日付や金額を確かめてください`);
+}
+async function tplSave() {
+  const data = TPL_GET(); if (!data) return;
+  const name = prompt("ひな形の名前（例：消耗品の購入、協賛のお願い）", data.title || data.subject || ""); if (!name || !name.trim()) return;
+  const same = (TPL.list || []).find(x => x.name === name.trim());
+  if (same && !confirm(`「${same.name}」はすでにあります。上書きしますか？`)) return;
+  try { TPL.list = await call("tplSave", { id: same ? same.id : "", name: name.trim(), data }); } catch (e) { return toast(e && e.message || "保存できませんでした"); }
+  const b = document.getElementById("tplbar"); if (b) b.outerHTML = tplBar(); toast("ひな形として保存しました。メンバー全員が使えます");
+}
+async function tplDel(id) {
+  if (!confirm("このひな形を削除します。よろしいですか？")) return;
+  try { TPL.list = await call("tplDel", { id }); } catch (e) { return toast(e && e.message || "削除できませんでした"); }
+  const b = document.getElementById("tplbar"); if (b) b.outerHTML = tplBar();
+}
+
+const TPL_GET = () => { keepForm(); const d = Object.assign({}, S.draft); delete d.neededBy; if (!d.title && !d.reason) { toast("件名か内容を入れてから保存してください"); return null; } return d; };
+const TPL_PUT = d => { S.draft = Object.assign({}, S.draft || {}, d, { neededBy: "" }); render(); };
 function keepForm() {
   if (!document.getElementById("f-title")) return;
   S.draft = { title: val("f-title"), category: val("f-cat"), amount: val("f-amount"), reason: val("f-reason"), neededBy: val("f-due"), payMethod: val("f-pay"), vendor: val("f-vendor") };
@@ -1171,6 +1270,7 @@ document.addEventListener("mousemove", e => { const t = document.getElementById(
 
 { const r0 = render; render = function () { r0.apply(this, arguments); draftHint(); draftSave(); }; }
 window.App = {
+  dgSet, dgDel, tplUse, tplSave, tplDel, tplManage: on => { TPL.manage = on; const b = document.getElementById("tplbar"); if (b) b.outerHTML = tplBar(); },
   logout: () => { clearLocal(); logout(); }, open: openDetail, close: closeModal, print: printReq, csv: exportCsv,
   reload: safe(async () => { await api("list"); render(); }),
   go: t => { keepForm(); closeModal(); S.tab = t; render(); },

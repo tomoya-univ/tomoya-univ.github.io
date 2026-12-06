@@ -205,6 +205,8 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .only-sm{display:none}
 @media(max-width:860px){.only-sm{display:inline-flex}}
 @media(max-width:520px){.grid2{grid-template-columns:1fr}}
+
+.seal svg{width:64%;height:64%;display:block}.seal:has(svg){transform:none}
 </style>
 
 <style>
@@ -549,7 +551,7 @@ function draftSave() { if (!S.me || !S.form) return; clearTimeout(draftT); draft
 function draftClear() { clearTimeout(draftT); try { localStorage.removeItem(draftKey()); } catch (e) {} }
 function draftLoad() { try { return JSON.parse(localStorage.getItem(draftKey()) || "null"); } catch (e) { return null; } }
 
-const SEAL = "算";
+const SEAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="1.6"/><path d="M2.5 9.2h19"/><path d="M7 4v16M12 4v16M17 4v16"/><g fill="currentColor" stroke="none"><rect x="5.1" y="5.4" width="3.8" height="2" rx="1"/><rect x="10.1" y="6.9" width="3.8" height="2" rx="1"/><rect x="15.1" y="5.4" width="3.8" height="2" rx="1"/><rect x="5.1" y="9.9" width="3.8" height="2" rx="1"/><rect x="5.1" y="12.2" width="3.8" height="2" rx="1"/><rect x="5.1" y="17.3" width="3.8" height="2" rx="1"/><rect x="10.1" y="9.9" width="3.8" height="2" rx="1"/><rect x="10.1" y="15" width="3.8" height="2" rx="1"/><rect x="10.1" y="17.3" width="3.8" height="2" rx="1"/><rect x="15.1" y="12.7" width="3.8" height="2" rx="1"/><rect x="15.1" y="15" width="3.8" height="2" rx="1"/><rect x="15.1" y="17.3" width="3.8" height="2" rx="1"/></g></svg>';
 const W = ["日", "月", "火", "水", "木", "金", "土"];
 const S = {
   token: null, me: null, roles: {}, people: [], users: [], audit: [], lastBackup: null, types: {},

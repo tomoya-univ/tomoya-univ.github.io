@@ -205,6 +205,13 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .only-sm{display:none}
 @media(max-width:860px){.only-sm{display:inline-flex}}
 @media(max-width:520px){.grid2{grid-template-columns:1fr}}
+.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.tool{border:1px solid var(--line,#DDE2E8);border-radius:14px;padding:14px 16px;background:#fff}
+.tool b{font-size:15px}.tool p{margin:4px 0 10px;font-size:12.5px;color:var(--muted,#5A6270);line-height:1.6}
+.tool select{width:auto;padding:6px 8px;border-radius:8px;border:1px solid var(--line,#DDE2E8);font:inherit;font-size:13px}
+.tool .inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+.seal svg{width:64%;height:64%;display:block}.seal:has(svg){transform:none}
 </style>
 
 <style>
@@ -407,49 +414,49 @@ const CLIENT_ID = "751643991085-c1pqpijii6r6lf5pmvkdvttu4s6r8ek5.apps.googleuser
 const BASE = "https://tomoya-univ.github.io/";
 // 各アプリ（key は各アプリのログイン保存名と対応）
 const APPS = [
-  { key: "hanko", name: "HANKO", sub: "稟議承認システム", seal: "稟", color: "#E8EDF8", path: "ringi/", store: "idt",
+  { key: "hanko", name: "HANKO", sub: "稟議承認システム", seal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.6" y="9.2" width="17" height="12" rx="1.2"/><path d="M5.4 15.2h5.2M5.4 18.2h3.6"/><rect x="12.7" y="1.4" width="5.6" height="5.4" rx="2.4" fill="currentColor" fill-opacity=".14"/><rect x="12" y="6.8" width="7" height="2.2" rx=".8" fill="currentColor"/><path d="M10.4 7.6 9 7M20.6 7.6 22 7"/><ellipse cx="15.5" cy="13.4" rx="2.4" ry="1.7" fill="currentColor" fill-opacity=".35" stroke="none"/></svg>', color: "#E8EDF8", path: "ringi/", store: "idt",
     api: "https://script.google.com/macros/s/AKfycbyXCcTBZP_GIiD8mxNKBJIEVyTvVke02gAmV82b6vr5dke1s0ZIK0fHdbGXMeq1rY1H/exec",
     text: "物品購入などの稟議を申請し、会計担当・委員長の承認を受けます。購入報告・精算・予算もここで。",
     roles: { member: "一般", accountant: "会計担当", chair: "委員長" } },
-  { key: "tane", name: "TANE", sub: "企画書システム", seal: "企", color: "#E6F0EA", path: "tane/", store: "idt_tane",
+  { key: "tane", name: "TANE", sub: "企画書システム", seal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20.5h17"/><path d="M8.6 20.5a3.4 2.6 0 0 1 6.8 0" fill="currentColor" fill-opacity=".18"/><path d="M12 17.9V10.5"/><path d="M12 13.6c-.6-2.8-3-4.3-6-3.9.3 2.9 2.8 4.5 6 3.9z" fill="currentColor" fill-opacity=".14"/><path d="M12 11c.6-3.3 3.2-5.2 6.8-4.8-.4 3.4-3.2 5.3-6.8 4.8z" fill="currentColor" fill-opacity=".14"/></svg>', color: "#E6F0EA", path: "tane/", store: "idt_tane",
     api: "https://script.google.com/macros/s/AKfycbx8Y6Bwb2jTqpKlqh_9tFgbb5leBSSIqK_JiONRQMmTyyLpS6Agsok1ZMbjVKJ4xdQmJA/exec",
     text: "イベントの企画書を作成・提出し、委員長・副委員長の承認を受けます。学生部長あての書式でPDFにできます。",
     roles: { member: "一般", vice: "副委員長", chair: "委員長" } },
-  { key: "utsusu", name: "UTSUSU", sub: "撮影許諾書システム", seal: "許", color: "#F0E8F2", path: "utsusu/", store: "idt_utsusu",
+  { key: "utsusu", name: "UTSUSU", sub: "撮影許諾書システム", seal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="9" width="12" height="8.5" rx="1.5"/><path d="M14.5 10.6 21 8.2v10.6l-6.5-2.4"/><path d="M4.5 9V6.4h8.5V9"/><path d="M13 6.4h4"/><circle cx="9.6" cy="13.2" r="2.1"/><circle cx="5.4" cy="11.6" r=".9" fill="currentColor" stroke="none"/><path d="M5.5 17.5v2.5M11.5 17.5v2.5"/></svg>', color: "#F0E8F2", path: "utsusu/", store: "idt_utsusu",
     api: "https://script.google.com/macros/s/AKfycbwG89klkjYo-sPfCH3xx2t6cVIwWKDXmYn3_jkTm0Mr64zVQidRX_Vtf3xYzYeb3wv_/exec",
     text: "撮影ごとにQRコードを発行し、映り込む一般の方にスマホで撮影許諾書へ署名してもらいます。",
     roles: { member: "メンバー", admin: "管理者" } },
-  { key: "fumi", name: "FUMI", sub: "文書発行システム", seal: "文", color: "#F1ECE3", path: "fumi/", store: "idt_fumi",
+  { key: "fumi", name: "FUMI", sub: "文書発行システム", seal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.8h8.2L17 6.6v5.2"/><path d="M13.2 2.8v3.8H17"/><path d="M5 2.8v18.4h7"/><path d="M7.6 9.5h6.4M7.6 12.5h5.5M7.6 15.5h3.5"/><path d="M20.3 11.9a1.6 1.6 0 0 1 2.2 2.2l-7.1 7.1-3 .8.8-3z" fill="currentColor" fill-opacity=".14"/><path d="M18.9 13.3l2.2 2.2"/></svg>', color: "#F1ECE3", path: "fumi/", store: "idt_fumi",
     api: "https://script.google.com/macros/s/AKfycbx8ZctAC7vjFkCwC1vk8qqbdhDdU2whGaApVKE3_PJ4Y2WD4OXPvPcQkrCdiblnzUZX/exec",
     text: "依頼文・案内文などの自治会の公式文書を作成し、文書番号を発番して文書台帳で管理します。",
     roles: { member: "メンバー", admin: "管理者" } },
 ];
 // SHIRASE は軽い "unread" で未読だけ取る
-APPS.push({ key: "shirase", name: "SHIRASE", sub: "通知・ファイル共有", seal: "知", color: "#E5EFF4", path: "shirase/", store: "idt_shirase", action: "unread",
+APPS.push({ key: "shirase", name: "SHIRASE", sub: "通知・ファイル共有", seal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 13.4c3.3-.6 6.3-2.1 9.4-2l2.9-2.3c.9-.7 2.3-.5 2.9.5l1.8.4-1.7 1c0 2.9-2 5.1-5.1 5.6-3.4.6-6.8-.7-10.2-3.2z" fill="currentColor" fill-opacity=".14"/><path d="M8.8 11.9C8.2 8.6 9.9 5.3 13.4 3.6c.8 3.3-.3 6.1-2.4 8"/><path d="M3.2 13.4 1.5 11.6l.3 3.6"/><circle cx="16.9" cy="9.7" r=".6" fill="currentColor" stroke="none"/><rect x="9.4" y="17.2" width="6" height="4.3" rx=".6"/><path d="m9.6 17.5 2.8 2.1 2.8-2.1"/><path d="M12.4 15.9v1.3"/></svg>', color: "#E5EFF4", path: "shirase/", store: "idt_shirase", action: "unread",
   api: "https://script.google.com/macros/s/AKfycbx9FrmK-n5D2CJDqUVmUg1Lrrye_h2iMiUwgmRF92Xzjp08z9lTTGVUSv-my2DKjQwVHw/exec",
   text: "個人あて・全員あての通知を送ります。委員長・副委員長以外の通知は承認後に届きます。添付ファイルはあて先の人だけが開けます。",
   roles: { member: "メンバー", vice: "副委員長", chair: "委員長" } });
-APPS.push({ key: "tsudoi", name: "TSUDOI", sub: "出欠・日程調整", seal: "集", color: "#E8EBF4", path: "tsudoi/", store: "idt_tsudoi", action: "todo",
+APPS.push({ key: "tsudoi", name: "TSUDOI", sub: "出欠・日程調整", seal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="6" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="6" r="2"/><path d="M5 9v6M12 8v6.5M19 9v6"/><path d="M5 15l-1.6 5.5M5 15l1.6 5.5M12 14.5l-1.6 6M12 14.5l1.6 6M19 15l-1.6 5.5M19 15l1.6 5.5"/><path d="M2 12.6 5 10.2l3.5 2.8L12 9.6l3.5 3.4L19 10.2l3 2.4"/><circle cx="8.5" cy="13" r=".9" fill="currentColor" stroke="none"/><circle cx="15.5" cy="13" r=".9" fill="currentColor" stroke="none"/></svg>', color: "#E8EBF4", path: "tsudoi/", store: "idt_tsudoi", action: "todo",
   api: "https://script.google.com/macros/s/AKfycbyJmcDJsVSAmawg8jcROg7pr80RbTajdfgXEZKy3R868W1tzmoK0CxYVkPoQSNRJA/exec",
   text: "候補日を出して○△×で日程を決めたり、決まった予定の出欠をとったりします。決まった日はGoogleカレンダーに入れられます。",
   roles: { member: "メンバー", admin: "管理者" } });
-APPS.push({ key: "tsunagu", name: "TSUNAGU", sub: "連携先・協賛の管理", seal: "繋", color: "#E6F1EE", path: "tsunagu/", store: "idt_tsunagu", action: "todo",
+APPS.push({ key: "tsunagu", name: "TSUNAGU", sub: "連携先・協賛の管理", seal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 16.8c1.6-5.6 7.2-9.3 13-8.6 2 .2 3.5 1.1 4.6 2.5l2.2.5-1.9 1.1c-.6 1.5-2.2 2.2-3.8 1.9-3.4-.5-6.6.4-9.1 2.6l.7 3.4-2.5-2-2.8 1.2z" fill="currentColor" fill-opacity=".14"/><path d="M11.3 8.6c.5-2 2-3.5 4.1-3.9-.4 1.3-.4 2.4 0 3.6"/><path d="M12.6 14.2l-1.3 2.5"/><circle cx="18.1" cy="10.4" r=".6" fill="currentColor" stroke="none"/><path d="M5 21.2c1.2-.6 2.4-.6 3.6 0s2.4.6 3.6 0 2.4-.6 3.6 0"/></svg>', color: "#E6F1EE", path: "tsunagu/", store: "idt_tsunagu", action: "todo",
   api: "https://script.google.com/macros/s/AKfycbzSc8Qln44g5GbKp2ceUdaDIMOLR_e1po7XcfHFDy-AuieXh540TWlaIuORtHLyuNZMVg/exec",
   text: "協賛企業・学内の部署・他大学や外部団体・OB/OG の連絡先と、やり取りの記録・次の対応・協賛の進み具合をまとめて管理します。",
   roles: { member: "メンバー", admin: "管理者" } });
-APPS.push({ key: "shiori", name: "SHIORI", sub: "引き継ぎ資料", seal: "栞", color: "#EEEBF6", path: "shiori/", store: "idt_shiori", action: "todo",
+APPS.push({ key: "shiori", name: "SHIORI", sub: "引き継ぎ資料", seal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 8h10v13.2l-5-3.6-5 3.6z" fill="currentColor" fill-opacity=".14"/><circle cx="12" cy="11" r="1.1"/><path d="M12 9.9C12 6.4 10 4.3 7.4 3.8"/><circle cx="6.6" cy="3.6" r="1" fill="currentColor"/><path d="M6.4 4.6 5.6 7.4M6.9 4.6l.1 2.9"/></svg>', color: "#EEEBF6", path: "shiori/", store: "idt_shiori", action: "todo",
   api: "https://script.google.com/macros/s/AKfycbw9mMdqEzKSl5fdFXpV5RnSRHfaC2Bmz7xuS6zHYS3X87eo7C9iOlEaeHu3dPemttlOBA/exec",
   text: "行事の進め方・業務の手順・役職の仕事を、メンバー全員で書いて次の代に残します。何月にやるかを付けると、その月にやることが分かります。",
   roles: { member: "メンバー", admin: "管理者" } });
 // SOROBAN は登録された人（会計・副委員長・委員長）にだけ表示する
-APPS.push({ key: "soroban", name: "SOROBAN", sub: "会計", seal: "算", color: "#F5EEDF", path: "soroban/", store: "idt_soroban", action: "todo", private: true,
+APPS.push({ key: "soroban", name: "SOROBAN", sub: "会計", seal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="1.6"/><path d="M2.5 9.2h19"/><path d="M7 4v16M12 4v16M17 4v16"/><g fill="currentColor" stroke="none"><rect x="5.1" y="5.4" width="3.8" height="2" rx="1"/><rect x="10.1" y="6.9" width="3.8" height="2" rx="1"/><rect x="15.1" y="5.4" width="3.8" height="2" rx="1"/><rect x="5.1" y="9.9" width="3.8" height="2" rx="1"/><rect x="5.1" y="12.2" width="3.8" height="2" rx="1"/><rect x="5.1" y="17.3" width="3.8" height="2" rx="1"/><rect x="10.1" y="9.9" width="3.8" height="2" rx="1"/><rect x="10.1" y="15" width="3.8" height="2" rx="1"/><rect x="10.1" y="17.3" width="3.8" height="2" rx="1"/><rect x="15.1" y="12.7" width="3.8" height="2" rx="1"/><rect x="15.1" y="15" width="3.8" height="2" rx="1"/><rect x="15.1" y="17.3" width="3.8" height="2" rx="1"/></g></svg>', color: "#F5EEDF", path: "soroban/", store: "idt_soroban", action: "todo", private: true,
   api: "https://script.google.com/macros/s/AKfycbxYiFaOM2rp7G_t-lq0GtFkExvEmBkfGIS1cwqGmo8Y9MSPXl5M7r_daYMIuvVSV4wEQA/exec",
   text: "出納帳・口座の残高・予算と実績・企画ごとの収支・決算書。HANKO で精算済みになった稟議は自動で支出に入ります。",
   roles: { accountant: "会計", vice: "副委員長", chair: "委員長" } });
-const KAGI = { name: "KAGI", sub: "権限管理", seal: "鍵", color: "#E3E9EE", path: "kagi/", store: "idt_kagi", text: "各アプリのメンバーと役職を、まとめて追加・変更・削除します。" };
+const KAGI = { name: "KAGI", sub: "権限管理", seal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="12" r="4.5" fill="currentColor" fill-opacity=".14"/><circle cx="7.5" cy="12" r="1.5"/><path d="M12 12h9.5"/><path d="M17.5 12v3.2M20.5 12v2.4"/></svg>', color: "#E3E9EE", path: "kagi/", store: "idt_kagi", text: "各アプリのメンバーと役職を、まとめて追加・変更・削除します。" };
 // 外部サービス（ログインした全員に表示・別タブで開く）
 const LINKS = [
-  { name: "MAIL", sub: "自治会Webメール", seal: "便", color: "#FBEDEC", url: "https://webmail1031.onamae.ne.jp/",
+  { name: "MAIL", sub: "自治会Webメール", seal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13.5" rx="1.8" fill="currentColor" fill-opacity=".1"/><path d="m3.2 6.6 8.8 7 8.8-7"/><path d="m3.3 18.2 6.6-6.2M20.7 18.2l-6.6-6.2"/></svg>', color: "#FBEDEC", url: "https://webmail1031.onamae.ne.jp/",
     text: "自治会のメールを読み書きします（お名前.com のWebメール）。メールアドレスとパスワードでログインします。" },
 ];
 // ================================================
@@ -520,7 +527,7 @@ function logout() {
 }
 function renderLogin(msg) {
   if (!window.__gisOk) { const a = arguments; $app.innerHTML = `<div class="center muted">読み込み中…</div>`; return (window.__gis || waitGis()).then(() => { window.__gisOk = true; renderLogin.apply(null, a); }); }
-  $app.innerHTML = `<div class="center"><div class="login"><div class="seal">扉</div><h2 class="brandname">TOBIRA</h2><div class="tag">学生自治会ポータル</div>
+  $app.innerHTML = `<div class="center"><div class="login"><div class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 20.5V3.5h11v17"/><path d="M3 20.5h18"/><path d="M6.5 3.5l7 2v16.2l-7-1.2z" fill="currentColor" fill-opacity=".14"/><circle cx="11.6" cy="13" r=".9" fill="currentColor" stroke="none"/></svg></div><h2 class="brandname">TOBIRA</h2><div class="tag">学生自治会ポータル</div>
     <p>${msg ? esc(msg) : "登録されたGoogleアカウントでログインしてください"}</p><div id="gbtn"></div></div></div>`;
   google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
   google.accounts.id.prompt();
@@ -528,7 +535,7 @@ function renderLogin(msg) {
 function renderDenied() {
   const email = S.me?.email;
   S.token = null; sessionStorage.removeItem("idt_tobira");
-  $app.innerHTML = `<div class="center"><div class="login"><div class="seal">扉</div><h2>まだ登録されていません</h2>
+  $app.innerHTML = `<div class="center"><div class="login"><div class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 20.5V3.5h11v17"/><path d="M3 20.5h18"/><path d="M6.5 3.5l7 2v16.2l-7-1.2z" fill="currentColor" fill-opacity=".14"/><circle cx="11.6" cy="13" r=".9" fill="currentColor" stroke="none"/></svg></div><h2>まだ登録されていません</h2>
     <p>${esc(email)} は自治会のアプリに登録されていません。管理者に登録を依頼してください。</p><button class="btn" onclick="App.logout()">別のアカウントでログイン</button></div></div>`;
 }
 
@@ -639,7 +646,7 @@ function render() {
       <p class="tx">${a.text}</p>
       <div class="ft"><span>${roleLabel}</span><span class="todo">${tags.map(t => `<span class="pill ${/^(受付中|下書き|今月)/.test(t) ? "q" : ""}">${esc(t)}</span>`).join("")}</span></div></a>`;
   $app.innerHTML = `<div class="ptop"><div class="in">
-      <div class="row"><div class="brand"><span class="seal">扉</span><div><b>TOBIRA</b><small>学生自治会ポータル</small></div></div>
+      <div class="row"><div class="brand"><span class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 20.5V3.5h11v17"/><path d="M3 20.5h18"/><path d="M6.5 3.5l7 2v16.2l-7-1.2z" fill="currentColor" fill-opacity=".14"/><circle cx="11.6" cy="13" r=".9" fill="currentColor" stroke="none"/></svg></span><div><b>TOBIRA</b><small>学生自治会ポータル</small></div></div>
       <div class="who">${esc(S.me.email)}<br><button onclick="App.logout()">ログアウト</button>　<button onclick="App.logoutAll()" title="スマホをなくしたときなどに">全端末からログアウト</button><br>${notifBtn()}</div></div>
       ${installBar()}
       <div class="hello"><h1>${greet}、${esc(name)}さん</h1><p>${total ? `あなたの対応を待っているものが ${total} 件あります。` : S.loading ? "各アプリの状況を確認しています…" : "いま対応が必要なものはありません。"}${S.loading && total ? "（確認中）" : ""}</p></div>
@@ -653,11 +660,115 @@ function render() {
         return card(a, true, `あなたの役職：${a.roles[d.me.role] || d.me.role}${d.me.isAdmin ? "・管理者" : ""}`, todos(a.key));
       }).join("")}
     </div>
+    <div class="sec-t">便利な機能</div>${toolsPanel()}
     ${LINKS.length ? `<div class="sec-t">ほかのサービス</div><div class="apps">${LINKS.map(l => card(l, true, "別のタブで開きます ↗", [])).join("")}</div>` : ""}
     ${isAdmin ? `<div class="sec-t">管理者メニュー</div><div class="apps">${card(KAGI, true, "管理者のみ", [])}</div>` : ""}
     </div><p class="muted" style="font-size:12px;margin-top:28px">一度ログインすると、このブラウザでは30日間ログインしたままになり、すべての自治会アプリにそのまま入れます。共用のパソコンでは使い終わったら「ログアウト」してください。</p></div>`;
   if (S.q) xsearch(S.q);
   if (xf) { const q = document.getElementById("xq"); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
+}
+
+// ---------- 年間活動報告（各アプリの記録から、年度の活動をまとめた報告書を作る） ----------
+const fyNow = () => { const d = new Date(); return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; };
+async function rpFetch(app, action, payload) {
+  try {
+    const r = await fetch(app.api, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ session: localStorage.getItem("jichi_session"), action, payload: payload || {} }) }).then(x => x.json());
+    return r.ok ? r.data : null;
+  } catch (e) { return null; }
+}
+function toolsPanel() {
+  const y = fyNow(), ys = [y, y - 1, y - 2, y - 3];
+  return `<div class="tools"><div class="tool"><b>年間活動報告</b><p>企画・稟議・会計・協賛・撮影・文書・行事の記録から、年度の活動をまとめた報告書（A4）を作ります。総会資料や引き継ぎに。</p>
+      <div class="inline"><select id="rp-y" aria-label="年度">${ys.map(v => `<option value="${v}">${v}年度</option>`).join("")}</select><button class="btn sm" onclick="App.report()">報告書を作る</button></div></div>
+    <div class="tool"><b>自治会カレンダー</b><p>承認された企画と、日程が決まった行事が自動で入る Google カレンダーです。自分のカレンダーに追加すると、スマホでも見られます。</p>
+      <div class="inline"><button class="btn sm" onclick="App.calAdd()">自分のカレンダーに追加</button></div></div></div>`;
+}
+async function calAdd() {
+  const w = window.open("about:blank", "_blank");
+  const d = await rpFetch(APPS.find(a => a.key === "tane"), "calInfo");
+  if (!d || d.error || !d.url) { if (w) w.close(); return alert("カレンダーの情報を読み込めませんでした。" + (d && d.error ? "\n" + d.error : "")); }
+  if (w) w.location.href = d.url; else location.href = d.url;
+}
+async function report() {
+  const y = Number(document.getElementById("rp-y").value), from = new Date(y, 3, 1).getTime(), to = new Date(y + 1, 3, 1).getTime();
+  const inFy = s => { if (!s) return false; const t = typeof s === "number" ? s : Date.parse(String(s).slice(0, 10) + "T00:00:00"); return t >= from && t < to; };
+  const w = window.open("", "_blank"); if (!w) return alert("ポップアップを許可してから、もう一度押してください");
+  w.document.write(`<meta charset="utf-8"><title>作成中…</title><p style="font:15px sans-serif;padding:40px">${y}年度の記録を各アプリから集めています…</p>`);
+  const A = k => APPS.find(a => a.key === k);
+  const get = async (k, olderKey, listKey) => {
+    const d = await rpFetch(A(k), "list"); if (!d) return null;
+    if (olderKey && (d[olderKey] || []).includes(y)) { const o = await rpFetch(A(k), "listYear", { year: y }); if (o && o[listKey]) d[listKey] = (d[listKey] || []).concat(o[listKey]); }
+    return d;
+  };
+  const [hk, tn, ut, ts, tg, fm, sb] = await Promise.all([get("hanko", "olderYears", "requests"), get("tane", "olderYears", "proposals"), get("utsusu"), get("tsudoi"), get("tsunagu"), get("fumi", "olderYears", "docs"), get("soroban")]);
+  const yen = n => "¥" + Math.round(Number(n) || 0).toLocaleString("ja-JP");
+  const dt = s => { if (!s) return ""; const d = new Date(typeof s === "number" ? s : String(s).slice(0, 10) + "T00:00:00"); return `${d.getMonth() + 1}月${d.getDate()}日`; };
+  const none = m => `<p class="none">${m}</p>`, noAccess = n => none(`${n}の記録を読めませんでした（利用登録がないか、見る権限がありません）。`);
+  const sec = [];
+  // 企画
+  if (tn) {
+    const ps = tn.proposals.filter(p => p.fiscalYear === y && p.status !== "draft"), ok = ps.filter(p => p.status === "approved").sort((a, b) => String(a.eventDate || "9").localeCompare(String(b.eventDate || "9")));
+    sec.push(`<h2>1. 企画</h2><p class="lead">提出された企画書 <b>${ps.length}件</b>（うち承認 <b>${ok.length}件</b>）</p>${ok.length ? `<table><tr><th>番号</th><th>企画名</th><th>実施日</th><th>場所</th><th class="n">予算</th></tr>${ok.map(p => `<tr><td>${esc(p.no)}</td><td>${esc(p.title)}</td><td>${esc(dt(p.eventDate))}</td><td>${esc(p.data && p.data.place || "")}</td><td class="n">${p.data && p.data.budgetTotal ? yen(p.data.budgetTotal) : "—"}</td></tr>`).join("")}</table>` : none("承認された企画はありません。")}`);
+  } else sec.push(`<h2>1. 企画</h2>${noAccess("TANE")}`);
+  // 行事
+  if (ts) {
+    const evs = (ts.events || []).map(e => ({ e, o: (e.fixed && e.options.find(o => o.id === e.fixed)) || (e.kind === "attend" ? e.options[0] : null) })).filter(x => x.o && inFy(x.o.date)).sort((a, b) => a.o.date.localeCompare(b.o.date));
+    sec.push(`<h2>2. 行事・会議</h2><p class="lead">日程が決まった行事・会議 <b>${evs.length}件</b></p>${evs.length ? `<table><tr><th>日付</th><th>名前</th><th>場所</th><th class="n">出席の回答</th></tr>${evs.map(({ e, o }) => `<tr><td>${esc(dt(o.date))}</td><td>${esc(e.title)}</td><td>${esc(e.place || "")}</td><td class="n">${Object.values(e.answers || {}).filter(a => a.a && a.a[o.id] === "o").length}人</td></tr>`).join("")}</table>` : none("ありません。")}`);
+  } else sec.push(`<h2>2. 行事・会議</h2>${noAccess("TSUDOI")}`);
+  // 稟議
+  if (hk) {
+    const rs = hk.requests.filter(r => r.fiscalYear === y), ok = rs.filter(r => ["approved", "purchased", "settled"].includes(r.status));
+    const amt = r => Number(r.actualAmount != null ? r.actualAmount : r.amount) || 0, cats = {};
+    ok.forEach(r => { cats[r.category] = (cats[r.category] || 0) + amt(r); });
+    sec.push(`<h2>3. 稟議（物品購入など）</h2><p class="lead">申請 <b>${rs.length}件</b>、承認 <b>${ok.length}件</b>、承認額の合計 <b>${yen(ok.reduce((t, r) => t + amt(r), 0))}</b>（精算済みは実額）</p>${Object.keys(cats).length ? `<table><tr><th>区分</th><th class="n">承認額</th></tr>${Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="n">${yen(v)}</td></tr>`).join("")}</table>` : ""}`);
+  } else sec.push(`<h2>3. 稟議</h2>${noAccess("HANKO")}`);
+  // 会計
+  if (sb && sb.entries) {
+    const es = sb.entries.filter(e => Number(e.fy) === y && !e.void && e.type !== "transfer"), inc = {}, exp = {};
+    es.forEach(e => { const m = e.type === "income" ? inc : exp; m[e.category || "その他"] = (m[e.category || "その他"] || 0) + Number(e.amount || 0); });
+    const ti = Object.values(inc).reduce((a, b) => a + b, 0), te = Object.values(exp).reduce((a, b) => a + b, 0);
+    const tbl = (h, m) => `<table><tr><th>${h}</th><th class="n">金額</th></tr>${Object.entries(m).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="n">${yen(v)}</td></tr>`).join("") || `<tr><td colspan="2">なし</td></tr>`}</table>`;
+    sec.push(`<h2>4. 会計</h2><p class="lead">収入 <b>${yen(ti)}</b>、支出 <b>${yen(te)}</b>、差引 <b>${yen(ti - te)}</b>（出納帳の記録 ${es.length}件・口座間の移動を除く）</p><div class="two">${tbl("収入の科目", inc)}${tbl("支出の科目", exp)}</div><p class="note">正式な決算は SOROBAN の決算書で確認してください。</p>`);
+  } else sec.push(`<h2>4. 会計</h2>${none("SOROBAN の記録は、会計・副委員長・委員長だけが読めます。")}`);
+  // 協賛
+  if (tg) {
+    const orgs = {}; (tg.orgs || []).forEach(o => orgs[o.id] = o.name);
+    const ds = (tg.deals || []).filter(d => d.stage === "won" && inFy(d.expected || d.updatedAt));
+    sec.push(`<h2>5. 協賛・連携</h2><p class="lead">決まった協賛 <b>${ds.length}件</b>、協賛金の合計 <b>${yen(ds.reduce((t, d) => t + Number(d.amount || 0), 0))}</b></p>${ds.length ? `<table><tr><th>協賛先</th><th>件名</th><th>対象の企画</th><th class="n">内容</th></tr>${ds.map(d => `<tr><td>${esc(orgs[d.orgId] || "")}</td><td>${esc(d.title)}</td><td>${esc(d.event || "")}</td><td class="n">${d.amount ? yen(d.amount) : ""}${d.goods ? `<div>${esc(d.goods)}</div>` : ""}</td></tr>`).join("")}</table>` : ""}`);
+  } else sec.push(`<h2>5. 協賛・連携</h2>${noAccess("TSUNAGU")}`);
+  // 撮影
+  if (ut) {
+    const ss = (ut.shoots || []).filter(s => inFy(s.createdAt));
+    sec.push(`<h2>6. 撮影許諾</h2><p class="lead">撮影 <b>${ss.length}件</b>、いただいた同意 <b>${ss.reduce((t, s) => t + (s.count || 0), 0)}件</b>${ss.some(s => s.revoked) ? `（撤回 ${ss.reduce((t, s) => t + (s.revoked || 0), 0)}件）` : ""}</p>${ss.length ? `<table><tr><th>撮影</th><th>日時・場所</th><th class="n">同意</th></tr>${ss.map(s => `<tr><td>${esc(s.title)}</td><td>${esc([s.when, s.place].filter(Boolean).join("・"))}</td><td class="n">${s.count || 0}件</td></tr>`).join("")}</table>` : ""}`);
+  } else sec.push(`<h2>6. 撮影許諾</h2>${noAccess("UTSUSU")}`);
+  // 文書
+  if (fm) {
+    const ds = (fm.docs || []).filter(d => d.fiscalYear === y && d.status === "issued"), k = {};
+    ds.forEach(d => k[d.kind || "その他"] = (k[d.kind || "その他"] || 0) + 1);
+    sec.push(`<h2>7. 発信した文書</h2><p class="lead">発番した文書 <b>${ds.length}件</b>${Object.keys(k).length ? "（" + Object.entries(k).map(([a, b]) => `${esc(a)} ${b}件`).join("、") + "）" : ""}</p>${ds.length ? `<table><tr><th>番号</th><th>発信日</th><th>件名</th><th>宛先</th></tr>${ds.sort((a, b) => (a.seq || 0) - (b.seq || 0)).map(d => `<tr><td>${esc(d.number)}</td><td>${esc(dt(d.issueDate))}</td><td>${esc(d.subject)}</td><td>${esc(d.toText)}</td></tr>`).join("")}</table>` : ""}`);
+  } else sec.push(`<h2>7. 発信した文書</h2>${noAccess("FUMI")}`);
+  const made = new Date().toLocaleDateString("ja-JP");
+  w.document.open();
+  w.document.write(`<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>${y}年度 活動報告</title><style>
+    @page{size:A4;margin:16mm 15mm}*{box-sizing:border-box}
+    body{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;color:#1B1F24;font-size:10.5pt;line-height:1.7;margin:0 auto;max-width:180mm;padding:10mm 0}
+    header{border-bottom:2px solid #1B1F24;padding-bottom:6mm;margin-bottom:6mm}header h1{font-size:20pt;margin:0;letter-spacing:.08em}header p{margin:2mm 0 0;color:#4A5260;font-size:9.5pt}
+    h2{font-size:12.5pt;margin:7mm 0 2mm;padding-left:3mm;border-left:3px solid #1B1F24;break-after:avoid}
+    .lead{margin:0 0 2mm}.none,.note{color:#5A6270;font-size:9.5pt;margin:0 0 2mm}
+    table{width:100%;border-collapse:collapse;font-size:9.5pt;margin:1mm 0 2mm;font-family:"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif}
+    th,td{border-bottom:1px solid #C9CED6;padding:1.4mm 2mm;text-align:left;vertical-align:top}th{background:#F1F3F6;font-weight:600}
+    td.n,th.n{text-align:right;white-space:nowrap}tr{break-inside:avoid}
+    .two{display:grid;grid-template-columns:1fr 1fr;gap:5mm}
+    .bar{position:sticky;top:0;background:#fff;padding:3mm 0;display:flex;gap:3mm;justify-content:flex-end}
+    .bar button{font:inherit;padding:2mm 5mm;border:1px solid #1B1F24;background:#1B1F24;color:#fff;border-radius:6px;cursor:pointer}
+    footer{margin-top:10mm;color:#5A6270;font-size:8.5pt;border-top:1px solid #C9CED6;padding-top:3mm}
+    @media print{.bar{display:none}body{padding:0}}</style></head><body>
+    <div class="bar"><button onclick="print()">PDFで保存・印刷</button></div>
+    <header><h1>${y}年度 活動報告</h1><p>名古屋学生自治会　対象期間：${y}年4月1日〜${y + 1}年3月31日　／　作成日：${made}</p></header>
+    ${sec.join("")}
+    <footer>この報告書は、自治会アプリ（TANE・TSUDOI・HANKO・SOROBAN・TSUNAGU・UTSUSU・FUMI）の記録から自動で作成しました。作成した人（${esc(S.me.name || S.me.email)}）が見られる記録だけを集計しています。数字は作成時点のものです。</footer>
+    </body></html>`);
+  w.document.close();
 }
 
 // ---------- すべてのアプリから探す（各アプリの画面データ＝この端末に保存した内容から探す） ----------
@@ -784,7 +895,7 @@ function setBadge(n) {
   if (n == null || !("setAppBadge" in navigator)) return;
   try { n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } catch (e) {}
 }
-window.App = { logout, logoutAll, install, notifOn, notifOff, notifTest, hideInstall: () => { try { localStorage.setItem("tobira_install_hide", "1"); } catch (e) {} render(); }, moreTasks: () => { S.allTasks = true; render(); },
+window.App = { report: () => report().catch(e => alert(e.message)), calAdd, logout, logoutAll, install, notifOn, notifOff, notifTest, hideInstall: () => { try { localStorage.setItem("tobira_install_hide", "1"); } catch (e) {} render(); }, moreTasks: () => { S.allTasks = true; render(); },
   search: v => { S.q = v; xsearch(v); },
   xmore: k => { const a = APPS.find(x => x.key === k); a.more = true; xsearch(S.q); }
 };

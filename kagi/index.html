@@ -206,6 +206,10 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .only-sm{display:none}
 @media(max-width:860px){.only-sm{display:inline-flex}}
 @media(max-width:520px){.grid2{grid-template-columns:1fr}}
+.aufl{display:grid;grid-template-columns:1.2fr 2fr 1fr 1fr;gap:10px}@media(max-width:720px){.aufl{grid-template-columns:1fr 1fr}}
+table.au td{vertical-align:top;font-size:13px}table.au .appchip{font-size:12px}
+
+.seal svg{width:64%;height:64%;display:block}.seal:has(svg){transform:none}
 </style>
 
 <style>
@@ -584,7 +588,7 @@ async function onToken(t) {
   } else await loadAll();
   { const m = APPS.map(a => S.data[a.key]?.me).find(Boolean); if (m) S.me = { email: m.email, name: m.name }; }
   if (!APPS.some(a => isAdminIn(a.key))) {
-    $app.innerHTML = `<div class="center"><div class="login"><div class="seal">鍵</div><h2>管理者ではありません</h2>
+    $app.innerHTML = `<div class="center"><div class="login"><div class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="12" r="4.5" fill="currentColor" fill-opacity=".14"/><circle cx="7.5" cy="12" r="1.5"/><path d="M12 12h9.5"/><path d="M17.5 12v3.2M20.5 12v2.4"/></svg></div><h2>管理者ではありません</h2>
       <p>${esc(S.me.email)} は、どのアプリの管理者でもありません。</p><button class="btn" onclick="App.logout()">別のアカウントでログイン</button></div></div>`;
     sessionStorage.removeItem("idt_kagi"); return;
   }
@@ -594,7 +598,7 @@ async function onToken(t) {
 function logout() { localStorage.removeItem("jichi_session"); Object.keys(localStorage).filter(k => /^(cache_|draft_)/.test(k)).forEach(k => localStorage.removeItem(k)); S.token = null; S.data = {}; sessionStorage.removeItem("idt_kagi"); window.google?.accounts?.id?.disableAutoSelect(); renderLogin(); }
 function renderLogin() {
   if (!window.__gisOk) { const a = arguments; $app.innerHTML = `<div class="center muted">読み込み中…</div>`; return (window.__gis || waitGis()).then(() => { window.__gisOk = true; renderLogin.apply(null, a); }); }
-  $app.innerHTML = `<div class="center"><div class="login"><div class="seal">鍵</div><h2 class="brandname">KAGI</h2><div class="tag">自治会アプリの権限管理</div>
+  $app.innerHTML = `<div class="center"><div class="login"><div class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="12" r="4.5" fill="currentColor" fill-opacity=".14"/><circle cx="7.5" cy="12" r="1.5"/><path d="M12 12h9.5"/><path d="M17.5 12v3.2M20.5 12v2.4"/></svg></div><h2 class="brandname">KAGI</h2><div class="tag">自治会アプリの権限管理</div>
     <p>自治会アプリのメンバーと役職を、ここでまとめて管理します。管理者のGoogleアカウントでログインしてください。</p><div id="gbtn"></div></div></div>`;
   google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
   google.accounts.id.prompt();
@@ -620,13 +624,14 @@ const roleSelect = (a, p) => {
     <option value="">—（使わない）</option>${Object.entries(a.roles).map(([k, v]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${v}</option>`).join("")}</select>`;
 };
 function render() {
+  if (S.view === "audit") return renderAudit();
   const list = people();
   const head = APPS.map(a => `<th><span class="appchip"><i style="background:${a.color}"></i><b>${a.name}</b></span><div class="sub">${a.sub}</div></th>`).join("");
   const status = APPS.map(a => S.err[a.key] ? `<div class="st ng">${a.name}：読み込めませんでした（${esc(S.err[a.key])}）</div>`
     : !isAdminIn(a.key) ? `<div class="st ng">${a.name}：管理者ではないため変更できません</div>` : "").join("");
   $app.innerHTML = `<div class="shell"><aside class="side">
-      <div class="brand"><span class="seal">鍵</span><div><b>KAGI</b><small>権限管理</small></div></div>
-      <nav><button class="active">メンバーと役職</button>${APPS.map(a => `<button onclick="window.open('${a.url}','_blank')">${a.name} を開く</button>`).join("")}</nav>
+      <div class="brand"><span class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="12" r="4.5" fill="currentColor" fill-opacity=".14"/><circle cx="7.5" cy="12" r="1.5"/><path d="M12 12h9.5"/><path d="M17.5 12v3.2M20.5 12v2.4"/></svg></span><div><b>KAGI</b><small>権限管理</small></div></div>
+      <nav><button class="active">メンバーと役職</button><button onclick="App.view('audit')">操作記録</button>${APPS.map(a => `<button onclick="window.open('${a.url}','_blank')">${a.name} を開く</button>`).join("")}</nav>
       <div class="me"><div class="n">${esc(S.me.name || S.me.email)}</div><div class="r">管理者</div><button onclick="App.logout()">ログアウト</button></div>
     </aside><div class="content">
       <div class="topbar"><h1>メンバーと役職</h1><div class="inline"><a class="btn sm" href="../tobira/">ポータル</a><button class="btn sm" onclick="App.reload()">最新にする</button><button class="btn sm only-sm" onclick="App.logout()">ログアウト</button></div></div>
@@ -658,6 +663,58 @@ function render() {
         <tr><td><b>SOROBAN</b></td><td class="sub">会計・副委員長・委員長：出納帳の記録・予算・口座の管理　／　会計・委員長：年度の締め・メンバー管理も（登録されていない人は見られません）</td></tr>
         <tr><td><b>SHIORI</b></td><td class="sub">メンバー：資料を読む・書く・直す・自分のページの削除　／　管理者：すべてのページの削除・メンバー管理も</td></tr></tbody></table></div>
       </main></div></div>`;
+}
+
+
+// ---------- 操作記録（全アプリの「だれが・いつ・何をしたか」をまとめて探す） ----------
+const AU = { app: "", q: "", from: "", to: "", rows: null, err: {}, busy: false };
+const auDate = (s, end) => s ? new Date(s + (end ? "T23:59:59" : "T00:00:00")).getTime() : 0;
+async function auSearch() {
+  const v = id => (document.getElementById(id) || {}).value || "";
+  AU.app = v("au-app"); AU.q = v("au-q").trim(); AU.from = v("au-from"); AU.to = v("au-to");
+  const apps = APPS.filter(a => (!AU.app || a.key === AU.app) && isAdminIn(a.key));
+  if (!apps.length) return toast("管理者になっているアプリがありません");
+  busy("操作記録を集めています…"); AU.err = {};
+  try {
+    const res = await Promise.all(apps.map(a => call(a, "auditSearch", { q: AU.q, from: auDate(AU.from), to: auDate(AU.to, true), limit: 500 })
+      .then(d => d.rows.map(r => Object.assign({ app: a }, r))).catch(e => { AU.err[a.key] = e.message; return []; })));
+    AU.rows = [].concat(...res).sort((x, y) => y.at - x.at);
+  } finally { unbusy(); }
+  render();
+}
+function auditView() {
+  const opt = (v, l) => `<option value="${v}" ${AU.app === v ? "selected" : ""}>${l}</option>`;
+  const err = Object.entries(AU.err).map(([k, m]) => `<div class="st ng">${APPS.find(a => a.key === k).name}：${esc(m)}</div>`).join("");
+  const rows = AU.rows;
+  return `<div class="card"><h2>操作記録を探す</h2>
+    <p class="muted" style="margin:0 0 4px;font-size:13px">各アプリで「だれが・いつ・何をしたか」の記録をまとめて探せます。1つのアプリにつき新しい順に500件まで出します。管理者になっているアプリだけが対象です。</p>
+    <div class="aufl"><div><label for="au-app">アプリ</label><select id="au-app">${opt("", "すべてのアプリ")}${APPS.map(a => opt(a.key, a.name + "（" + a.sub + "）")).join("")}</select></div>
+      <div><label for="au-q">ことば</label><input id="au-q" value="${esc(AU.q)}" placeholder="名前・メール・操作・内容" onkeydown="if(event.key==='Enter')App.auSearch()"></div>
+      <div><label for="au-from">いつから</label><input id="au-from" type="date" value="${esc(AU.from)}"></div>
+      <div><label for="au-to">いつまで</label><input id="au-to" type="date" value="${esc(AU.to)}"></div></div>
+    <div class="actions" style="justify-content:flex-start"><button class="btn primary" onclick="App.auSearch()">探す</button>${rows && rows.length ? `<button class="btn" onclick="App.auCsv()">CSVで保存</button>` : ""}</div></div>
+    ${err ? `<div class="note" style="margin:0 0 16px">${err}</div>` : ""}
+    ${rows ? `<div class="card"><h2>${rows.length}件</h2>${rows.length ? `<div class="mxwrap"><table class="au"><thead><tr><th>日時</th><th>アプリ</th><th>だれが</th><th>操作</th><th>内容</th></tr></thead><tbody>
+      ${rows.slice(0, 1500).map(r => `<tr><td style="white-space:nowrap">${new Date(r.at).toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}</td>
+        <td><span class="appchip"><i style="background:${r.app.color}"></i>${r.app.name}</span></td>
+        <td>${esc(r.byName || r.by)}${r.byName && r.by ? `<div class="sub">${esc(r.by)}</div>` : ""}</td><td style="white-space:nowrap">${esc(r.action)}</td><td class="sub" style="color:var(--ink)">${esc(r.detail)}</td></tr>`).join("")}
+      </tbody></table></div>${rows.length > 1500 ? `<p class="muted" style="font-size:12px">画面には1500件まで出しています。すべてはCSVで確かめてください。</p>` : ""}` : `<div class="empty">見つかりませんでした。ことばや期間を変えてみてください</div>`}</div>` : ""}`;
+}
+function auCsv() {
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = [["日時", "アプリ", "名前", "メール", "操作", "内容"]].concat(AU.rows.map(r => [new Date(r.at).toLocaleString("ja-JP"), r.app.name, r.byName, r.by, r.action, r.detail]));
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + lines.map(l => l.map(q).join(",")).join("\r\n")], { type: "text/csv" }));
+  a.download = `操作記録_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+}
+
+function renderAudit() {
+  $app.innerHTML = `<div class="shell"><aside class="side">
+      <div class="brand"><span class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="12" r="4.5" fill="currentColor" fill-opacity=".14"/><circle cx="7.5" cy="12" r="1.5"/><path d="M12 12h9.5"/><path d="M17.5 12v3.2M20.5 12v2.4"/></svg></span><div><b>KAGI</b><small>権限管理</small></div></div>
+      <nav><button onclick="App.view('')">メンバーと役職</button><button class="active">操作記録</button>${APPS.map(a => `<button onclick="window.open('${a.url}','_blank')">${a.name} を開く</button>`).join("")}</nav>
+      <div class="me"><div class="n">${esc(S.me.name || S.me.email)}</div><div class="r">管理者</div><button onclick="App.logout()">ログアウト</button></div>
+    </aside><div class="content">
+      <div class="topbar"><h1>操作記録</h1><div class="inline"><a class="btn sm" href="../tobira/">ポータル</a><button class="btn sm" onclick="App.view('')">メンバーと役職へ</button></div></div>
+      <main class="wide">${auditView()}</main></div></div>`;
 }
 
 // ---------- グループのメンバー（階層で表示） ----------
@@ -860,7 +917,7 @@ async function revokeAll(email) {
 }
 
 let qTimer = null;
-window.App = { toggleGroup, memberRole, csvTemplate, csvFile, csvRun, csvClear: () => { S.csv = null; render(); },
+window.App = { view: v => { S.view = v; render(); window.scrollTo(0, 0); }, auSearch: () => auSearch().catch(e => { unbusy(); toast(e.message); }), auCsv, toggleGroup, memberRole, csvTemplate, csvFile, csvRun, csvClear: () => { S.csv = null; render(); },
   logout, change, add: () => add().catch(e => { unbusy(); toast(e.message); }), removeAll, revokeAll,
   reload: async () => { await loadAll(); render(); toast("最新の状態にしました"); },
   search: v => { S.q = v; clearTimeout(qTimer); qTimer = setTimeout(() => { render(); const q = document.getElementById("q"); q.focus(); q.setSelectionRange(v.length, v.length); }, 250); },
