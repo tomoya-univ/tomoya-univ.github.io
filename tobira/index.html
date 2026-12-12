@@ -429,7 +429,8 @@ body:has(.jm-load) .busy{display:none}
 })();
 </script>
 <!-- /jichi-motion -->
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<!-- QR の部品（qrcode-generator 1.4.4・MIT）。外部のサイトが書き換えられても影響を受けないよう、このリポジトリに置いたものを読む -->
+<script src="qrcode.js"></script>
 </head>
 <body>
 <div id="app"><div class="center muted">読み込み中…</div></div>
@@ -525,7 +526,8 @@ async function onToken(t) {
     .catch(e => { delete S.data[a.key]; S.err[a.key] = e.message; })));
   S.loading = false; S.data = fresh;
   if (APPS.some(a => (S.err[a.key] || "").startsWith("AUTH"))) { sessionStorage.removeItem("idt_tobira"); localStorage.removeItem("jichi_session"); return renderLogin("ログインの有効期限が切れました。もう一度ログインしてください。"); }
-  if (!APPS.some(a => S.data[a.key])) return renderDenied();
+  // どのアプリからも読めなかったとき：全部「未登録」なら登録のお願い、それ以外（通信エラー・サーバーの不調）は、つながらない旨を出す
+  if (!APPS.some(a => S.data[a.key])) return APPS.every(a => S.err[a.key] === "NOT_MEMBER") ? renderDenied() : renderOffline();
   { const m = APPS.map(a => S.data[a.key]?.me).find(Boolean); S.me = { email: m.email, name: m.name }; }
   try { localStorage.setItem("cache_tobira", JSON.stringify({ email: S.me.email, at: Date.now(), data: S.data })); } catch (e) {}
   // 同じタブで各アプリを開いたとき、ログインし直さなくて済むように共有する
@@ -546,10 +548,20 @@ function prefetch(fresh) {
   });
 }
 function logout() {
+  // この端末への通知も止める（共用のパソコンで、ログアウトしたあとにその人あての通知が出ないように）
+  const sess = localStorage.getItem("jichi_session");
+  if (pushOK()) navigator.serviceWorker.getRegistration().then(reg => reg && reg.pushManager.getSubscription()).then(sub => {
+    if (!sub) return;
+    const endpoint = sub.endpoint;
+    return sub.unsubscribe().then(() => fetch(PUSH_API + "/push/unsubscribe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session: sess, endpoint }) }));
+  }).catch(() => {});
+  N.on = false;
+  // 自治会室の更新も止める（次にログインした人の画面に前の人の状態が残らないように）
+  clearTimeout(ROOM.t); ROOM.started = false; ROOM.st = null;
   localStorage.removeItem("jichi_session");
   Object.keys(localStorage).filter(k => /^(cache_|draft_)/.test(k)).forEach(k => localStorage.removeItem(k));
   ["idt_tobira", ...APPS.map(a => a.store), KAGI.store].forEach(k => sessionStorage.removeItem(k));
-  S.token = null; S.data = {}; window.google?.accounts?.id?.disableAutoSelect(); renderLogin();
+  S.token = null; S.data = {}; S.me = null; window.google?.accounts?.id?.disableAutoSelect(); renderLogin();
 }
 function renderLogin(msg) {
   if (!window.__gisOk) { const a = arguments; $app.innerHTML = `<div class="center muted">読み込み中…</div>`; return (window.__gis || waitGis()).then(() => { window.__gisOk = true; renderLogin.apply(null, a); }); }
@@ -563,6 +575,12 @@ function renderDenied() {
   S.token = null; sessionStorage.removeItem("idt_tobira");
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 20.5V3.5h11v17"/><path d="M3 20.5h18"/><path d="M6.5 3.5l7 2v16.2l-7-1.2z" fill="currentColor" fill-opacity=".14"/><circle cx="11.6" cy="13" r=".9" fill="currentColor" stroke="none"/></svg></div><h2>まだ登録されていません</h2>
     <p>${esc(email)} は自治会のアプリに登録されていません。管理者に登録を依頼してください。</p><button class="btn" onclick="App.logout()">別のアカウントでログイン</button></div></div>`;
+}
+
+function renderOffline() {
+  const why = [...new Set(APPS.map(a => S.err[a.key]).filter(e => e && e !== "NOT_MEMBER"))].slice(0, 2).join(" / ");
+  $app.innerHTML = `<div class="center"><div class="login"><div class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 20.5V3.5h11v17"/><path d="M3 20.5h18"/><path d="M6.5 3.5l7 2v16.2l-7-1.2z" fill="currentColor" fill-opacity=".14"/><circle cx="11.6" cy="13" r=".9" fill="currentColor" stroke="none"/></svg></div><h2>サーバーにつながりませんでした</h2>
+    <p>通信の状態を確認して、もう一度読み込んでください。しばらくしても直らないときは、管理者に知らせてください。</p>${why ? `<p class="muted" style="font-size:12px">${esc(why)}</p>` : ""}<button class="btn primary" onclick="location.reload()">もう一度読み込む</button> <button class="btn" onclick="App.logout()">別のアカウントでログイン</button></div></div>`;
 }
 
 // ---------- 自分の対応待ち ----------
@@ -605,7 +623,8 @@ function todos(key) {
 
 // ---------- あなたがやること（各アプリの対応待ちを1つの一覧に） ----------
 function taskItems() {
-  const out = [], add = (app, kind, title, url, due, rank) => out.push({ app, kind, title, url, due: due || "", rank });
+  // n は件数（「ほか ○件」のように1行で複数件を表すときに使う）。rank 1〜3 が対応待ち、4 は下書き・今月の仕事
+  const out = [], add = (app, kind, title, url, due, rank, n) => out.push({ app, kind, title, url, due: due || "", rank, n: n || 1 });
   const h = S.data.hanko;
   if (h) {
     const me = h.me, R = h.requests || [], appr = ["accountant", "chair"].includes(me.role);
@@ -627,28 +646,30 @@ function taskItems() {
     });
   }
   const sh = S.data.shirase;
-  if (sh && sh.pending) add("SHIRASE", "通知を承認する", `承認待ちの通知 ${sh.pending}件`, "shirase/", "", 1);
+  if (sh && sh.pending) add("SHIRASE", "通知を承認する", `承認待ちの通知 ${sh.pending}件`, "shirase/", "", 1, sh.pending);
   const ts = S.data.tsudoi;
   if (ts) (ts.titles || []).forEach(e => add("TSUDOI", "出欠・日程に答える", e.title, "tsudoi/?e=" + encodeURIComponent(e.id), e.deadline, 2));
-  if (ts && ts.count > (ts.titles || []).length) add("TSUDOI", "出欠・日程に答える", `ほか ${ts.count - ts.titles.length}件`, "tsudoi/", "", 2);
+  if (ts && ts.count > (ts.titles || []).length) add("TSUDOI", "出欠・日程に答える", `ほか ${ts.count - ts.titles.length}件`, "tsudoi/", "", 2, ts.count - ts.titles.length);
   const tn = S.data.tsunagu;
   if (tn) (tn.titles || []).forEach(x => add("TSUNAGU", "対応する", x.title, "tsunagu/?tab=tasks", x.due, 2));
-  if (tn && tn.count > (tn.titles || []).length) add("TSUNAGU", "対応する", `ほか ${tn.count - tn.titles.length}件`, "tsunagu/?tab=tasks", "", 2);
+  if (tn && tn.count > (tn.titles || []).length) add("TSUNAGU", "対応する", `ほか ${tn.count - tn.titles.length}件`, "tsunagu/?tab=tasks", "", 2, tn.count - tn.titles.length);
   const so = S.data.soroban;
-  if (so && so.count) add("SOROBAN", "入金を確認する", `入金待ちの協賛 ${so.count}件`, "soroban/", "", 3);
+  if (so && so.count) add("SOROBAN", "入金を確認する", `入金待ちの協賛 ${so.count}件`, "soroban/", "", 3, so.count);
   const si = S.data.shiori;
-  if (si && si.count) add("SHIORI", "今月の仕事", `今月のチェックリストで未完了 ${si.count}件`, "shiori/", "", 4);
+  if (si && si.count) add("SHIORI", "今月の仕事", `今月のチェックリストで未完了 ${si.count}件`, "shiori/", "", 4, si.count);
   const f = S.data.fumi;
   if (f) (f.docs || []).filter(x => x.status === "draft" && x.createdBy === f.me.email).forEach(x => add("FUMI", "下書きを仕上げる", x.title || x.subject || "（無題の文書）", "fumi/?open=" + encodeURIComponent(x.id), "", 4));
   if (h) (h.requests || []).filter(r => r.applicantEmail === h.me.email && r.status === "draft").forEach(r => add("HANKO", "下書きを仕上げる", r.title, "ringi/?open=" + encodeURIComponent(r.id), "", 4));
   if (t) (t.proposals || []).filter(r => r.applicantEmail === t.me.email && r.status === "draft").forEach(r => add("TANE", "下書きを仕上げる", r.title, "tane/?open=" + encodeURIComponent(r.id), r.eventDate, 4));
   return out.sort((a, b) => a.rank - b.rank || (a.due || "9").localeCompare(b.due || "9"));
 }
-function taskPanel() {
-  const items = taskItems(); if (!items.length) return "";
+const countOf = (items, f) => items.filter(f).reduce((s, x) => s + x.n, 0);
+function taskPanel(items) {
+  if (!items.length) return "";
+  const act = countOf(items, x => x.rank <= 3), rest = countOf(items, x => x.rank > 3);
   const show = S.allTasks ? items : items.slice(0, 8);
   const d = v => { const m = String(v || "").match(/(\d{4})-(\d{2})-(\d{2})/); return m ? `${Number(m[2])}/${Number(m[3])}` : ""; };
-  return `<div class="card tasks" style="margin-bottom:16px"><div class="toolbar" style="margin-bottom:6px"><h2 style="margin:0">あなたがやること（${items.length}件）</h2></div>
+  return `<div class="card tasks" style="margin-bottom:16px"><div class="toolbar" style="margin-bottom:6px"><h2 style="margin:0">あなたがやること（${act ? `対応待ち ${act}件` : ""}${act && rest ? "・" : ""}${rest ? `下書きなど ${rest}件` : ""}）</h2></div>
     ${show.map(x => `<a class="trow" href="${BASE}${esc(x.url)}"><span class="tapp">${esc(x.app)}</span><span class="tkind ${x.rank === 1 ? "now" : ""}">${esc(x.kind)}</span><b>${esc(x.title || "（無題）")}</b>${d(x.due) ? `<span class="muted tdue">${d(x.due)}</span>` : ""}</a>`).join("")}
     ${items.length > show.length ? `<button class="btn sm" style="margin-top:8px" onclick="App.moreTasks()">すべて表示（ほか ${items.length - show.length}件）</button>` : ""}</div>`;
 }
@@ -665,8 +686,9 @@ function render() {
   const name = S.me.name || S.me.email;
   const h = new Date().getHours(), greet = h < 11 ? "おはようございます" : h < 18 ? "こんにちは" : "おつかれさまです";
   const isAdmin = APPS.some(a => { const m = S.data[a.key]?.me; return m && (m.isAdmin || m.role === "admin"); });
-  const total = APPS.reduce((s, a) => s + todos(a.key).filter(t => !/^(受付中|下書き|今月)/.test(t)).reduce((x, t) => x + Number(t.split(" ").pop()), 0), 0);
-  setBadge(S.loading ? null : total);
+  // 上の「対応を待っているもの」と下の「あなたがやること」で同じ数え方にする（未読のお知らせは別に数える）
+  const items = taskItems(), total = countOf(items, x => x.rank <= 3), unread = Number(S.data.shirase?.count) || 0;
+  setBadge(S.loading ? null : total + unread);
   const card = (a, on, roleLabel, tags) => `<a class="appc ${on ? "" : "off"}" style="--c:${a.color}" href="${on ? (a.url || BASE + a.path) : "#"}" ${a.url ? `target="_blank" rel="noopener"` : ""} ${on ? "" : `aria-disabled="true" tabindex="-1"`}>
       <div class="h"><span class="seal">${a.seal}</span><div><div class="nm">${a.name}</div><div class="ds">${a.sub}</div></div></div>
       <p class="tx">${a.text}</p>
@@ -675,9 +697,9 @@ function render() {
       <div class="row"><div class="brand"><span class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 20.5V3.5h11v17"/><path d="M3 20.5h18"/><path d="M6.5 3.5l7 2v16.2l-7-1.2z" fill="currentColor" fill-opacity=".14"/><circle cx="11.6" cy="13" r=".9" fill="currentColor" stroke="none"/></svg></span><div><b>TOBIRA</b><small>学生自治会ポータル</small></div></div>
       <div class="who">${esc(S.me.email)}<br><button onclick="App.logout()">ログアウト</button>　<button onclick="App.logoutAll()" title="スマホをなくしたときなどに">全端末からログアウト</button><br>${notifBtn()}</div></div>
       ${installBar()}
-      <div class="hello"><h1>${greet}、${esc(name)}さん</h1><p>${total ? `あなたの対応を待っているものが ${total} 件あります。` : S.loading ? "各アプリの状況を確認しています…" : "いま対応が必要なものはありません。"}${S.loading && total ? "（確認中）" : ""}</p></div>
+      <div class="hello"><h1>${greet}、${esc(name)}さん</h1><p>${total ? `あなたの対応を待っているものが ${total} 件あります。` : S.loading ? "各アプリの状況を確認しています…" : "いま対応が必要なものはありません。"}${S.loading && total ? "（確認中）" : ""}${unread ? `未読のお知らせが ${unread} 件あります。` : ""}</p></div>
       <form class="xs" role="search" onsubmit="event.preventDefault()"><input id="xq" type="search" value="${esc(S.q || "")}" placeholder="すべてのアプリから探す（申請・企画書・文書・資料・連携先・予定…）" aria-label="すべてのアプリから探す" oninput="App.search(this.value)" autocomplete="off"></form></div></div>
-    <div class="pmain"><div id="xres"></div><div id="home">${roomPanel()}${taskPanel()}${noticePanel()}<div class="apps">
+    <div class="pmain"><div id="xres"></div><div id="home">${roomPanel()}${taskPanel(items)}${noticePanel()}<div class="apps">
       ${APPS.map(a => {
         const d = S.data[a.key];
         if (a.private && !d) return "";
@@ -765,6 +787,8 @@ async function roomQrKey(get) {
     r = await roomCall("key", { have: get });
     if (!r.ok) {
       const st = await roomCall("state"); if (st.ok) { ROOM.st = st; roomPaint(); }
+      // 鍵借りが記録できなかったとき（返却のときとは別の案内を出す）
+      if (get) { box.innerHTML = `<div class="rmark key">鍵借り</div><h2>鍵の受け取りを記録できませんでした</h2>${r.error ? `<p>${esc(r.error)}</p>` : ""}${st.ok && st.key ? `<p>いま鍵を持っているのは ${esc(st.key.n)} さんです。</p>` : ""}<p class="muted" style="font-size:12.5px">少し待ってから、もう一度 QR を読み取ってください。</p>${close}`; return; }
       const who = st.ok && st.key ? `いま鍵を持っているのは ${esc(st.key.n)} さんです。` : "いまはだれも鍵を持っていないことになっています。";
       if (!(st.ok && st.key)) { box.innerHTML = `<div class="rmark key back">鍵返し</div><h2>鍵はすでに返却済みです</h2><p>いまはだれも鍵を持っていないことになっています。</p>${close}`; return; }
       box.innerHTML = `<div class="rmark key">鍵</div><h2>返却を記録できませんでした</h2><p>${who}</p><p class="muted" style="font-size:12.5px">鍵を受け取ったときに「鍵借り」の QR を読んでいなかった可能性があります。</p>${st.ok && st.key ? `<button class="btn primary" onclick="App.roomSet('key',true).then(()=>App.roomSet('key',false)).then(()=>this.closest('.rov').remove())">自分が受け取って返したことにする</button>` : ""}${close}`;
@@ -909,17 +933,17 @@ async function report() {
 
 // ---------- すべてのアプリから探す（各アプリの画面データ＝この端末に保存した内容から探す） ----------
 const XS = {
-  hanko: { list: d => d.requests, t: r => r.title, sub: r => [r.no, r.applicantName, r.amount != null ? Number(r.amount).toLocaleString() + "円" : "", r.vendor].filter(Boolean).join("・"), text: r => [r.reason, r.category], at: r => r.updatedAt, url: r => "ringi/?open=" + r.id },
-  tane: { list: d => d.proposals, t: r => r.title, sub: r => [r.no, r.applicantName, r.eventDate].filter(Boolean).join("・"), text: r => [r.data && r.data.purpose, r.data && r.data.place, r.data && r.data.detail], at: r => r.updatedAt, url: r => "tane/?open=" + r.id },
-  utsusu: { list: d => d.shoots, t: r => r.title, sub: r => [r.when, r.place, r.createdByName].filter(Boolean).join("・"), text: r => [r.purpose], at: r => r.updatedAt || r.createdAt, url: r => "utsusu/?open=" + r.id },
-  shirase: { list: d => d.notices, t: r => r.title, sub: r => [r.fromName, r.all ? "全員あて" : ""].filter(Boolean).join("・"), text: r => [r.body], at: r => r.postedAt || r.createdAt, url: r => "shirase/?n=" + r.id },
-  tsudoi: { list: d => d.events, t: r => r.title, sub: r => [r.kind === "attendance" ? "出欠確認" : "日程調整", r.place, r.createdByName].filter(Boolean).join("・"), text: r => [r.note], at: r => r.updatedAt || r.createdAt, url: r => "tsudoi/?e=" + r.id },
+  hanko: { list: d => d.requests, t: r => r.title, sub: r => [r.no, r.applicantName, r.amount != null ? Number(r.amount).toLocaleString() + "円" : "", r.vendor].filter(Boolean).join("・"), text: r => [r.reason, r.category], at: r => r.updatedAt, url: r => "ringi/?open=" + encodeURIComponent(r.id) },
+  tane: { list: d => d.proposals, t: r => r.title, sub: r => [r.no, r.applicantName, r.eventDate].filter(Boolean).join("・"), text: r => [r.data && r.data.purpose, r.data && r.data.place, r.data && r.data.detail], at: r => r.updatedAt, url: r => "tane/?open=" + encodeURIComponent(r.id) },
+  utsusu: { list: d => d.shoots, t: r => r.title, sub: r => [r.when, r.place, r.createdByName].filter(Boolean).join("・"), text: r => [r.purpose], at: r => r.updatedAt || r.createdAt, url: r => "utsusu/?open=" + encodeURIComponent(r.id) },
+  shirase: { list: d => d.notices, t: r => r.title, sub: r => [r.fromName, r.all ? "全員あて" : ""].filter(Boolean).join("・"), text: r => [r.body], at: r => r.postedAt || r.createdAt, url: r => "shirase/?n=" + encodeURIComponent(r.id) },
+  tsudoi: { list: d => d.events, t: r => r.title, sub: r => [r.kind === "attend" ? "出欠確認" : "日程調整", r.place, r.createdByName].filter(Boolean).join("・"), text: r => [r.note], at: r => r.updatedAt || r.createdAt, url: r => "tsudoi/?e=" + encodeURIComponent(r.id) },
   tsunagu: { list: d => [].concat((d.orgs || []).map(o => Object.assign({ _k: "団体" }, o)), (d.contacts || []).map(c => Object.assign({ _k: "連絡先" }, c)), (d.deals || []).map(x => Object.assign({ _k: "協賛" }, x))),
     t: r => r.name || r.title, sub: r => [r._k, r._k === "団体" ? r.sub : ((XS._orgs || {})[r.orgId] || ""), r.title && r._k === "連絡先" ? r.title : ""].filter(Boolean).join("・"),
-    text: r => [r.kana, r.tags, r.note, r.email], at: r => r.updatedAt || r.createdAt, url: r => "tsunagu/?o=" + (r._k === "団体" ? r.id : r.orgId) },
-  fumi: { list: d => d.docs, t: r => r.subject, sub: r => [r.number || "下書き", r.toText, r.issueDate].filter(Boolean).join("・"), text: r => [], at: r => r.updatedAt, url: r => "fumi/?open=" + r.id },
+    text: r => [r.kana, r.tags, r.note, r.email], at: r => r.updatedAt || r.createdAt, url: r => "tsunagu/?o=" + encodeURIComponent(r._k === "団体" ? r.id : r.orgId) },
+  fumi: { list: d => d.docs, t: r => r.subject, sub: r => [r.number || "下書き", r.toText, r.issueDate].filter(Boolean).join("・"), text: r => [], at: r => r.updatedAt, url: r => "fumi/?open=" + encodeURIComponent(r.id) },
   soroban: { list: d => (d.entries || []).filter(e => !e.void), t: r => r.memo || r.category, sub: r => [r.date, r.type === "income" ? "収入" : r.type === "expense" ? "支出" : "振替", r.category, Number(r.amount || 0).toLocaleString() + "円", r.counterparty].filter(Boolean).join("・"), text: r => [r.project, r.counterparty], at: r => Date.parse(r.date) || 0, url: r => "soroban/" },
-  shiori: { list: d => d.pages, t: r => r.title, sub: r => [r.category, (r.tags || []).map(x => "#" + x).join(" "), r.updatedByName].filter(Boolean).join("・"), text: r => [r.body], at: r => r.updatedAt, url: r => "shiori/#/p/" + r.id }
+  shiori: { list: d => d.pages, t: r => r.title, sub: r => [r.category, (r.tags || []).map(x => "#" + x).join(" "), r.updatedByName].filter(Boolean).join("・"), text: r => [r.body], at: r => r.updatedAt, url: r => "shiori/#/p/" + encodeURIComponent(r.id) }
 };
 const xnorm = v => String(v || "").normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
 function xsData(key) { try { const c = JSON.parse(localStorage.getItem("cache_" + key) || "null"); return c && c.email === S.me.email ? c.j.data : null; } catch (e) { return null; } }
@@ -950,7 +974,7 @@ function xsearch(q) {
   const total = groups.reduce((n, g) => n + g.hits.length, 0);
   box.innerHTML = `<div class="xsum">${total ? `「${esc(q)}」の検索結果：${total}件` : `「${esc(q)}」に当てはまるものはありませんでした`}${missing.length ? `<span>（${esc(missing.join("・"))} はまだ読み込み中です）</span>` : ""}</div>`
     + groups.map(g => `<section class="xg"><h2><span class="seal sm" style="background:${g.a.color}">${g.a.seal}</span>${g.a.name}<small>${g.a.sub}</small><em>${g.hits.length}件</em></h2>
-      ${g.hits.slice(0, g.a.more ? 50 : 6).map(r => `<a class="xi" href="${BASE}${g.x.url(r)}"><b>${mark(String(g.x.t(r) || "（無題）"))}</b><span>${esc(g.x.sub(r))}</span>${snip(g.x, r)}</a>`).join("")}
+      ${g.hits.slice(0, g.a.more ? 50 : 6).map(r => `<a class="xi" href="${BASE}${esc(g.x.url(r))}"><b>${mark(String(g.x.t(r) || "（無題）"))}</b><span>${esc(g.x.sub(r))}</span>${snip(g.x, r)}</a>`).join("")}
       ${g.hits.length > 6 && !g.a.more ? `<button class="xmore" onclick="App.xmore('${g.a.key}')">ほか ${g.hits.length - 6} 件を表示</button>` : ""}</section>`).join("");
 }
 // スマホをなくしたときなど：すべての端末・すべてのアプリで自分のログインを無効にする
