@@ -233,7 +233,9 @@ html{background:var(--theme-tint)}
 body{background:linear-gradient(180deg,#fff 0%,var(--theme-soft) 28%,var(--theme-tint) 100%) fixed;min-height:100vh}
 .side{background:linear-gradient(170deg,var(--band) 0%,#2E7A4F 60%,#699F80 100%) !important}
 .ptop{background:linear-gradient(120deg,var(--band) 0%,#2E7A4F 45%,#629B7B 100%) !important}
-.login .seal{background:linear-gradient(145deg,#629B7B 0%,#2E7A4F 55%,#19432B 100%) !important;color:#fff !important;border:3px solid #fff !important;box-shadow:0 0 0 2px #2E7A4F,0 10px 24px #2E7A4F55;transform:none !important}
+.login .seal,.brand .seal{background:url(icon-192.png) center/cover no-repeat !important;border:none !important;border-radius:24% !important;transform:none !important;box-shadow:0 6px 16px rgba(0,0,0,.18)}
+.login .seal{box-shadow:0 12px 28px rgba(0,0,0,.22)}
+.login .seal svg,.brand .seal svg{display:none}
 /* /theme-gradient */
 </style>
 

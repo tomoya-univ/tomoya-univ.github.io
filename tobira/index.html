@@ -243,10 +243,13 @@ html{background:var(--theme-tint)}
 body{background:linear-gradient(180deg,#fff 0%,var(--theme-soft) 28%,var(--theme-tint) 100%) fixed;min-height:100vh}
 .side{background:linear-gradient(170deg,var(--band) 0%,#24304D 60%,#616A7F 100%) !important}
 .ptop{background:linear-gradient(120deg,var(--band) 0%,#24304D 45%,#4A6FC0 100%) !important}
-.login .seal{background:linear-gradient(145deg,#7793D0 0%,#4A6FC0 55%,#293D6A 100%) !important;color:#fff !important;border:3px solid #fff !important;box-shadow:0 0 0 2px #4A6FC0,0 10px 24px #4A6FC055;transform:none !important}
-.seal.app-ic{background:var(--c) !important;color:#fff !important;border:2px solid #fff !important;box-shadow:0 0 0 1.5px var(--c),0 4px 10px rgba(0,0,0,.15);transform:none !important}
+.seal.app-ic{background:var(--img) center/cover no-repeat !important;border:none !important;border-radius:24% !important;transform:none !important;box-shadow:0 4px 10px rgba(0,0,0,.15)}
+.seal.app-ic svg{display:none}
 .pmain>.sec-t,.pmain>p.muted{display:inline-block;background:rgba(255,255,255,.88);color:var(--ink-2) !important;padding:4px 12px;border-radius:999px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
 .pmain>p.muted{border-radius:12px;padding:8px 14px}
+.login .seal,.brand .seal{background:url(icon-192.png) center/cover no-repeat !important;border:none !important;border-radius:24% !important;transform:none !important;box-shadow:0 6px 16px rgba(0,0,0,.18)}
+.login .seal{box-shadow:0 12px 28px rgba(0,0,0,.22)}
+.login .seal svg,.brand .seal svg{display:none}
 /* /theme-gradient */
 </style>
 
@@ -450,7 +453,7 @@ body:has(.jm-load) .busy{display:none}
 const CLIENT_ID = "751643991085-c1pqpijii6r6lf5pmvkdvttu4s6r8ek5.apps.googleusercontent.com";
 const BASE = "https://tomoya-univ.github.io/";
 // 各アプリ（key は各アプリのログイン保存名と対応）
-const ICOL={hanko:"#2F4F9A",tane:"#2E7A4F",utsusu:"#6E4A82",fumi:"#7C5F33",shirase:"#2F6889",tsudoi:"#4A55A0",tsunagu:"#1F7A6B",shiori:"#5B4E9C",soroban:"#996A1C",mail:"#B0403A",kagi:"#45586A"};
+const IIMG=a=>a.name==="MAIL"?"icon-mail-192.png":a.name==="KAGI"?"../kagi/icon-192.png":a.key?`../${a.key==="hanko"?"ringi":a.key}/icon-192.png`:"";
 const APPS = [
   { key: "hanko", name: "HANKO", sub: "稟議承認システム", seal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.6" y="9.2" width="17" height="12" rx="1.2"/><path d="M5.4 15.2h5.2M5.4 18.2h3.6"/><rect x="12.7" y="1.4" width="5.6" height="5.4" rx="2.4" fill="currentColor" fill-opacity=".14"/><rect x="12" y="6.8" width="7" height="2.2" rx=".8" fill="currentColor"/><path d="M10.4 7.6 9 7M20.6 7.6 22 7"/><ellipse cx="15.5" cy="13.4" rx="2.4" ry="1.7" fill="currentColor" fill-opacity=".35" stroke="none"/></svg>', color: "#E8EDF8", path: "ringi/", store: "idt",
     api: "https://script.google.com/macros/s/AKfycbyXCcTBZP_GIiD8mxNKBJIEVyTvVke02gAmV82b6vr5dke1s0ZIK0fHdbGXMeq1rY1H/exec",
@@ -681,7 +684,7 @@ function render() {
   const total = APPS.reduce((s, a) => s + todos(a.key).filter(t => !/^(受付中|下書き|今月)/.test(t)).reduce((x, t) => x + Number(t.split(" ").pop()), 0), 0);
   setBadge(S.loading ? null : total);
   const card = (a, on, roleLabel, tags) => `<a class="appc ${on ? "" : "off"}" style="--c:${a.color}" href="${on ? (a.url || BASE + a.path) : "#"}" ${a.url ? `target="_blank" rel="noopener"` : ""} ${on ? "" : `aria-disabled="true" tabindex="-1"`}>
-      <div class="h"><span class="seal app-ic" style="--c:${ICOL[a.key]||"#24304D"}">${a.seal}</span><div><div class="nm">${a.name}</div><div class="ds">${a.sub}</div></div></div>
+      <div class="h"><span class="seal${IIMG(a) ? " app-ic" : ""}" style="--img:url(${IIMG(a)})">${a.seal}</span><div><div class="nm">${a.name}</div><div class="ds">${a.sub}</div></div></div>
       <p class="tx">${a.text}</p>
       <div class="ft"><span>${roleLabel}</span><span class="todo">${tags.map(t => `<span class="pill ${/^(受付中|下書き|今月)/.test(t) ? "q" : ""}">${esc(t)}</span>`).join("")}</span></div></a>`;
   $app.innerHTML = `<div class="ptop"><div class="in">
