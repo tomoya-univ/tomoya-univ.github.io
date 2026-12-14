@@ -211,15 +211,51 @@ table.au td{vertical-align:top;font-size:13px}table.au .appchip{font-size:12px}
 
 .seal svg{width:64%;height:64%;display:block}.seal:has(svg){transform:none}
 
+
+
+
+
+
+
+
 /* theme-gradient */
-:root{--theme:#45586A;--theme-soft:#C7CDD2;--theme-tint:#617180}
+html:root{--theme:#45586A;--theme-soft:#C7CDD2;--theme-tint:#617180;--ai:#45586A;--ai-2:#394857;--ai-soft:#E9EBED}
 html{background:var(--theme-tint)}
-body{background:linear-gradient(180deg,#fff 0%,var(--theme-soft) 28%,var(--theme-tint) 100%) fixed;min-height:100vh}
+body{background:transparent;min-height:100vh}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,#fff 0%,var(--theme-soft) 28%,var(--theme-tint) 100%)}
 .side{background:linear-gradient(170deg,var(--band) 0%,#45586A 60%,#798794 100%) !important}
+.side .me .r{color:rgba(255,255,255,.82) !important}
+.side .me button{color:#fff !important}
 .ptop{background:linear-gradient(120deg,var(--band) 0%,#45586A 45%,#74828F 100%) !important}
-.login .seal,.brand .seal{background:url(icon-192.png) center/cover no-repeat !important;border:none !important;border-radius:24% !important;transform:none !important;box-shadow:0 6px 16px rgba(0,0,0,.18)}
-.login .seal{box-shadow:0 12px 28px rgba(0,0,0,.22)}
+.login .seal,.brand .seal{background:url(icon-192.png) center/cover no-repeat !important;border:none !important;border-radius:24% !important;transform:none !important;box-shadow:0 6px 16px rgba(0,0,0,.18) !important}
+.login .seal{box-shadow:0 12px 28px rgba(0,0,0,.22) !important}
 .login .seal svg,.brand .seal svg{display:none}
+.content p.muted:not(.card *,.modal *,.sheet *,.tile *,.fsec *,.stat *,.login *,.empty *,.paper *,.side-card *,table *){display:block;width:fit-content;max-width:100%;background:rgba(255,255,255,.88);color:#4A5470 !important;padding:6px 12px !important;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.content p.muted.draft-hint{margin-left:auto !important}
+@media screen and (prefers-color-scheme:dark){
+html:root{color-scheme:dark;--paper:#10141C;--surface:#1A202B;--sunken:#141922;--ink:#E7EAF1;--ink-2:#BAC2D3;--muted:#949CB0;--line:#2B3342;--line-2:#3B4557;--ai-soft:#272D32;--shu-soft:#3A2224;--theme-soft:#1D2226;--theme-tint:#26303A}
+body::before{background:linear-gradient(180deg,#10141C 0%,var(--theme-soft) 35%,var(--theme-tint) 100%)}
+a{color:#7D8A97}
+.btn,input,select,textarea,.tool,.rbox,.ckbig,.appc,.btn.ng,.btn.warn{background:var(--surface);color:var(--ink)}
+html:root{--ai:#7D8A97;--ai-2:#97A1AC}
+.btn.primary{background:#45586A !important;border-color:#45586A !important;color:#fff !important}.btn.primary:hover{background:#394857 !important}
+.vchart .col .b,.hrow .t>div,.bar>div{background:#6A7988}
+.appc{background:var(--surface) !important;color:var(--ink) !important}
+.month h2 .mhead{color:var(--ai) !important}
+.side nav button.active{background:rgba(255,255,255,.92);color:#1B2540}
+.hist>div::before{background:var(--surface)}
+[style*="background:#F"],[style*="background:#E"],[style*="background: #F"],[style*="background:#f"],[style*="background:#e"]{color:#1B2540}
+input::placeholder,textarea::placeholder{color:#7C849A}
+.content p.muted:not(.card *,.modal *,.sheet *,.tile *,.fsec *,.stat *,.login *,.empty *,.paper *,.side-card *,table *){background:rgba(26,32,43,.9);color:#BAC2D3 !important}
+}
+@media screen and (prefers-color-scheme:dark){
+html .side nav button.active,html input,select,textarea,html .btn,html .btn.warn,html .btn.ng,html .hist>div::before,html .inh{background:var(--surface);color:var(--ink)}
+html .due,html .ev{--ink:#1B2540;--ink-2:#4A5470;--muted:#6B7385;--line:#E1E5EC;--line-2:#CDD3DE;--surface:#FFFFFF;--sunken:#EEF1F5;color-scheme:light}
+html tr.row:hover td,html .btn.warn:hover,html .btn.ng:hover,html .csvprev tr.bad td,html .mx tr.dirty td,.mx tr.dirty td:first-child{--ink:#1B2540;--ink-2:#4A5470;--muted:#6B7385;--line:#E1E5EC;--line-2:#CDD3DE;--surface:#FFFFFF;--sunken:#EEF1F5;color-scheme:light;color:#1B2540}
+[style*="background:#F"],[style*="background:#E"],[style*="background: #F"],[style*="background:#f"],[style*="background:#e"],[style*="background:#fff"]{--ink:#1B2540;--ink-2:#4A5470;--muted:#6B7385;--line:#E1E5EC;--line-2:#CDD3DE;--surface:#FFFFFF;--sunken:#EEF1F5;color-scheme:light;color:#1B2540}
+.side nav button.active{background:rgba(255,255,255,.92) !important;color:#1B2540 !important}
+}
+@media print{body::before{display:none}html{background:#fff}}
 /* /theme-gradient */
 </style>
 

@@ -208,15 +208,51 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 
 .seal svg{width:64%;height:64%;display:block}.seal:has(svg){transform:none}
 
+
+
+
+
+
+
+
 /* theme-gradient */
-:root{--theme:#2F6889;--theme-soft:#C1D2DC;--theme-tint:#4E7F9B}
+html:root{--theme:#2F6889;--theme-soft:#C1D2DC;--theme-tint:#4E7F9B;--ai:#2F6889;--ai-2:#275570;--ai-soft:#E6EDF1}
 html{background:var(--theme-tint)}
-body{background:linear-gradient(180deg,#fff 0%,var(--theme-soft) 28%,var(--theme-tint) 100%) fixed;min-height:100vh}
+body{background:transparent;min-height:100vh}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,#fff 0%,var(--theme-soft) 28%,var(--theme-tint) 100%)}
 .side{background:linear-gradient(170deg,var(--band) 0%,#2F6889 60%,#6992AA 100%) !important}
+.side .me .r{color:rgba(255,255,255,.82) !important}
+.side .me button{color:#fff !important}
 .ptop{background:linear-gradient(120deg,var(--band) 0%,#2F6889 45%,#638EA6 100%) !important}
-.login .seal,.brand .seal{background:url(icon-192.png) center/cover no-repeat !important;border:none !important;border-radius:24% !important;transform:none !important;box-shadow:0 6px 16px rgba(0,0,0,.18)}
-.login .seal{box-shadow:0 12px 28px rgba(0,0,0,.22)}
+.login .seal,.brand .seal{background:url(icon-192.png) center/cover no-repeat !important;border:none !important;border-radius:24% !important;transform:none !important;box-shadow:0 6px 16px rgba(0,0,0,.18) !important}
+.login .seal{box-shadow:0 12px 28px rgba(0,0,0,.22) !important}
 .login .seal svg,.brand .seal svg{display:none}
+.content p.muted:not(.card *,.modal *,.sheet *,.tile *,.fsec *,.stat *,.login *,.empty *,.paper *,.side-card *,table *){display:block;width:fit-content;max-width:100%;background:rgba(255,255,255,.88);color:#4A5470 !important;padding:6px 12px !important;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.content p.muted.draft-hint{margin-left:auto !important}
+@media screen and (prefers-color-scheme:dark){
+html:root{color-scheme:dark;--paper:#10141C;--surface:#1A202B;--sunken:#141922;--ink:#E7EAF1;--ink-2:#BAC2D3;--muted:#949CB0;--line:#2B3342;--line-2:#3B4557;--ai-soft:#20313B;--shu-soft:#3A2224;--theme-soft:#18262E;--theme-tint:#1A394B}
+body::before{background:linear-gradient(180deg,#10141C 0%,var(--theme-soft) 35%,var(--theme-tint) 100%)}
+a{color:#638EA6}
+.btn,input,select,textarea,.tool,.rbox,.ckbig,.appc,.btn.ng,.btn.warn{background:var(--surface);color:var(--ink)}
+html:root{--ai:#638EA6;--ai-2:#82A5B8}
+.btn.primary{background:#2F6889 !important;border-color:#2F6889 !important;color:#fff !important}.btn.primary:hover{background:#275570 !important}
+.vchart .col .b,.hrow .t>div,.bar>div{background:#5986A1}
+.appc{background:var(--surface) !important;color:var(--ink) !important}
+.month h2 .mhead{color:var(--ai) !important}
+.side nav button.active{background:rgba(255,255,255,.92);color:#1B2540}
+.hist>div::before{background:var(--surface)}
+[style*="background:#F"],[style*="background:#E"],[style*="background: #F"],[style*="background:#f"],[style*="background:#e"]{color:#1B2540}
+input::placeholder,textarea::placeholder{color:#7C849A}
+.content p.muted:not(.card *,.modal *,.sheet *,.tile *,.fsec *,.stat *,.login *,.empty *,.paper *,.side-card *,table *){background:rgba(26,32,43,.9);color:#BAC2D3 !important}
+}
+@media screen and (prefers-color-scheme:dark){
+html .side nav button.active,html input,select,textarea,html .btn,html .btn.warn,html .btn.ng,html .hist>div::before,html .picker{background:var(--surface);color:var(--ink)}
+html .due,html .ev,html .chosen span{--ink:#1B2540;--ink-2:#4A5470;--muted:#6B7385;--line:#E1E5EC;--line-2:#CDD3DE;--surface:#FFFFFF;--sunken:#EEF1F5;color-scheme:light}
+html tr.row:hover td,html .btn.warn:hover,html .btn.ng:hover{--ink:#1B2540;--ink-2:#4A5470;--muted:#6B7385;--line:#E1E5EC;--line-2:#CDD3DE;--surface:#FFFFFF;--sunken:#EEF1F5;color-scheme:light;color:#1B2540}
+[style*="background:#F"],[style*="background:#E"],[style*="background: #F"],[style*="background:#f"],[style*="background:#e"],[style*="background:#fff"]{--ink:#1B2540;--ink-2:#4A5470;--muted:#6B7385;--line:#E1E5EC;--line-2:#CDD3DE;--surface:#FFFFFF;--sunken:#EEF1F5;color-scheme:light;color:#1B2540}
+.side nav button.active{background:rgba(255,255,255,.92) !important;color:#1B2540 !important}
+}
+@media print{body::before{display:none}html{background:#fff}}
 /* /theme-gradient */
 </style>
 
@@ -680,7 +716,7 @@ function listView(list, isSent) {
       <div><div class="t">${n.status === "pending" ? `<span class="tag2" style="margin:0 6px 0 0;background:#FDF3E1;color:#9A6200">承認待ち</span>` : n.status === "rejected" ? `<span class="tag2" style="margin:0 6px 0 0;background:var(--shu-soft);color:var(--shu)">差戻し</span>` : ""}${n.important ? `<span class="imp">重要</span>` : ""}${esc(n.title)}${n.files?.length ? `<span class="tag2">添付 ${n.files.length}</span>` : ""}${!isSent && n.all ? `<span class="tag2">全員あて</span>` : ""}</div>
         <div class="m">${isSent === "review" ? `${esc(n.fromName)} → ${toLabel(n)}　` : isSent && n.status !== "sent" ? `あて先：${toLabel(n)}　` : isSent ? `あて先：${toLabel(n)}　既読 ${n.all ? Object.keys(n.reads || {}).length : (n.to || []).filter(e => n.reads?.[e]).length}${n.all ? "" : "/" + (n.to || []).length}` : esc(n.fromName)}　${esc(n.body.replace(/\s+/g, " ").slice(0, 60))}</div></div>
       <div class="w">${when(n.createdAt)}</div></div>`).join("")}</div>`
-      : `<div class="empty">${isSent === "review" ? "承認待ちの通知はありません" : isSent ? "まだ送った通知はありません" : "通知はまだありません"}</div>`}</div>`;
+      : `<div class="empty">${isSent === "review" ? "承認待ちの通知はありません" : isSent ? "まだ送った通知はありません" : "通知はまだありません"}${isSent === true || (isSent && isSent !== "review") ? `<br><br><button class="btn primary" onclick="App.go('new')">新しい通知</button>` : ""}</div>`}</div>`;
 }
 function formView() {
   const f = S.form || (S.form = { title: "", body: "", to: [], all: false, important: false, mail: true, pq: "" });
