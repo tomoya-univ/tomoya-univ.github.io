@@ -210,6 +210,13 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 table.au td{vertical-align:top;font-size:13px}table.au .appchip{font-size:12px}
 
 .seal svg{width:64%;height:64%;display:block}.seal:has(svg){transform:none}
+/* theme-gradient */
+:root{--theme:#45586A;--theme-soft:#F2F3F5;--theme-tint:#DFE3E6}
+html{background:var(--theme-tint)}
+body{background:linear-gradient(180deg,#fff 0%,var(--theme-soft) 45%,var(--theme-tint) 100%) fixed;min-height:100vh}
+.side{background:linear-gradient(165deg,var(--band,#45586A) 0%,var(--band,#45586A) 35%,#546576 100%)}
+.ptop{background:linear-gradient(135deg,var(--band) 0%,var(--band) 40%,#45586A 100%)}
+/* /theme-gradient */
 </style>
 
 <style>

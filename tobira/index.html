@@ -236,6 +236,13 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .rwarn{background:#FFF4E0;color:#7A4B00;border-radius:10px;padding:8px 10px}
 @media (prefers-reduced-motion:reduce){.sw span,.sw span::after{transition:none}}
 .rmark.key{background:#1B1F24;font-size:18px}.rmark.key.back{background:#5A6270}
+/* theme-gradient */
+:root{--theme:#24304D;--theme-soft:#F0F1F3;--theme-tint:#DADCE1}
+html{background:var(--theme-tint)}
+body{background:linear-gradient(180deg,#fff 0%,var(--theme-soft) 45%,var(--theme-tint) 100%) fixed;min-height:100vh}
+.side{background:linear-gradient(165deg,var(--band,#24304D) 0%,var(--band,#24304D) 35%,#36415B 100%)}
+.ptop{background:linear-gradient(135deg,var(--band) 0%,var(--band) 40%,#24304D 100%)}
+/* /theme-gradient */
 </style>
 
 <style>

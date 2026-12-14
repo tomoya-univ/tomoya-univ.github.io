@@ -207,6 +207,13 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 @media(max-width:520px){.grid2{grid-template-columns:1fr}}
 
 .seal svg{width:64%;height:64%;display:block}.seal:has(svg){transform:none}
+/* theme-gradient */
+:root{--theme:#1F7A6B;--theme-soft:#EFF6F5;--theme-tint:#D9E8E6}
+html{background:var(--theme-tint)}
+body{background:linear-gradient(180deg,#fff 0%,var(--theme-soft) 45%,var(--theme-tint) 100%) fixed;min-height:100vh}
+.side{background:linear-gradient(165deg,var(--band,#1F7A6B) 0%,var(--band,#1F7A6B) 35%,#318577 100%)}
+.ptop{background:linear-gradient(135deg,var(--band) 0%,var(--band) 40%,#1F7A6B 100%)}
+/* /theme-gradient */
 </style>
 
 <style>
