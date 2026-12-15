@@ -470,7 +470,7 @@ body:has(.jm-load) .busy{display:none}
   var APP = (seg[seg.length - 1] === "index.html" ? seg[seg.length - 2] : seg[seg.length - 1]) || "";
   APP = APP.toLowerCase();
   var NAME = { ringi: "HANKO", tane: "TANE", utsusu: "UTSUSU", fumi: "FUMI", shirase: "SHIRASE", tsudoi: "TSUDOI", tsunagu: "TSUNAGU", shiori: "SHIORI", soroban: "SOROBAN", kagi: "KAGI", tobira: "TOBIRA" }[APP] || APP.toUpperCase();
-  var REPORT_TO = "__REPORT_TO__";               // 不具合報告の宛先（ビルド時に差し込む。未設定なら宛先なしでメールを開く）
+  var REPORT_TO = "30l0044@ngu.ac.jp";               // 不具合報告の宛先（ビルド時に差し込む。未設定なら宛先なしでメールを開く）
   if (/^__/.test(REPORT_TO)) REPORT_TO = "";
   var PUBLIC = /[?&](s|p|ci)=/.test(location.search);   // 外部の方の画面（署名・回答・受付）
   var LS = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
@@ -488,7 +488,8 @@ body:has(.jm-load) .busy{display:none}
     ".ux-saved.on{opacity:1}" +
     ".ux-rep{all:unset;cursor:pointer;font-size:12px;text-decoration:underline;text-underline-offset:3px;opacity:.85;margin-top:6px;display:inline-block}" +
     ".side .me .ux-rep{display:block;margin-top:8px}" +
-    ".ux-rep3{display:none;margin:22px auto 0;width:fit-content;text-align:center;background:rgba(255,255,255,.9);color:#4A5470;padding:6px 14px;border-radius:999px;opacity:1}" +
+    ".ux-foot{display:none;justify-content:center;gap:8px;margin-top:22px}@media (max-width:860px){.ux-foot{display:flex}}" +
+    ".ux-rep3{display:none;margin:0;width:fit-content;text-align:center;background:rgba(255,255,255,.9);color:#4A5470;padding:6px 14px;border-radius:999px;opacity:1}" +
     "@media (prefers-color-scheme:dark){.ux-rep3{background:rgba(26,32,43,.9);color:#BAC2D3}}" +
     "@media (max-width:860px){.topbar{flex-wrap:wrap;row-gap:10px}.topbar h1{white-space:nowrap;flex:1 1 100%}.topbar .inline{flex:1 1 100%;justify-content:flex-start !important}}" +
     "@media (max-width:860px){.ux-rep3{display:block}}" +
@@ -652,16 +653,87 @@ body:has(.jm-load) .busy{display:none}
     }
   }
 
+
+  // ---------- 6. 表示の設定（文字の大きさ・一覧の表示）… すべてのアプリで共通 ----------
+  var FONT = { s: 0.92, m: 1, l: 1.12, xl: 1.25 }, FONTN = { s: "小", m: "標準", l: "大", xl: "特大" };
+  function applyView() {
+    var f = LS.get("ux_font") || "m"; document.documentElement.style.zoom = FONT[f] || 1;
+    document.documentElement.classList.toggle("ux-list", LS.get("ux_list") === "list");
+  }
+  applyView();
+  window.addEventListener("storage", function (e) { if (e.key === "ux_font" || e.key === "ux_list") applyView(); });
+  function viewMenu() {
+    var ov = document.createElement("div"); ov.className = "ux-ov";
+    var seg = function (name, opts, cur) { return "<div class=\"ux-seg\" role=\"radiogroup\" aria-label=\"" + name + "\">" + opts.map(function (o) { return "<button type=\"button\" role=\"radio\" aria-checked=\"" + (o[0] === cur) + "\" data-v=\"" + o[0] + "\">" + o[1] + "</button>"; }).join("") + "</div>"; };
+    var draw = function () {
+      ov.innerHTML = "<div class=\"ux-box\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"ux-vt\"><h2 id=\"ux-vt\">表示の設定</h2><p>この端末の、すべての自治会アプリに反映されます。</p>" +
+        "<div class=\"ux-vrow\"><b>文字の大きさ</b>" + seg("文字の大きさ", [["s", "小"], ["m", "標準"], ["l", "大"], ["xl", "特大"]], LS.get("ux_font") || "m").replace("ux-seg", "ux-seg f") + "</div>" +
+        "<div class=\"ux-vrow\"><b>一覧の表示</b>" + seg("一覧の表示", [["card", "ゆったり"], ["list", "詰めて表示"]], LS.get("ux_list") === "list" ? "list" : "card").replace("ux-seg", "ux-seg l") + "</div>" +
+        "<p style=\"font-size:12.5px;margin-top:12px\">「詰めて表示」にすると、表の行の間隔が狭くなり、カードで並ぶ一覧（予定・アプリなど）が1行ずつのリストになります。</p>" +
+        "<div class=\"ux-acts\"><button type=\"button\" class=\"p\" data-x>閉じる</button></div></div>";
+      ov.querySelectorAll(".ux-seg.f button").forEach(function (b) { b.onclick = function () { LS.set("ux_font", b.dataset.v); applyView(); draw(); }; });
+      ov.querySelectorAll(".ux-seg.l button").forEach(function (b) { b.onclick = function () { LS.set("ux_list", b.dataset.v); applyView(); draw(); }; });
+      ov.querySelector("[data-x]").onclick = close;
+    };
+    var close = function () { ov.remove(); document.removeEventListener("keydown", k); };
+    var k = function (e) { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", k); ov.addEventListener("click", function (e) { if (e.target === ov) close(); });
+    draw(); document.body.appendChild(ov); setTimeout(function () { var b = ov.querySelector("[aria-checked=true]"); if (b) b.focus(); }, 0);
+  }
+  window.UXView = viewMenu;
+  st.textContent += ".ux-vrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line,#E1E5EC);flex-wrap:wrap}.ux-vrow b{font-size:14px}" +
+    ".ux-seg{display:inline-flex;border:1px solid var(--line-2,#CDD3DE);border-radius:10px;overflow:hidden}.ux-seg button{all:unset;cursor:pointer;padding:7px 14px;font-size:13.5px;color:var(--ink-2,#4A5470)}" +
+    ".ux-seg button+button{border-left:1px solid var(--line-2,#CDD3DE)}.ux-seg button[aria-checked=true]{background:var(--ai,#2F4F9A);color:#fff;font-weight:700}.ux-seg button:focus-visible{outline:2px solid var(--ai,#2F4F9A);outline-offset:-2px}" +
+    /* 詰めて表示 */
+    ".ux-list table td,.ux-list table th{padding-top:6px !important;padding-bottom:6px !important}.ux-list .card{padding-top:14px;padding-bottom:14px}" +
+    ".ux-list .evs{grid-template-columns:1fr !important;gap:6px !important}.ux-list .ev{flex-direction:row !important;align-items:center;flex-wrap:wrap;gap:4px 14px !important;padding:10px 16px !important}.ux-list .ev .f{margin:0 0 0 auto !important;padding:0 !important}" +
+    ".ux-list .apps{grid-template-columns:1fr !important;gap:8px !important}.ux-list .appc{padding:12px 16px !important}.ux-list .appc .tx{display:none}.ux-list .appc .ft{margin-top:6px !important;padding-top:6px !important}" +
+    ".ux-list .plist>*{padding-top:8px !important;padding-bottom:8px !important}" +
+    /* キーボードの案内 */
+    ".ux-keys{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:10px 0;font-size:13.5px;align-items:center}.ux-keys kbd{font:600 12.5px ui-monospace,Menlo,Consolas,monospace;padding:3px 8px;border:1px solid var(--line-2,#CDD3DE);border-bottom-width:2px;border-radius:6px;background:var(--sunken,#EEF1F5);color:var(--ink,#1B2540);justify-self:start}";
+
+  // ---------- 7. キーボード操作 ----------
+  function typing(e) { var t = e.target; return t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)); }
+  function vis(el) { return el && el.offsetParent !== null && !el.disabled; }
+  function navBtns() { return Array.prototype.filter.call(document.querySelectorAll(".side nav button, .side nav a"), vis).filter(function (b) { return !/を開く$/.test(b.textContent.trim()); }); }
+  function findBtn(re, scope) { return Array.prototype.find.call(document.querySelectorAll(scope || "main button, main a.btn, .topbar button, .topbar a.btn, .side nav button"), function (b) { return vis(b) && re.test(b.textContent.replace(/\s+/g, "")); }); }
+  function keyHelp() {
+    var ov = document.createElement("div"); ov.className = "ux-ov";
+    var n = navBtns().slice(0, 9).map(function (b, i) { return "<kbd>" + (i + 1) + "</kbd><span>" + esc(b.textContent.replace(/\d+$/, "").trim()) + "</span>"; }).join("");
+    ov.innerHTML = "<div class=\"ux-box\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"ux-kt\"><h2 id=\"ux-kt\">キーボードで操作する</h2><p>文字を入力していないときに使えます。</p><div class=\"ux-keys\">" +
+      "<kbd>/</kbd><span>探す（検索欄へ移動）</span><kbd>N</kbd><span>新しく作る</span><kbd>R</kbd><span>最新にする</span><kbd>P</kbd><span>ポータル（TOBIRA）へ</span><kbd>T</kbd><span>表示の設定（文字の大きさなど）</span><kbd>Esc</kbd><span>閉じる・やめる</span><kbd>?</kbd><span>この案内</span>" + n +
+      "</div><div class=\"ux-acts\"><button type=\"button\" class=\"p\" data-x>閉じる</button></div></div>";
+    var close = function () { ov.remove(); document.removeEventListener("keydown", k); };
+    var k = function (e) { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", k); ov.addEventListener("click", function (e) { if (e.target === ov) close(); });
+    ov.querySelector("[data-x]").onclick = close; document.body.appendChild(ov); ov.querySelector("[data-x]").focus();
+  }
+  document.addEventListener("keydown", function (e) {
+    if (PUBLIC || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
+    if (document.querySelector(".ux-ov, #modal, .modal, .rov, [role=dialog]:not([hidden])")) return;
+    var k = e.key, go = function (el) { if (el) { e.preventDefault(); el.click(); } };
+    if (k === "/") {
+      var q = Array.prototype.find.call(document.querySelectorAll("input[type=search], input#xq, input[placeholder*='探す'], input[placeholder*='キーワード'], input[placeholder*='検索']"), vis);
+      if (q) { e.preventDefault(); q.focus(); q.select && q.select(); }
+    } else if (k === "?") { e.preventDefault(); keyHelp(); }
+    else if (k === "n" || k === "N") go(findBtn(/^(新規作成|新規申請|新しい|新しく作る)/, ".side nav button") || findBtn(/^[＋+]?(.+を作成|.+を書く|記録する|.+を登録|.+を追加|新規申請する|新しい.+)$/));
+    else if (k === "r" || k === "R") go(findBtn(/^最新にする$/));
+    else if (k === "p" || k === "P") { if (APP !== "tobira") { e.preventDefault(); location.href = "../tobira/"; } }
+    else if (k === "t" || k === "T") { e.preventDefault(); viewMenu(); }
+    else if (/^[1-9]$/.test(k)) go(navBtns()[Number(k) - 1]);
+  });
+
   // ---------- 画面が描き直されるたびに ----------
   function addReportLink() {
     if (PUBLIC) return;
     var me = document.querySelector(".side .me");
-    if (me && !me.querySelector(".ux-rep")) { var b = document.createElement("button"); b.className = "ux-rep"; b.type = "button"; b.textContent = "不具合を報告"; b.onclick = report; me.appendChild(b); }
+    if (me && !me.querySelector(".ux-vset")) { var v = document.createElement("button"); v.className = "ux-rep ux-vset"; v.type = "button"; v.textContent = "表示の設定"; v.onclick = viewMenu; me.appendChild(v); }
+    if (me && !me.querySelector(".ux-brep")) { var b = document.createElement("button"); b.className = "ux-rep ux-brep"; b.type = "button"; b.textContent = "不具合を報告"; b.onclick = report; me.appendChild(b); }
     var mn = document.querySelector(".content main");
-    if (mn && !mn.querySelector(":scope > .ux-rep3")) { var c = document.createElement("button"); c.className = "ux-rep ux-rep3"; c.type = "button"; c.textContent = "うまく動かないときは：不具合を報告"; c.onclick = report; mn.appendChild(c); }
+    if (mn && !mn.querySelector(":scope > .ux-foot")) { var c = document.createElement("div"); c.className = "ux-foot"; c.innerHTML = "<button type=\"button\" class=\"ux-rep ux-rep3\">表示の設定</button><button type=\"button\" class=\"ux-rep ux-rep3\">不具合を報告</button>"; c.children[0].onclick = viewMenu; c.children[1].onclick = report; mn.appendChild(c); }
     if (APP === "tobira") {
       var p = document.querySelector(".pmain > p.muted");
-      if (p && !p.querySelector(".ux-rep")) { var d = document.createElement("button"); d.className = "ux-rep"; d.type = "button"; d.style.display = "block"; d.textContent = "うまく動かないときは：不具合を報告"; d.onclick = report; p.appendChild(d); }
+      if (p && !p.querySelector(".ux-rep")) { var d = document.createElement("span"); d.style.cssText = "display:flex;gap:14px;flex-wrap:wrap;margin-top:6px"; d.innerHTML = "<button type=\"button\" class=\"ux-rep\">表示の設定（文字の大きさなど）</button><button type=\"button\" class=\"ux-rep\">うまく動かないときは：不具合を報告</button><button type=\"button\" class=\"ux-rep\">キーボードで操作する（?）</button>"; d.children[0].onclick = viewMenu; d.children[1].onclick = report; d.children[2].onclick = keyHelp; p.appendChild(d); }
     }
   }
   // エラーが出た直後のお知らせ（トースト）に「報告する」を付ける

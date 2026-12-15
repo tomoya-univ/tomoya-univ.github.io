@@ -272,6 +272,21 @@ html tr.row:hover td,html .btn.warn:hover,html .btn.ng:hover,html .csvprev tr.ba
 .ystep input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--ai)}
 .ystep b{display:block;font-size:14.5px;font-weight:600}.ystep small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px;line-height:1.6}
 .ystep.done b{text-decoration:line-through;color:var(--muted)}
+.ustats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:16px}
+.ustats .card{margin:0}.ustats .k{font-size:12.5px;color:var(--muted)}.ustats .v{font-size:30px;font-weight:700;letter-spacing:-.01em;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.ustats .v small{font-size:14px;font-weight:600;margin-left:3px;color:var(--ink-2)}.ustats .v.sm{font-size:22px}.ustats .s{font-size:12.5px;color:var(--muted)}
+.uchart{position:relative;display:flex;align-items:flex-end;gap:10px;height:200px;padding:18px 4px 0;border-bottom:1px solid var(--line-2)}
+.ucol{flex:1;display:flex;flex-direction:column;align-items:center;height:100%;outline:none;cursor:default}
+.ubar{flex:1;width:100%;max-width:44px;display:flex;align-items:flex-end}
+.ubar i{display:block;width:100%;min-height:2px;background:var(--ai);border-radius:4px 4px 0 0;transition:opacity .15s}
+.ucol span{font-size:12px;color:var(--muted);padding:6px 0 4px}
+.uchart:hover .ubar i{opacity:.55}.ucol:hover .ubar i,.ucol:focus .ubar i{opacity:1}
+.ucol:focus-visible span{outline:2px solid var(--ai);border-radius:4px}
+.utip{position:absolute;top:-6px;transform:translateX(-50%);background:var(--ink);color:var(--surface);font-size:12px;padding:4px 9px;border-radius:6px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s}
+.utip.on{opacity:1}
+.utab{width:100%;border-collapse:collapse;font-size:13.5px}.utab th,.utab td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+.utab th{font-size:12px;color:var(--muted);font-weight:600}.utab .num{text-align:right;font-variant-numeric:tabular-nums}.utab td.z{color:var(--muted)}
+.utab tr.sum td{font-weight:700;border-bottom:0}
 </style>
 
 <style>
@@ -456,7 +471,7 @@ body:has(.jm-load) .busy{display:none}
   var APP = (seg[seg.length - 1] === "index.html" ? seg[seg.length - 2] : seg[seg.length - 1]) || "";
   APP = APP.toLowerCase();
   var NAME = { ringi: "HANKO", tane: "TANE", utsusu: "UTSUSU", fumi: "FUMI", shirase: "SHIRASE", tsudoi: "TSUDOI", tsunagu: "TSUNAGU", shiori: "SHIORI", soroban: "SOROBAN", kagi: "KAGI", tobira: "TOBIRA" }[APP] || APP.toUpperCase();
-  var REPORT_TO = "__REPORT_TO__";               // 不具合報告の宛先（ビルド時に差し込む。未設定なら宛先なしでメールを開く）
+  var REPORT_TO = "30l0044@ngu.ac.jp";               // 不具合報告の宛先（ビルド時に差し込む。未設定なら宛先なしでメールを開く）
   if (/^__/.test(REPORT_TO)) REPORT_TO = "";
   var PUBLIC = /[?&](s|p|ci)=/.test(location.search);   // 外部の方の画面（署名・回答・受付）
   var LS = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
@@ -474,7 +489,8 @@ body:has(.jm-load) .busy{display:none}
     ".ux-saved.on{opacity:1}" +
     ".ux-rep{all:unset;cursor:pointer;font-size:12px;text-decoration:underline;text-underline-offset:3px;opacity:.85;margin-top:6px;display:inline-block}" +
     ".side .me .ux-rep{display:block;margin-top:8px}" +
-    ".ux-rep3{display:none;margin:22px auto 0;width:fit-content;text-align:center;background:rgba(255,255,255,.9);color:#4A5470;padding:6px 14px;border-radius:999px;opacity:1}" +
+    ".ux-foot{display:none;justify-content:center;gap:8px;margin-top:22px}@media (max-width:860px){.ux-foot{display:flex}}" +
+    ".ux-rep3{display:none;margin:0;width:fit-content;text-align:center;background:rgba(255,255,255,.9);color:#4A5470;padding:6px 14px;border-radius:999px;opacity:1}" +
     "@media (prefers-color-scheme:dark){.ux-rep3{background:rgba(26,32,43,.9);color:#BAC2D3}}" +
     "@media (max-width:860px){.topbar{flex-wrap:wrap;row-gap:10px}.topbar h1{white-space:nowrap;flex:1 1 100%}.topbar .inline{flex:1 1 100%;justify-content:flex-start !important}}" +
     "@media (max-width:860px){.ux-rep3{display:block}}" +
@@ -638,16 +654,87 @@ body:has(.jm-load) .busy{display:none}
     }
   }
 
+
+  // ---------- 6. 表示の設定（文字の大きさ・一覧の表示）… すべてのアプリで共通 ----------
+  var FONT = { s: 0.92, m: 1, l: 1.12, xl: 1.25 }, FONTN = { s: "小", m: "標準", l: "大", xl: "特大" };
+  function applyView() {
+    var f = LS.get("ux_font") || "m"; document.documentElement.style.zoom = FONT[f] || 1;
+    document.documentElement.classList.toggle("ux-list", LS.get("ux_list") === "list");
+  }
+  applyView();
+  window.addEventListener("storage", function (e) { if (e.key === "ux_font" || e.key === "ux_list") applyView(); });
+  function viewMenu() {
+    var ov = document.createElement("div"); ov.className = "ux-ov";
+    var seg = function (name, opts, cur) { return "<div class=\"ux-seg\" role=\"radiogroup\" aria-label=\"" + name + "\">" + opts.map(function (o) { return "<button type=\"button\" role=\"radio\" aria-checked=\"" + (o[0] === cur) + "\" data-v=\"" + o[0] + "\">" + o[1] + "</button>"; }).join("") + "</div>"; };
+    var draw = function () {
+      ov.innerHTML = "<div class=\"ux-box\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"ux-vt\"><h2 id=\"ux-vt\">表示の設定</h2><p>この端末の、すべての自治会アプリに反映されます。</p>" +
+        "<div class=\"ux-vrow\"><b>文字の大きさ</b>" + seg("文字の大きさ", [["s", "小"], ["m", "標準"], ["l", "大"], ["xl", "特大"]], LS.get("ux_font") || "m").replace("ux-seg", "ux-seg f") + "</div>" +
+        "<div class=\"ux-vrow\"><b>一覧の表示</b>" + seg("一覧の表示", [["card", "ゆったり"], ["list", "詰めて表示"]], LS.get("ux_list") === "list" ? "list" : "card").replace("ux-seg", "ux-seg l") + "</div>" +
+        "<p style=\"font-size:12.5px;margin-top:12px\">「詰めて表示」にすると、表の行の間隔が狭くなり、カードで並ぶ一覧（予定・アプリなど）が1行ずつのリストになります。</p>" +
+        "<div class=\"ux-acts\"><button type=\"button\" class=\"p\" data-x>閉じる</button></div></div>";
+      ov.querySelectorAll(".ux-seg.f button").forEach(function (b) { b.onclick = function () { LS.set("ux_font", b.dataset.v); applyView(); draw(); }; });
+      ov.querySelectorAll(".ux-seg.l button").forEach(function (b) { b.onclick = function () { LS.set("ux_list", b.dataset.v); applyView(); draw(); }; });
+      ov.querySelector("[data-x]").onclick = close;
+    };
+    var close = function () { ov.remove(); document.removeEventListener("keydown", k); };
+    var k = function (e) { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", k); ov.addEventListener("click", function (e) { if (e.target === ov) close(); });
+    draw(); document.body.appendChild(ov); setTimeout(function () { var b = ov.querySelector("[aria-checked=true]"); if (b) b.focus(); }, 0);
+  }
+  window.UXView = viewMenu;
+  st.textContent += ".ux-vrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line,#E1E5EC);flex-wrap:wrap}.ux-vrow b{font-size:14px}" +
+    ".ux-seg{display:inline-flex;border:1px solid var(--line-2,#CDD3DE);border-radius:10px;overflow:hidden}.ux-seg button{all:unset;cursor:pointer;padding:7px 14px;font-size:13.5px;color:var(--ink-2,#4A5470)}" +
+    ".ux-seg button+button{border-left:1px solid var(--line-2,#CDD3DE)}.ux-seg button[aria-checked=true]{background:var(--ai,#2F4F9A);color:#fff;font-weight:700}.ux-seg button:focus-visible{outline:2px solid var(--ai,#2F4F9A);outline-offset:-2px}" +
+    /* 詰めて表示 */
+    ".ux-list table td,.ux-list table th{padding-top:6px !important;padding-bottom:6px !important}.ux-list .card{padding-top:14px;padding-bottom:14px}" +
+    ".ux-list .evs{grid-template-columns:1fr !important;gap:6px !important}.ux-list .ev{flex-direction:row !important;align-items:center;flex-wrap:wrap;gap:4px 14px !important;padding:10px 16px !important}.ux-list .ev .f{margin:0 0 0 auto !important;padding:0 !important}" +
+    ".ux-list .apps{grid-template-columns:1fr !important;gap:8px !important}.ux-list .appc{padding:12px 16px !important}.ux-list .appc .tx{display:none}.ux-list .appc .ft{margin-top:6px !important;padding-top:6px !important}" +
+    ".ux-list .plist>*{padding-top:8px !important;padding-bottom:8px !important}" +
+    /* キーボードの案内 */
+    ".ux-keys{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:10px 0;font-size:13.5px;align-items:center}.ux-keys kbd{font:600 12.5px ui-monospace,Menlo,Consolas,monospace;padding:3px 8px;border:1px solid var(--line-2,#CDD3DE);border-bottom-width:2px;border-radius:6px;background:var(--sunken,#EEF1F5);color:var(--ink,#1B2540);justify-self:start}";
+
+  // ---------- 7. キーボード操作 ----------
+  function typing(e) { var t = e.target; return t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)); }
+  function vis(el) { return el && el.offsetParent !== null && !el.disabled; }
+  function navBtns() { return Array.prototype.filter.call(document.querySelectorAll(".side nav button, .side nav a"), vis).filter(function (b) { return !/を開く$/.test(b.textContent.trim()); }); }
+  function findBtn(re, scope) { return Array.prototype.find.call(document.querySelectorAll(scope || "main button, main a.btn, .topbar button, .topbar a.btn, .side nav button"), function (b) { return vis(b) && re.test(b.textContent.replace(/\s+/g, "")); }); }
+  function keyHelp() {
+    var ov = document.createElement("div"); ov.className = "ux-ov";
+    var n = navBtns().slice(0, 9).map(function (b, i) { return "<kbd>" + (i + 1) + "</kbd><span>" + esc(b.textContent.replace(/\d+$/, "").trim()) + "</span>"; }).join("");
+    ov.innerHTML = "<div class=\"ux-box\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"ux-kt\"><h2 id=\"ux-kt\">キーボードで操作する</h2><p>文字を入力していないときに使えます。</p><div class=\"ux-keys\">" +
+      "<kbd>/</kbd><span>探す（検索欄へ移動）</span><kbd>N</kbd><span>新しく作る</span><kbd>R</kbd><span>最新にする</span><kbd>P</kbd><span>ポータル（TOBIRA）へ</span><kbd>T</kbd><span>表示の設定（文字の大きさなど）</span><kbd>Esc</kbd><span>閉じる・やめる</span><kbd>?</kbd><span>この案内</span>" + n +
+      "</div><div class=\"ux-acts\"><button type=\"button\" class=\"p\" data-x>閉じる</button></div></div>";
+    var close = function () { ov.remove(); document.removeEventListener("keydown", k); };
+    var k = function (e) { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", k); ov.addEventListener("click", function (e) { if (e.target === ov) close(); });
+    ov.querySelector("[data-x]").onclick = close; document.body.appendChild(ov); ov.querySelector("[data-x]").focus();
+  }
+  document.addEventListener("keydown", function (e) {
+    if (PUBLIC || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
+    if (document.querySelector(".ux-ov, #modal, .modal, .rov, [role=dialog]:not([hidden])")) return;
+    var k = e.key, go = function (el) { if (el) { e.preventDefault(); el.click(); } };
+    if (k === "/") {
+      var q = Array.prototype.find.call(document.querySelectorAll("input[type=search], input#xq, input[placeholder*='探す'], input[placeholder*='キーワード'], input[placeholder*='検索']"), vis);
+      if (q) { e.preventDefault(); q.focus(); q.select && q.select(); }
+    } else if (k === "?") { e.preventDefault(); keyHelp(); }
+    else if (k === "n" || k === "N") go(findBtn(/^(新規作成|新規申請|新しい|新しく作る)/, ".side nav button") || findBtn(/^[＋+]?(.+を作成|.+を書く|記録する|.+を登録|.+を追加|新規申請する|新しい.+)$/));
+    else if (k === "r" || k === "R") go(findBtn(/^最新にする$/));
+    else if (k === "p" || k === "P") { if (APP !== "tobira") { e.preventDefault(); location.href = "../tobira/"; } }
+    else if (k === "t" || k === "T") { e.preventDefault(); viewMenu(); }
+    else if (/^[1-9]$/.test(k)) go(navBtns()[Number(k) - 1]);
+  });
+
   // ---------- 画面が描き直されるたびに ----------
   function addReportLink() {
     if (PUBLIC) return;
     var me = document.querySelector(".side .me");
-    if (me && !me.querySelector(".ux-rep")) { var b = document.createElement("button"); b.className = "ux-rep"; b.type = "button"; b.textContent = "不具合を報告"; b.onclick = report; me.appendChild(b); }
+    if (me && !me.querySelector(".ux-vset")) { var v = document.createElement("button"); v.className = "ux-rep ux-vset"; v.type = "button"; v.textContent = "表示の設定"; v.onclick = viewMenu; me.appendChild(v); }
+    if (me && !me.querySelector(".ux-brep")) { var b = document.createElement("button"); b.className = "ux-rep ux-brep"; b.type = "button"; b.textContent = "不具合を報告"; b.onclick = report; me.appendChild(b); }
     var mn = document.querySelector(".content main");
-    if (mn && !mn.querySelector(":scope > .ux-rep3")) { var c = document.createElement("button"); c.className = "ux-rep ux-rep3"; c.type = "button"; c.textContent = "うまく動かないときは：不具合を報告"; c.onclick = report; mn.appendChild(c); }
+    if (mn && !mn.querySelector(":scope > .ux-foot")) { var c = document.createElement("div"); c.className = "ux-foot"; c.innerHTML = "<button type=\"button\" class=\"ux-rep ux-rep3\">表示の設定</button><button type=\"button\" class=\"ux-rep ux-rep3\">不具合を報告</button>"; c.children[0].onclick = viewMenu; c.children[1].onclick = report; mn.appendChild(c); }
     if (APP === "tobira") {
       var p = document.querySelector(".pmain > p.muted");
-      if (p && !p.querySelector(".ux-rep")) { var d = document.createElement("button"); d.className = "ux-rep"; d.type = "button"; d.style.display = "block"; d.textContent = "うまく動かないときは：不具合を報告"; d.onclick = report; p.appendChild(d); }
+      if (p && !p.querySelector(".ux-rep")) { var d = document.createElement("span"); d.style.cssText = "display:flex;gap:14px;flex-wrap:wrap;margin-top:6px"; d.innerHTML = "<button type=\"button\" class=\"ux-rep\">表示の設定（文字の大きさなど）</button><button type=\"button\" class=\"ux-rep\">うまく動かないときは：不具合を報告</button><button type=\"button\" class=\"ux-rep\">キーボードで操作する（?）</button>"; d.children[0].onclick = viewMenu; d.children[1].onclick = report; d.children[2].onclick = keyHelp; p.appendChild(d); }
     }
   }
   // エラーが出た直後のお知らせ（トースト）に「報告する」を付ける
@@ -926,13 +1013,14 @@ const roleSelect = (a, p) => {
 function render() {
   if (S.view === "audit") return renderAudit();
   if (S.view === "year") return renderYear();
+  if (S.view === "usage") return renderUsage();
   const list = people();
   const head = APPS.map(a => `<th><span class="appchip"><i style="background:${a.color}"></i><b>${a.name}</b></span><div class="sub">${a.sub}</div></th>`).join("");
   const status = APPS.map(a => S.err[a.key] ? `<div class="st ng">${a.name}：読み込めませんでした（${esc(S.err[a.key])}）</div>`
     : !isAdminIn(a.key) ? `<div class="st ng">${a.name}：管理者ではないため変更できません</div>` : "").join("");
   $app.innerHTML = `<div class="shell"><aside class="side">
       <div class="brand"><span class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="12" r="4.5" fill="currentColor" fill-opacity=".14"/><circle cx="7.5" cy="12" r="1.5"/><path d="M12 12h9.5"/><path d="M17.5 12v3.2M20.5 12v2.4"/></svg></span><div><b>KAGI</b><small>権限管理</small></div></div>
-      <nav><button class="active">メンバーと役職</button><button onclick="App.view('audit')">操作記録</button><button onclick="App.view('year')">年度の切り替え</button>${APPS.map(a => `<button onclick="window.open('${a.url}','_blank')">${a.name} を開く</button>`).join("")}</nav>
+      <nav><button class="active">メンバーと役職</button><button onclick="App.view('audit')">操作記録</button><button onclick="App.view('year')">年度の切り替え</button><button onclick="App.view('usage')">利用状況</button>${APPS.map(a => `<button onclick="window.open('${a.url}','_blank')">${a.name} を開く</button>`).join("")}</nav>
       <div class="me"><div class="n">${esc(S.me.name || S.me.email)}</div><div class="r">管理者</div><button onclick="App.logout()">ログアウト</button></div>
     </aside><div class="content">
       <div class="topbar"><h1>メンバーと役職</h1><div class="inline"><a class="btn sm" href="../tobira/">ポータル</a><button class="btn sm" onclick="App.reload()">最新にする</button><button class="btn sm only-sm" onclick="App.logout()">ログアウト</button></div></div>
@@ -1011,7 +1099,7 @@ function auCsv() {
 function renderAudit() {
   $app.innerHTML = `<div class="shell"><aside class="side">
       <div class="brand"><span class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="12" r="4.5" fill="currentColor" fill-opacity=".14"/><circle cx="7.5" cy="12" r="1.5"/><path d="M12 12h9.5"/><path d="M17.5 12v3.2M20.5 12v2.4"/></svg></span><div><b>KAGI</b><small>権限管理</small></div></div>
-      <nav><button onclick="App.view('')">メンバーと役職</button><button class="active">操作記録</button><button onclick="App.view('year')">年度の切り替え</button>${APPS.map(a => `<button onclick="window.open('${a.url}','_blank')">${a.name} を開く</button>`).join("")}</nav>
+      <nav><button onclick="App.view('')">メンバーと役職</button><button class="active">操作記録</button><button onclick="App.view('year')">年度の切り替え</button><button onclick="App.view('usage')">利用状況</button>${APPS.map(a => `<button onclick="window.open('${a.url}','_blank')">${a.name} を開く</button>`).join("")}</nav>
       <div class="me"><div class="n">${esc(S.me.name || S.me.email)}</div><div class="r">管理者</div><button onclick="App.logout()">ログアウト</button></div>
     </aside><div class="content">
       <div class="topbar"><h1>操作記録</h1><div class="inline"><a class="btn sm" href="../tobira/">ポータル</a><button class="btn sm" onclick="App.view('')">メンバーと役職へ</button></div></div>
@@ -1056,7 +1144,7 @@ function renderYear() {
   const y = S.yearSel || fy();
   const brand = `<div class="brand"><span class="seal">${KAGI_SEAL}</span><div><b>KAGI</b><small>権限管理</small></div></div>`;
   $app.innerHTML = `<div class="shell"><aside class="side">${brand}
-      <nav><button onclick="App.view('')">メンバーと役職</button><button onclick="App.view('audit')">操作記録</button><button class="active">年度の切り替え</button>${APPS.map(a => `<button onclick="window.open('${a.url}','_blank')">${a.name} を開く</button>`).join("")}</nav>
+      <nav><button onclick="App.view('')">メンバーと役職</button><button onclick="App.view('audit')">操作記録</button><button class="active">年度の切り替え</button><button onclick="App.view('usage')">利用状況</button>${APPS.map(a => `<button onclick="window.open('${a.url}','_blank')">${a.name} を開く</button>`).join("")}</nav>
       <div class="me"><div class="n">${esc(S.me.name || S.me.email)}</div><div class="r">管理者</div><button onclick="App.logout()">ログアウト</button></div>
     </aside><div class="content">
       <div class="topbar"><h1>年度の切り替え</h1><div class="inline"><a class="btn sm" href="../tobira/">ポータル</a><select class="btn sm" style="width:auto" onchange="App.yearSel(this.value)">${[fy() + 1, fy(), fy() - 1].map(v => `<option value="${v}" ${v === y ? "selected" : ""}>${v}年度</option>`).join("")}</select></div></div>
@@ -1068,6 +1156,66 @@ function renderYear() {
         const link = u.startsWith("view:") ? `<button class="btn sm" onclick="App.view('${u.slice(5)}')">開く</button>` : `<a class="btn sm" href="${esc(u)}" target="_blank" rel="noopener">開く ↗</a>`;
         return `<div class="ystep ${st[i] ? "done" : ""}"><label><input type="checkbox" ${st[i] ? "checked" : ""} onchange="App.yearCheck(${i},this.checked)"><span><b>${esc(t)}</b><small>${esc(d)}</small></span></label>${link}</div>`; }).join("")}</div>`).join("")}
       </main></div></div>`;
+}
+
+// ---------- 利用状況（各アプリの操作記録を月ごとに数える） ----------
+// 記録されるのは「書き込んだ操作」（申請・承認・保存・削除など）だけで、見ただけの操作は数えない
+const US = { rows: null, err: {}, months: 6, loading: false };
+const ymKey = t => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+const ymLabel = k => Number(k.slice(5)) + "月";
+async function usLoad() {
+  const apps = APPS.filter(a => isAdminIn(a.key));
+  const from = new Date(); from.setDate(1); from.setHours(0, 0, 0, 0); from.setMonth(from.getMonth() - (US.months - 1));
+  US.loading = true; US.err = {}; render();
+  try {
+    const res = await Promise.all(apps.map(a => call(a, "auditSearch", { from: from.getTime(), limit: 1000 })
+      .then(d => ({ a, rows: d.rows, full: d.rows.length >= 1000 })).catch(e => { US.err[a.key] = e.message; return { a, rows: [] }; })));
+    US.rows = res; US.from = from.getTime();
+  } finally { US.loading = false; }
+  render();
+}
+function usageView() {
+  if (!US.rows) { if (!US.loading) usLoad(); return `<div class="card"><div class="muted">読み込み中…</div></div>`; }
+  const months = []; { const d = new Date(US.from); for (let i = 0; i < US.months; i++) { months.push(ymKey(d)); d.setMonth(d.getMonth() + 1); } }
+  const cur = months[months.length - 1], prev = months[months.length - 2];
+  const tot = {}, byApp = {}, people = {}, peopleM = {};
+  months.forEach(m => { tot[m] = 0; peopleM[m] = new Set(); });
+  US.rows.forEach(({ a, rows }) => { byApp[a.key] = {}; months.forEach(m => byApp[a.key][m] = 0);
+    rows.forEach(r => { const m = ymKey(r.at); if (!(m in tot)) return; tot[m]++; byApp[a.key][m]++; if (r.by) { peopleM[m].add(r.by); const p = people[r.by] || (people[r.by] = { name: r.byName || r.by, n: 0, apps: new Set() }); if (m === cur) { p.n++; p.apps.add(a.name); } } }); });
+  const max = Math.max(1, ...months.map(m => tot[m]));
+  const diff = prev ? tot[cur] - tot[prev] : 0;
+  const ranked = US.rows.map(({ a }) => ({ a, n: byApp[a.key][cur] })).sort((x, y) => y.n - x.n);
+  const top = Object.values(people).filter(p => p.n).sort((x, y) => y.n - x.n).slice(0, 5);
+  const err = Object.entries(US.err).map(([k, m]) => `<div class="st ng">${APPS.find(a => a.key === k).name}：${esc(m)}</div>`).join("");
+  const full = US.rows.filter(x => x.full).map(x => x.a.name);
+  return `${err ? `<div class="note" style="margin:0 0 16px">${err}</div>` : ""}
+    <div class="ustats">
+      <div class="card"><div class="k">今月の操作</div><div class="v">${tot[cur].toLocaleString()}<small>回</small></div><div class="s">${prev ? (diff === 0 ? "先月と同じ" : `先月より${diff > 0 ? "+" : "−"}${Math.abs(diff)}回`) : ""}</div></div>
+      <div class="card"><div class="k">今月使った人</div><div class="v">${peopleM[cur].size}<small>人</small></div><div class="s">${prev ? `先月 ${peopleM[prev].size}人` : ""}</div></div>
+      <div class="card"><div class="k">今月いちばん使われたアプリ</div><div class="v sm">${ranked[0] && ranked[0].n ? esc(ranked[0].a.name) : "—"}</div><div class="s">${ranked[0] && ranked[0].n ? `${ranked[0].n}回` : "まだ操作がありません"}</div></div>
+    </div>
+    <div class="card"><h2>月ごとの操作の回数（すべてのアプリ）</h2>
+      <div class="uchart" role="img" aria-label="${months.map(m => ymLabel(m) + " " + tot[m] + "回").join("、")}">
+        ${months.map(m => `<div class="ucol" tabindex="0" data-tip="${ymLabel(m)}：${tot[m]}回・${peopleM[m].size}人"><div class="ubar"><i style="height:${Math.round(tot[m] / max * 100)}%"></i></div><span>${ymLabel(m)}</span></div>`).join("")}
+        <div class="utip" aria-hidden="true"></div>
+      </div>
+      <p class="muted" style="margin:10px 0 0;font-size:12.5px">申請・承認・保存・削除などの「書き込んだ操作」を数えています（見ただけの操作は入りません）。管理者になっているアプリだけが対象です。${full.length ? `${esc(full.join("・"))} は記録が多いため、新しい1,000件までで数えています。` : ""}</p></div>
+    <div class="card"><h2>アプリごとの回数</h2><div style="overflow-x:auto"><table class="utab"><thead><tr><th>アプリ</th>${months.map(m => `<th class="num">${ymLabel(m)}</th>`).join("")}</tr></thead><tbody>
+      ${US.rows.map(({ a }) => `<tr><td><span class="appchip"><i style="background:${a.color}"></i><b>${a.name}</b></span></td>${months.map(m => `<td class="num ${byApp[a.key][m] ? "" : "z"}">${byApp[a.key][m] || "—"}</td>`).join("")}</tr>`).join("")}
+      <tr class="sum"><td>合計</td>${months.map(m => `<td class="num">${tot[m]}</td>`).join("")}</tr></tbody></table></div></div>
+    <div class="card"><h2>今月よく使っている人</h2>${top.length ? `<table class="utab"><thead><tr><th>名前</th><th class="num">操作</th><th>使ったアプリ</th></tr></thead><tbody>${top.map(p => `<tr><td>${esc(p.name)}</td><td class="num">${p.n}</td><td class="muted">${esc([...p.apps].join("・"))}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">今月はまだ操作がありません</div>`}</div>`;
+}
+function renderUsage() {
+  $app.innerHTML = `<div class="shell"><aside class="side"><div class="brand"><span class="seal">${KAGI_SEAL}</span><div><b>KAGI</b><small>権限管理</small></div></div>
+      <nav><button onclick="App.view('')">メンバーと役職</button><button onclick="App.view('audit')">操作記録</button><button onclick="App.view('year')">年度の切り替え</button><button class="active">利用状況</button>${APPS.map(a => `<button onclick="window.open('${a.url}','_blank')">${a.name} を開く</button>`).join("")}</nav>
+      <div class="me"><div class="n">${esc(S.me.name || S.me.email)}</div><div class="r">管理者</div><button onclick="App.logout()">ログアウト</button></div>
+    </aside><div class="content">
+      <div class="topbar"><h1>利用状況</h1><div class="inline"><a class="btn sm" href="../tobira/">ポータル</a><button class="btn sm" onclick="App.usReload()">最新にする</button></div></div>
+      <main class="wide">${usageView()}</main></div></div>`;
+  const ch = document.querySelector(".uchart"); if (!ch) return;
+  const tip = ch.querySelector(".utip");
+  const show = c => { tip.textContent = c.dataset.tip; tip.style.left = (c.offsetLeft + c.offsetWidth / 2) + "px"; tip.classList.add("on"); };
+  ch.querySelectorAll(".ucol").forEach(c => { c.onmouseenter = () => show(c); c.onfocus = () => show(c); c.onmouseleave = c.onblur = () => tip.classList.remove("on"); });
 }
 
 // ---------- グループのメンバー（階層で表示） ----------
@@ -1270,7 +1418,7 @@ async function revokeAll(email) {
 }
 
 let qTimer = null;
-window.App = { yearSel: v => { S.yearSel = Number(v); render(); }, yearCheck: (i, on) => { const st = yGet(); if (on) st[i] = Date.now(); else delete st[i]; try { localStorage.setItem(yKey(), JSON.stringify(st)); } catch (e) {} render(); }, view: v => { S.view = v; render(); window.scrollTo(0, 0); }, auSearch: () => auSearch().catch(e => { unbusy(); toast(e.message); }), auCsv, toggleGroup, memberRole, csvTemplate, csvFile, csvRun, csvClear: () => { S.csv = null; render(); },
+window.App = { usReload: () => { US.rows = null; render(); }, yearSel: v => { S.yearSel = Number(v); render(); }, yearCheck: (i, on) => { const st = yGet(); if (on) st[i] = Date.now(); else delete st[i]; try { localStorage.setItem(yKey(), JSON.stringify(st)); } catch (e) {} render(); }, view: v => { S.view = v; render(); window.scrollTo(0, 0); }, auSearch: () => auSearch().catch(e => { unbusy(); toast(e.message); }), auCsv, toggleGroup, memberRole, csvTemplate, csvFile, csvRun, csvClear: () => { S.csv = null; render(); },
   logout, change, add: () => add().catch(e => { unbusy(); toast(e.message); }), removeAll, revokeAll,
   reload: async () => { await loadAll(); render(); toast("最新の状態にしました"); },
   search: v => { S.q = v; clearTimeout(qTimer); qTimer = setTimeout(() => { render(); const q = document.getElementById("q"); q.focus(); q.setSelectionRange(v.length, v.length); }, 250); },
