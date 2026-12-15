@@ -1024,9 +1024,33 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const jq = s => esc(String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"));
 function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch { return null; } }
 
+// ---------- 通信（30秒で打ち切り・読み取りだけの操作は1回だけ自動で再試行） ----------
+const MSG_NET = "通信できませんでした。電波の状態を確かめて、もう一度お試しください。";
+const MSG_BAD = "サーバーから正しい応答がありませんでした。少し待ってからもう一度お試しください。";
+const MSG_SLOW = "時間がかかりすぎたため中断しました。もう一度お試しください。";
+const netErr = m => Object.assign(new Error(m), { net: true });
+/** JSON を返す相手への通信。つながらない・時間切れ・JSON でない応答は、日本語の案内のエラー（net: true）にする */
+async function fetchJson(url, opt, retry) {
+  for (let i = 0; ; i++) {
+    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 30000);
+    let err;
+    try {
+      let res;
+      try { res = await fetch(url, Object.assign({}, opt, { signal: ac.signal })); }
+      catch (e) { throw netErr(e && e.name === "AbortError" ? MSG_SLOW : MSG_NET); }
+      if (!res.ok) throw netErr(MSG_BAD);
+      try { return await res.json(); } catch (e) { throw netErr(ac.signal.aborted ? MSG_SLOW : MSG_BAD); }
+    } catch (e) { err = e; } finally { clearTimeout(timer); }
+    if (!retry || i >= 1) throw err;
+    await new Promise(r => setTimeout(r, 800));
+  }
+}
+// 読み取りだけの操作（自動で再試行してよいもの）
+const READ_ONLY = /^(list|listYear|get|todo|unread|calInfo)$/;
+const gasPost = (app, action, payload, withToken) => fetchJson(app.api, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+  body: JSON.stringify(Object.assign(withToken ? { idToken: S.token } : {}, { session: localStorage.getItem("jichi_session"), action, payload: payload || {} })) }, READ_ONLY.test(action));
 async function call(app, action) {
-  const res = await fetch(app.api, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action: action || app.action || "list", payload: {} }) });
-  const j = await res.json();
+  const j = await gasPost(app, action || app.action || "list", {}, true);
   if (j.session) localStorage.setItem("jichi_session", j.session);
   if (!j.ok) throw new Error(j.error);
   return j.data;
@@ -1055,17 +1079,20 @@ async function onToken(t) {
   await Promise.all(APPS.map(a => call(a).then(d => { fresh[a.key] = d; S.data[a.key] = d; delete S.err[a.key]; if (S.me.email) render(); })
     .catch(e => { delete S.data[a.key]; S.err[a.key] = e.message; })));
   S.loading = false; S.data = fresh;
-  if (APPS.some(a => (S.err[a.key] || "").startsWith("AUTH"))) { sessionStorage.removeItem("idt_tobira"); localStorage.removeItem("jichi_session"); return renderLogin("ログインの有効期限が切れました。もう一度ログインしてください。"); }
-  // どのアプリからも読めなかったとき：全部「未登録」なら登録のお願い、それ以外（通信エラー・サーバーの不調）は、つながらない旨を出す
+  if (APPS.some(a => (S.err[a.key] || "").startsWith("AUTH"))) return logout("ログインの有効期限が切れました。もう一度ログインしてください。");
+  // どのアプリからも読めなかったとき：全部「未登録」なら登録のお願い。それ以外（通信エラー・サーバーの不調）は、ログインはそのままにして、つながらない旨と「もう一度読み込む」を出す
   if (!APPS.some(a => S.data[a.key])) return APPS.every(a => S.err[a.key] === "NOT_MEMBER") ? renderDenied() : renderOffline();
   { const m = APPS.map(a => S.data[a.key]?.me).find(Boolean); S.me = { email: m.email, name: m.name }; }
   try { localStorage.setItem("cache_tobira", JSON.stringify({ email: S.me.email, at: Date.now(), data: S.data })); } catch (e) {}
   // 同じタブで各アプリを開いたとき、ログインし直さなくて済むように共有する
-  if (t) ["idt_tobira", ...APPS.map(a => a.store), KAGI.store].forEach(k => sessionStorage.setItem(k, t));
+  // （ログインの情報を sessionStorage から読むのは TOBIRA・HANKO・TANE・UTSUSU・KAGI だけ。ほかのアプリは共通のログイン jichi_session を使う）
+  if (t) IDT_READ.forEach(k => sessionStorage.setItem(k, t));
   render();
   roomStart();
   prefetch(fresh);
 }
+// 各アプリが読むログインの保存名（ringi=idt、tane=idt_tane、utsusu=idt_utsusu、kagi=idt_kagi）
+const IDT_READ = ["idt_tobira", "idt", "idt_tane", "idt_utsusu", "idt_kagi"];
 /** 各アプリの画面データを先に読んでおく（アプリを開いたとき、すぐ表示できるように） */
 function prefetch(fresh) {
   const save = (key, d) => { try { localStorage.setItem("cache_" + key, JSON.stringify({ email: d.me.email, at: Date.now(), j: { ok: true, data: d } })); } catch (e) {} };
@@ -1077,34 +1104,48 @@ function prefetch(fresh) {
     call(a, "list").then(x => { if (x && x.me) { save(a.key, x); if (S.q) xsearch(S.q); } }).catch(() => {});
   });
 }
-function logout() {
-  // この端末への通知も止める（共用のパソコンで、ログアウトしたあとにその人あての通知が出ないように）
+/** この端末に保存したものを消す（各アプリの画面データの控え cache_ と、TOBIRA 自身の書きかけだけ。ほかのアプリの書きかけ draft_ は消さない） */
+function clearLocal() {
+  Object.keys(localStorage).filter(k => /^cache_/.test(k) || /^draft_tobira(_|$)/.test(k)).forEach(k => localStorage.removeItem(k));
+  // 以前の版が書いていた保存名も含めて消す
+  ["idt_tobira", ...APPS.map(a => a.store), KAGI.store].forEach(k => sessionStorage.removeItem(k));
+}
+/** ログアウト。msg があるのは期限切れなどで自動でログアウトしたとき */
+function logout(msg) {
+  msg = typeof msg === "string" ? msg : "";
+  // 自分でログアウトしたときは、この端末への通知も止める（共用のパソコンで、ログアウトしたあとにその人あての通知が出ないように）
   const sess = localStorage.getItem("jichi_session");
-  if (pushOK()) navigator.serviceWorker.getRegistration().then(reg => reg && reg.pushManager.getSubscription()).then(sub => {
+  if (!msg && pushOK()) navigator.serviceWorker.getRegistration().then(reg => reg && reg.pushManager.getSubscription()).then(sub => {
     if (!sub) return;
     const endpoint = sub.endpoint;
-    return sub.unsubscribe().then(() => fetch(PUSH_API + "/push/unsubscribe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session: sess, endpoint }) }));
+    return sub.unsubscribe().then(() => fetchJson(PUSH_API + "/push/unsubscribe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session: sess, endpoint }) }));
   }).catch(() => {});
   N.on = false;
   // 自治会室の更新も止める（次にログインした人の画面に前の人の状態が残らないように）
   clearTimeout(ROOM.t); ROOM.started = false; ROOM.st = null;
   localStorage.removeItem("jichi_session");
-  Object.keys(localStorage).filter(k => /^(cache_|draft_)/.test(k)).forEach(k => localStorage.removeItem(k));
-  ["idt_tobira", ...APPS.map(a => a.store), KAGI.store].forEach(k => sessionStorage.removeItem(k));
-  S.token = null; S.data = {}; S.me = null; window.google?.accounts?.id?.disableAutoSelect(); renderLogin();
+  clearLocal();
+  S.token = null; S.data = {}; S.err = {}; S.me = null; S.q = ""; window.google?.accounts?.id?.disableAutoSelect(); renderLogin(msg || undefined);
 }
+const PRIVACY_LINK = `<p class="muted" style="font-size:12px;margin-top:18px"><a href="/jichi-privacy.html" target="_blank" rel="noopener">個人情報の取扱い</a></p>`;
 function renderLogin(msg) {
   if (!window.__gisOk) { const a = arguments; $app.innerHTML = `<div class="center muted">読み込み中…</div>`; return (window.__gis || waitGis()).then(() => { window.__gisOk = true; renderLogin.apply(null, a); }); }
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 20.5V3.5h11v17"/><path d="M3 20.5h18"/><path d="M6.5 3.5l7 2v16.2l-7-1.2z" fill="currentColor" fill-opacity=".14"/><circle cx="11.6" cy="13" r=".9" fill="currentColor" stroke="none"/></svg></div><h2 class="brandname">TOBIRA</h2><div class="tag">学生自治会ポータル</div>
-    <p>${msg ? esc(msg) : "登録されたGoogleアカウントでログインしてください"}</p><div id="gbtn"></div></div></div>`;
+    <p>${msg ? esc(msg) : "登録されたGoogleアカウントでログインしてください"}</p><div id="gbtn"></div>${PRIVACY_LINK}</div></div>`;
   google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
   google.accounts.id.prompt();
 }
 function renderDenied() {
   const email = S.me?.email;
-  S.token = null; sessionStorage.removeItem("idt_tobira");
+  S.token = null; clearLocal();
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 20.5V3.5h11v17"/><path d="M3 20.5h18"/><path d="M6.5 3.5l7 2v16.2l-7-1.2z" fill="currentColor" fill-opacity=".14"/><circle cx="11.6" cy="13" r=".9" fill="currentColor" stroke="none"/></svg></div><h2>まだ登録されていません</h2>
-    <p>${esc(email)} は自治会のアプリに登録されていません。管理者に登録を依頼してください。</p><button class="btn" onclick="App.logout()">別のアカウントでログイン</button></div></div>`;
+    <p>${esc(email)} は自治会のアプリに登録されていません。管理者に登録を依頼してください。</p><button class="btn" onclick="App.logout()">別のアカウントでログイン</button>${PRIVACY_LINK}</div></div>`;
+}
+/** 通信エラー・サーバーの不調で、どのアプリからも読めなかったとき（ログインは消さない） */
+function renderOffline() {
+  const why = [...new Set(APPS.map(a => S.err[a.key]).filter(e => e && e !== "NOT_MEMBER" && /[ぁ-んァ-ヶ一-龠]/.test(e)))].slice(0, 2).join(" / ");
+  $app.innerHTML = `<div class="center"><div class="login"><div class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 20.5V3.5h11v17"/><path d="M3 20.5h18"/><path d="M6.5 3.5l7 2v16.2l-7-1.2z" fill="currentColor" fill-opacity=".14"/><circle cx="11.6" cy="13" r=".9" fill="currentColor" stroke="none"/></svg></div><h2>サーバーにつながりませんでした</h2>
+    <p>通信の状態を確かめて、もう一度読み込んでください。しばらくしても直らないときは、管理者に知らせてください。</p>${why ? `<p class="muted" style="font-size:12px">${esc(why)}</p>` : ""}<button class="btn primary" onclick="App.retry()">もう一度読み込む</button> <button class="btn" onclick="App.logout()">別のアカウントでログイン</button>${PRIVACY_LINK}</div></div>`;
 }
 
 function renderOffline() {
@@ -1179,10 +1220,10 @@ function taskItems() {
   if (sh && sh.pending) add("SHIRASE", "通知を承認する", `承認待ちの通知 ${sh.pending}件`, "shirase/", "", 1, sh.pending);
   const ts = S.data.tsudoi;
   if (ts) (ts.titles || []).forEach(e => add("TSUDOI", "出欠・日程に答える", e.title, "tsudoi/?e=" + encodeURIComponent(e.id), e.deadline, 2));
-  if (ts && ts.count > (ts.titles || []).length) add("TSUDOI", "出欠・日程に答える", `ほか ${ts.count - ts.titles.length}件`, "tsudoi/", "", 2, ts.count - ts.titles.length);
+  if (ts && ts.count > (ts.titles || []).length) add("TSUDOI", "出欠・日程に答える", `ほか ${ts.count - (ts.titles || []).length}件`, "tsudoi/", "", 2, ts.count - (ts.titles || []).length);
   const tn = S.data.tsunagu;
   if (tn) (tn.titles || []).forEach(x => add("TSUNAGU", "対応する", x.title, "tsunagu/?tab=tasks", x.due, 2));
-  if (tn && tn.count > (tn.titles || []).length) add("TSUNAGU", "対応する", `ほか ${tn.count - tn.titles.length}件`, "tsunagu/?tab=tasks", "", 2, tn.count - tn.titles.length);
+  if (tn && tn.count > (tn.titles || []).length) add("TSUNAGU", "対応する", `ほか ${tn.count - (tn.titles || []).length}件`, "tsunagu/?tab=tasks", "", 2, tn.count - (tn.titles || []).length);
   const so = S.data.soroban;
   if (so && so.count) add("SOROBAN", "入金を確認する", `入金待ちの協賛 ${so.count}件`, "soroban/", "", 3, so.count);
   const si = S.data.shiori;
@@ -1193,14 +1234,15 @@ function taskItems() {
   if (t) (t.proposals || []).filter(r => r.applicantEmail === t.me.email && r.status === "draft").forEach(r => add("TANE", "下書きを仕上げる", r.title, "tane/?open=" + encodeURIComponent(r.id), r.eventDate, 4));
   return out.sort((a, b) => a.rank - b.rank || (a.due || "9").localeCompare(b.due || "9"));
 }
+// 件数の数え方（上のあいさつ・種類ごとのボタン・「あなたがやること」で同じにする）
+const countOf = (items, f) => items.filter(f || (() => true)).reduce((s, x) => s + x.n, 0);
 /** 「あなたがやること」を種類ごとの件数にまとめたボタン（押すと一覧へ） */
-function sumChips() {
-  const items = taskItems(); if (!items.length) return "";
-  const c = {}; items.forEach(x => { const k = x.kind; c[k] = (c[k] || 0) + x.n; });
+function sumChips(items) {
+  if (!items.length) return "";
+  const c = {}; items.forEach(x => { c[x.kind] = (c[x.kind] || 0) + x.n; });
   const order = Object.keys(c).sort((a, b) => items.find(x => x.kind === a).rank - items.find(x => x.kind === b).rank);
   return `<div class="sumc">${order.map(k => `<a href="#tasks" class="${items.find(x => x.kind === k).rank === 1 ? "now" : ""}" onclick="event.preventDefault();document.getElementById('tasks')?.scrollIntoView({behavior:'smooth',block:'start'})">${esc(k)}<b>${c[k]}</b></a>`).join("")}</div>`;
 }
-const countOf = (items, f) => items.filter(f).reduce((s, x) => s + x.n, 0);
 function taskPanel(items) {
   if (!items.length) return "";
   const act = countOf(items, x => x.rank <= 3), rest = countOf(items, x => x.rank > 3);
@@ -1239,8 +1281,8 @@ function render() {
   const name = S.me.name || S.me.email;
   const h = new Date().getHours(), greet = h < 11 ? "おはようございます" : h < 18 ? "こんにちは" : "おつかれさまです";
   const isAdmin = APPS.some(a => { const m = S.data[a.key]?.me; return m && (m.isAdmin || m.role === "admin"); });
-  // 上の「対応を待っているもの」と下の「あなたがやること」で同じ数え方にする（未読のお知らせは別に数える）
-  const items = taskItems(), total = countOf(items, x => x.rank <= 3), unread = Number(S.data.shirase?.count) || 0;
+  // 上のあいさつと下の「あなたがやること」で同じ数え方にする（対応待ち＝rank 1〜3。下書き・今月の仕事と、未読のお知らせは別に数える）
+  const items = taskItems(), total = countOf(items, x => x.rank <= 3), rest = countOf(items, x => x.rank > 3), unread = Number(S.data.shirase?.count) || 0;
   setBadge(S.loading ? null : total + unread);
   const card = (a, on, roleLabel, tags) => `<a class="appc ${on ? "" : "off"}" style="--c:${a.color}" href="${on ? (a.url || BASE + a.path) : "#"}" ${a.url ? `target="_blank" rel="noopener"` : ""} ${on ? "" : `aria-disabled="true" tabindex="-1"`}>
       <div class="h"><span class="seal${IIMG(a) ? " app-ic" : ""}" style="--img:url(${IIMG(a)})">${a.seal}</span><div><div class="nm">${a.name}</div><div class="ds">${a.sub}</div></div></div>
@@ -1250,7 +1292,7 @@ function render() {
       <div class="row"><div class="brand"><span class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 20.5V3.5h11v17"/><path d="M3 20.5h18"/><path d="M6.5 3.5l7 2v16.2l-7-1.2z" fill="currentColor" fill-opacity=".14"/><circle cx="11.6" cy="13" r=".9" fill="currentColor" stroke="none"/></svg></span><div><b>TOBIRA</b><small>学生自治会ポータル</small></div></div>
       <div class="who">${esc(S.me.email)}<br><button onclick="App.logout()">ログアウト</button>　<button onclick="App.logoutAll()" title="スマホをなくしたときなどに">全端末からログアウト</button><br>${notifBtn()}</div></div>
       ${installBar()}
-      <div class="hello"><h1>${greet}、${esc(name)}さん</h1><p>${total ? `あなたの対応を待っているものが ${total} 件あります。` : S.loading ? "各アプリの状況を確認しています…" : "いま対応が必要なものはありません。"}${S.loading && total ? "（確認中）" : ""}${unread ? `未読のお知らせが ${unread} 件あります。` : ""}</p>${sumChips()}</div>
+      <div class="hello"><h1>${greet}、${esc(name)}さん</h1><p>${total ? `あなたの対応を待っているものが ${total} 件あります。` : S.loading ? "各アプリの状況を確認しています…" : "いま対応が必要なものはありません。"}${S.loading && total ? "（確認中）" : ""}${rest ? `下書き・今月の仕事が ${rest} 件あります。` : ""}${unread ? `未読のお知らせが ${unread} 件あります。` : ""}</p>${sumChips(items)}</div>
       <form class="xs" role="search" onsubmit="event.preventDefault()"><input id="xq" type="search" value="${esc(S.q || "")}" placeholder="すべてのアプリから探す（申請・企画書・文書・資料・連携先・予定…）" aria-label="すべてのアプリから探す" oninput="App.search(this.value)" autocomplete="off"></form></div></div>
     <div class="pmain"><div id="xres"></div><div id="home">${roomPanel()}${taskPanel(items)}${quickPanel()}${noticePanel()}<div class="apps">
       ${APPS.map(a => {
@@ -1264,7 +1306,7 @@ function render() {
     <div class="sec-t">便利な機能</div>${toolsPanel()}
     ${LINKS.length ? `<div class="sec-t">ほかのサービス</div><div class="apps">${LINKS.map(l => card(l, true, "別のタブで開きます ↗", [])).join("")}</div>` : ""}
     ${isAdmin ? `<div class="sec-t">管理者メニュー</div><div class="apps">${card(KAGI, true, "管理者のみ", [])}</div>` : ""}
-    </div><p class="muted" style="font-size:12px;margin-top:28px">一度ログインすると、このブラウザでは30日間ログインしたままになり、すべての自治会アプリにそのまま入れます。共用のパソコンでは使い終わったら「ログアウト」してください。</p></div>`;
+    </div><p class="muted" style="font-size:12px;margin-top:28px">一度ログインすると、このブラウザでは30日間ログインしたままになり、すべての自治会アプリにそのまま入れます。共用のパソコンでは使い終わったら「ログアウト」してください。　<a href="/jichi-privacy.html" target="_blank" rel="noopener">個人情報の取扱い</a></p></div>`;
   if (S.q) xsearch(S.q);
   if (xf) { const q = document.getElementById("xq"); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
 }
@@ -1284,7 +1326,8 @@ async function roomLoad() {
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.me && ROOM.st) roomLoad(); });
 async function roomSet(kind, on) {
-  if (ROOM.busy) return; ROOM.busy = true;
+  if (ROOM.busy) { toast("処理中です。終わるまでお待ちください"); roomPaint(); return; }
+  ROOM.busy = true;
   try {
     const r = await roomCall(kind, kind === "in" ? { in: on } : { have: on });
     if (!r.ok) throw new Error(r.error || "できませんでした");
@@ -1339,9 +1382,9 @@ async function roomQrKey(get) {
   try {
     r = await roomCall("key", { have: get });
     if (!r.ok) {
-      const st = await roomCall("state"); if (st.ok) { ROOM.st = st; roomPaint(); }
+      const st = await roomCall("state").catch(() => ({ ok: false })); if (st.ok) { ROOM.st = st; roomPaint(); }
       // 鍵借りが記録できなかったとき（返却のときとは別の案内を出す）
-      if (get) { box.innerHTML = `<div class="rmark key">鍵借り</div><h2>鍵の受け取りを記録できませんでした</h2>${r.error ? `<p>${esc(r.error)}</p>` : ""}${st.ok && st.key ? `<p>いま鍵を持っているのは ${esc(st.key.n)} さんです。</p>` : ""}<p class="muted" style="font-size:12.5px">少し待ってから、もう一度 QR を読み取ってください。</p>${close}`; return; }
+      if (get) { box.innerHTML = `<div class="rmark key">鍵借り</div><h2>鍵の受け取りを記録できませんでした</h2>${r.error && /[ぁ-んァ-ヶ一-龠]/.test(r.error) ? `<p>${esc(r.error)}</p>` : ""}${st.ok && st.key ? `<p>いま鍵を持っているのは ${esc(st.key.n)} さんです。</p>` : ""}<p class="muted" style="font-size:12.5px">少し待ってから、もう一度 QR を読み取ってください。</p>${close}`; return; }
       const who = st.ok && st.key ? `いま鍵を持っているのは ${esc(st.key.n)} さんです。` : "いまはだれも鍵を持っていないことになっています。";
       if (!(st.ok && st.key)) { box.innerHTML = `<div class="rmark key back">鍵返し</div><h2>鍵はすでに返却済みです</h2><p>いまはだれも鍵を持っていないことになっています。</p>${close}`; return; }
       box.innerHTML = `<div class="rmark key">鍵</div><h2>返却を記録できませんでした</h2><p>${who}</p><p class="muted" style="font-size:12.5px">鍵を受け取ったときに「鍵借り」の QR を読んでいなかった可能性があります。</p>${st.ok && st.key ? `<button class="btn primary" onclick="App.roomSet('key',true).then(()=>App.roomSet('key',false)).then(()=>this.closest('.rov').remove())">自分が受け取って返したことにする</button>` : ""}${close}`;
@@ -1357,7 +1400,9 @@ async function roomQrKey(get) {
     ${!get && inMe ? `<button class="btn primary" onclick="App.roomSet('in',false).then(()=>this.closest('.rov').remove())">退室も記録する</button>` : ""}
     ${close}`;
 }
-function roomQr() {
+async function roomQr() {
+  // QR の部品は defer で読むので、まだなら少し待つ
+  for (let i = 0; typeof qrcode !== "function" && i < 30; i++) await new Promise(r => setTimeout(r, 100));
   if (typeof qrcode !== "function") return toast("QR の部品を読み込めませんでした。少し待ってからもう一度押してください");
   const svg = url => { const q = qrcode(0, "M"); q.addData(url); q.make(); return q.createSvgTag({ cellSize: 8, margin: 2, scalable: true }); };
   const base = location.origin + location.pathname;
@@ -1385,7 +1430,7 @@ function roomQr() {
 const fyNow = () => { const d = new Date(); return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; };
 async function rpFetch(app, action, payload) {
   try {
-    const r = await fetch(app.api, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ session: localStorage.getItem("jichi_session"), action, payload: payload || {} }) }).then(x => x.json());
+    const r = await gasPost(app, action, payload, false);
     return r.ok ? r.data : null;
   } catch (e) { return null; }
 }
@@ -1534,8 +1579,8 @@ function xsearch(q) {
 async function logoutAll() {
   if (!confirm("すべての端末（スマホ・パソコン）で、自治会アプリのログインを無効にします。この端末もログアウトします。よろしいですか？")) return;
   const fails = [];
-  await Promise.all(APPS.filter(a => S.data[a.key]).map(a => fetch(a.api, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action: "logoutAll", payload: {} }) })
-    .then(r => r.json()).then(j => { if (!j.ok) fails.push(`${a.name}：${j.error}`); }).catch(e => fails.push(`${a.name}：${e.message}`))));
+  await Promise.all(APPS.filter(a => S.data[a.key]).map(a => gasPost(a, "logoutAll", {}, true)
+    .then(j => { if (!j.ok) fails.push(`${a.name}：${j.error}`); }).catch(e => fails.push(`${a.name}：${e.message}`))));
   try { await pushCall("/push/clear"); const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) {}
   logout();
   if (fails.length) alert("次のアプリではうまくいきませんでした。KAGI の管理者に「全端末からログアウト」を依頼してください。\n\n" + fails.join("\n"));
@@ -1577,14 +1622,14 @@ function notifBtn() {
   return N.on ? `<button onclick="App.notifTest()" title="この端末にテストの通知を送ります">🔔 通知：オン（テスト）</button>　<button onclick="App.notifOff()">通知を止める</button>`
     : `<button onclick="App.notifOn()" title="承認の依頼や出欠の催促などを、この端末に通知します">🔔 この端末に通知を届ける</button>`;
 }
-const pushCall = (path, body) => fetch(PUSH_API + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ session: localStorage.getItem("jichi_session") }, body || {})) }).then(r => r.json());
+const pushCall = (path, body) => fetchJson(PUSH_API + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ session: localStorage.getItem("jichi_session") }, body || {})) }, path === "/room/state");
 async function notifOn() {
   N.busy = true; render();
   try {
     const perm = await Notification.requestPermission();
     if (perm !== "granted") throw new Error("通知が許可されませんでした。ブラウザ（またはスマホ）の設定で、このサイトの通知を「許可」にしてください。");
     const reg = await navigator.serviceWorker.ready;
-    const k = await fetch(PUSH_API + "/push/key").then(r => r.json());
+    const k = await fetchJson(PUSH_API + "/push/key", {}, true);
     if (!k.ok) throw new Error("通知の準備ができていません（" + k.error + "）");
     const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(k.key.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((k.key.length + 3) % 4)), c => c.charCodeAt(0)) });
     const j = await pushCall("/push/subscribe", { sub: sub.toJSON(), ua: navigator.userAgent.match(/(Windows|Mac OS X|Android|iPhone|iPad)/)?.[1] || "" });
@@ -1611,7 +1656,7 @@ function setBadge(n) {
 window.App = {
   favEdit: () => { S.favEdit = !S.favEdit; render(); },
   favDel: i => { const f = lsj("ux_fav"); f.splice(i, 1); localStorage.setItem("ux_fav", JSON.stringify(f)); render(); },
-  favMove: (i, d) => { const f = lsj("ux_fav"), j = i + d; if (j < 0 || j >= f.length) return; [f[i], f[j]] = [f[j], f[i]]; localStorage.setItem("ux_fav", JSON.stringify(f)); render(); }, roomSet, roomLog: () => { ROOM.log = !ROOM.log; roomPaint(); }, roomQr, report: () => report().catch(e => alert(e.message)), calAdd, logout, logoutAll, install, notifOn, notifOff, notifTest, hideInstall: () => { try { localStorage.setItem("tobira_install_hide", "1"); } catch (e) {} render(); }, moreTasks: () => { S.allTasks = true; render(); },
+  favMove: (i, d) => { const f = lsj("ux_fav"), j = i + d; if (j < 0 || j >= f.length) return; [f[i], f[j]] = [f[j], f[i]]; localStorage.setItem("ux_fav", JSON.stringify(f)); render(); }, retry: () => onToken(S.token), roomSet, roomLog: () => { ROOM.log = !ROOM.log; roomPaint(); }, roomQr, report: () => report().catch(e => alert(e.message)), calAdd, logout, logoutAll, install, notifOn, notifOff, notifTest, hideInstall: () => { try { localStorage.setItem("tobira_install_hide", "1"); } catch (e) {} render(); }, moreTasks: () => { S.allTasks = true; render(); },
   search: v => { S.q = v; xsearch(v); },
   xmore: k => { const a = APPS.find(x => x.key === k); a.more = true; xsearch(S.q); }
 };

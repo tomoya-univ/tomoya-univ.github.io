@@ -1,7 +1,7 @@
 // TOBIRA（ポータル）：ホーム画面追加・通知用のサービスワーカー
 // 画面ファイルはネット優先（更新がすぐ反映される）、オフライン時のみキャッシュを使う。
 // 申請データ（Apps Script への通信）はキャッシュしない。
-const CACHE = "tobira-v17";
+const CACHE = "tobira-v18";
 const SHELL = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png", "./qrcode.js"];
 
 self.addEventListener("install", e => {
@@ -13,11 +13,18 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
+  // 画面の移動でクエリ（?open=… など）が付いているときは、index.html として扱う（キャッシュはクエリなしの名前で持つ）
+  const nav = e.request.mode === "navigate";
+  const key = url.search ? (nav ? new Request(new URL("./index.html", self.registration.scope).href) : null) : e.request;
   e.respondWith(
     // ブラウザのキャッシュを使わず毎回サーバーに確認する（更新がすぐ反映されるように）
     fetch(e.request.url, { cache: "no-cache", credentials: "same-origin" })
-      .then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return res; })
-      .catch(() => caches.match(e.request).then(r => r || caches.match("./index.html")))
+      .then(res => {
+        // 正常な応答・同じサイト・クエリなしのものだけ保存する
+        if (res.ok && res.type === "basic" && !url.search) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {})); }
+        return res;
+      })
+      .catch(() => (key ? caches.match(key) : Promise.resolve(null)).then(r => r || (nav ? caches.match("./index.html") : null)).then(r => r || Response.error()))
   );
 });
 
