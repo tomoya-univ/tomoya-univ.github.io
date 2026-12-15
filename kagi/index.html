@@ -1051,6 +1051,8 @@ const APPS = [
     roles: { member: "メンバー", admin: "管理者" } },
 ];
 const OWNER = "30l0044.ngu@gmail.com";
+// メンバー管理ができる役職（HANKO・TANE は役職ではなくサーバー側で管理者を決めているので入れない）
+const ADMIN_ROLES = { utsusu: ["admin"], tsudoi: ["admin"], tsunagu: ["admin"], fumi: ["admin"], shiori: ["admin"], shirase: ["vice", "chair"], soroban: ["accountant", "chair"] };
 // ================================================
 
 const $app = document.getElementById("app");
@@ -1066,18 +1068,40 @@ function busy(msg) { if (!busyEl) { busyEl = document.createElement("div"); busy
 function unbusy() { busyEl?.remove(); busyEl = null; }
 
 // ---------- 各アプリのAPIを呼ぶ ----------
+// 通信のエラーは日本語で知らせる（英語のエラー文はそのまま画面に出さない）
+const NET_MSG = {
+  json: "サーバーから正しい応答がありませんでした。少し待ってからもう一度お試しください。",
+  net: "通信できませんでした。電波の状態を確かめて、もう一度お試しください。",
+  time: "時間がかかりすぎたため中断しました。もう一度お試しください。"
+};
+const jaErr = m => { const e = new Error(/[\u3040-\u30ff\u3400-\u9fff]/.test(String(m)) ? String(m) : "サーバーで問題が起きました。少し待ってからもう一度お試しください。"); e.raw = String(m); return e; };
+/** サーバーへ送る（30秒で中断。読み取りだけの操作は、失敗したら1回だけやり直す） */
+async function post(url, body, retry) {
+  for (let n = 0; ; n++) {
+    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 30000);
+    try {
+      let res;
+      try { res = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body, signal: ac.signal }); }
+      catch (e) { if (e && e.uxUndo) throw e; throw new Error(ac.signal.aborted ? NET_MSG.time : NET_MSG.net); }
+      if (res.ok === false) throw new Error(NET_MSG.json);
+      try { return await res.json(); } catch (e) { throw new Error(ac.signal.aborted ? NET_MSG.time : NET_MSG.json); }
+    } catch (e) {
+      if (retry && n === 0 && !(e && e.uxUndo)) continue;
+      throw e;
+    } finally { clearTimeout(timer); }
+  }
+}
 async function call(app, action, payload = {}) {
-  const res = await fetch(app.api, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action, payload }) });
-  const j = await res.json();
+  const j = await post(app.api, JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action, payload }), /^(list|get|auditSearch|groupMembers)/.test(action));
   if (j.session) localStorage.setItem("jichi_session", j.session);
   if (!j.ok) {
-    if (j.error.startsWith("AUTH")) { logout(); throw new Error("ログインの有効期限が切れました。もう一度ログインしてください"); }
-    if (j.error === "NOT_MEMBER") throw new Error(`${app.name}に登録されていません`);
-    throw new Error(j.error);
+    const err = String(j.error || "");
+    if (err.startsWith("AUTH")) { logout(); throw new Error("ログインの有効期限が切れました。もう一度ログインしてください"); }
+    if (err === "NOT_MEMBER") throw new Error(`${app.name}に登録されていません`);
+    throw jaErr(err);
   }
   if (j.data?.users) { S.data[app.key] = { users: j.data.users, me: j.data.me }; PeopleDir.remember(j.data.users); }
-  // 各アプリの画面データとしても保存しておく（KAGI からアプリを開いたとき、すぐ表示できるように）
-  if (action === "list" && j.data?.me) { try { localStorage.setItem("cache_" + app.key, JSON.stringify({ email: j.data.me.email, at: Date.now(), j: { ok: true, data: j.data } })); } catch (e) {} }
+  // 各アプリのデータ（会計の記録など）は、この端末（localStorage）に保存しない。メモリの中だけに持つ
   return j.data;
 }
 const isAdminIn = k => { const d = S.data[k]; return d && (d.me.isAdmin || d.me.role === "admin"); };
@@ -1117,16 +1141,18 @@ async function onToken(t) {
   if (!APPS.some(a => isAdminIn(a.key))) {
     $app.innerHTML = `<div class="center"><div class="login"><div class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="12" r="4.5" fill="currentColor" fill-opacity=".14"/><circle cx="7.5" cy="12" r="1.5"/><path d="M12 12h9.5"/><path d="M17.5 12v3.2M20.5 12v2.4"/></svg></div><h2>管理者ではありません</h2>
       <p>${esc(S.me.email)} は、どのアプリの管理者でもありません。</p><button class="btn" onclick="App.logout()">別のアカウントでログイン</button></div></div>`;
-    sessionStorage.removeItem("idt_kagi"); return;
+    sessionStorage.removeItem("idt_kagi"); try { localStorage.removeItem("cache_kagi"); } catch (e) {} return;
   }
   saveKagi();
   if (!document.querySelector("#q:focus, select:focus")) render();
 }
-function logout() { localStorage.removeItem("jichi_session"); Object.keys(localStorage).filter(k => /^(cache_|draft_)/.test(k)).forEach(k => localStorage.removeItem(k)); S.token = null; S.data = {}; sessionStorage.removeItem("idt_kagi"); window.google?.accounts?.id?.disableAutoSelect(); renderLogin(); }
+const clearLocal = () => Object.keys(localStorage).filter(k => /^(cache_|draft_)/.test(k)).forEach(k => localStorage.removeItem(k));
+function logout() { localStorage.removeItem("jichi_session"); clearLocal(); S.token = null; S.data = {}; sessionStorage.removeItem("idt_kagi"); window.google?.accounts?.id?.disableAutoSelect(); renderLogin(); }
 function renderLogin() {
   if (!window.__gisOk) { const a = arguments; $app.innerHTML = `<div class="center muted">読み込み中…</div>`; return (window.__gis || waitGis()).then(() => { window.__gisOk = true; renderLogin.apply(null, a); }); }
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="12" r="4.5" fill="currentColor" fill-opacity=".14"/><circle cx="7.5" cy="12" r="1.5"/><path d="M12 12h9.5"/><path d="M17.5 12v3.2M20.5 12v2.4"/></svg></div><h2 class="brandname">KAGI</h2><div class="tag">自治会アプリの権限管理</div>
-    <p>自治会アプリのメンバーと役職を、ここでまとめて管理します。管理者のGoogleアカウントでログインしてください。</p><div id="gbtn"></div></div></div>`;
+    <p>自治会アプリのメンバーと役職を、ここでまとめて管理します。管理者のGoogleアカウントでログインしてください。</p><div id="gbtn"></div>
+    <p style="margin:22px 0 0;font-size:12px"><a href="/jichi-privacy.html" target="_blank" rel="noopener">個人情報の取扱い</a></p></div></div>`;
   google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
   google.accounts.id.prompt();
 }
@@ -1173,7 +1199,7 @@ function render() {
         <div class="actions"><button class="btn primary" onclick="App.add()">追加する</button></div></div>
       ${csvCard()}
       <div class="card"><div class="toolbar"><h2 style="margin:0">登録されている人（${list.length}）</h2>
-        <input style="max-width:260px" placeholder="名前・メールで絞り込み" value="${esc(S.q)}" oninput="App.search(this.value)" id="q"></div>
+        <input style="max-width:260px" placeholder="名前・メールで絞り込み" value="${esc(S.q)}" oninput="App.search(this.value,event)" oncompositionend="App.search(this.value)" id="q" aria-label="名前・メールで絞り込み"></div>
         <p class="muted" style="margin:0 0 8px;font-size:12px">役職を変えるとすぐ各アプリに反映されます。「—（使わない）」にするとそのアプリから外れます。表示名は各アプリにログインしたときのGoogleアカウント名です。</p>
         ${list.length ? `<div class="mxwrap"><table class="mx"><thead><tr><th>名前・メール</th>${head}<th></th></tr></thead><tbody>
         ${list.map(p => `<tr><td class="who" title="${esc(p.email)}">${p.type === "group" ? `<div class="wl"><button class="gtog" onclick="App.toggleGroup('${jq(p.email)}')" aria-expanded="${S.gopen[p.email] ? "true" : "false"}" aria-label="グループのメンバーを${S.gopen[p.email] ? "閉じる" : "表示"}">${S.gopen[p.email] ? "▼" : "▶"}</button><b><span class="badge b-withdrawn">グループ</span></b></div>` : `<b>${p.name ? esc(p.name) : `<span class="muted">未ログイン</span>`}</b>`}<div class="sub">${esc(p.email)}</div></td>
@@ -1218,7 +1244,7 @@ function auditView() {
   return `<div class="card"><h2>操作記録を探す</h2>
     <p class="muted" style="margin:0 0 4px;font-size:13px">各アプリで「だれが・いつ・何をしたか」の記録をまとめて探せます。1つのアプリにつき新しい順に500件まで出します。管理者になっているアプリだけが対象です。</p>
     <div class="aufl"><div><label for="au-app">アプリ</label><select id="au-app">${opt("", "すべてのアプリ")}${APPS.map(a => opt(a.key, a.name + "（" + a.sub + "）")).join("")}</select></div>
-      <div><label for="au-q">ことば</label><input id="au-q" value="${esc(AU.q)}" placeholder="名前・メール・操作・内容" onkeydown="if(event.key==='Enter')App.auSearch()"></div>
+      <div><label for="au-q">ことば</label><input id="au-q" value="${esc(AU.q)}" placeholder="名前・メール・操作・内容" onkeydown="if(event.key==='Enter'&&!event.isComposing)App.auSearch()"></div>
       <div><label for="au-from">いつから</label><input id="au-from" type="date" value="${esc(AU.from)}"></div>
       <div><label for="au-to">いつまで</label><input id="au-to" type="date" value="${esc(AU.to)}"></div></div>
     <div class="actions" style="justify-content:flex-start"><button class="btn primary" onclick="App.auSearch()">探す</button>${rows && rows.length ? `<button class="btn" onclick="App.auCsv()">CSVで保存</button>` : ""}</div></div>
@@ -1230,10 +1256,12 @@ function auditView() {
       </tbody></table></div>${rows.length > 1500 ? `<p class="muted" style="font-size:12px">画面には1500件まで出しています。すべてはCSVで確かめてください。</p>` : ""}` : `<div class="empty">見つかりませんでした。ことばや期間を変えてみてください</div>`}</div>` : ""}`;
 }
 function auCsv() {
-  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  // 全セルを " で囲む。= + - @ タブ CR で始まる文字は、表計算ソフトで式として動かないよう先頭に ' を付ける
+  const q = v => { const s = typeof v === "string" && /^[=+\-@\t\r]/.test(v) ? "'" + v : String(v ?? ""); return `"${s.replace(/"/g, '""')}"`; };
   const lines = [["日時", "アプリ", "名前", "メール", "操作", "内容"]].concat(AU.rows.map(r => [new Date(r.at).toLocaleString("ja-JP"), r.app.name, r.byName, r.by, r.action, r.detail]));
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + lines.map(l => l.map(q).join(",")).join("\r\n")], { type: "text/csv" }));
-  a.download = `操作記録_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+  const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;   // 端末の日付（日本時間）
+  a.download = `操作記録_${day}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 function renderAudit() {
@@ -1381,7 +1409,10 @@ function groupRows(g, key, depth) {
 }
 async function memberRole(key, email, sel) {
   const a = APPS.find(x => x.key === key), next = sel.value;
-  const mine = (S.data[key]?.users || []).find(u => u.email === email && u.type !== "group");
+  const mine = (S.data[key]?.users || []).find(u => lc(u.email) === lc(email) && u.type !== "group");
+  if (isOwner(email)) { sel.value = mine ? mine.role : ""; return toast(OWNER_MSG); }
+  if (mine && leavesNoAdmin(a, email, next, mine.type)) { sel.value = mine.role; return toast(noAdminMsg(a)); }
+  if (mine && isSelf(email) && lowers(a, mine.role, next) && !confirmSelf(`${a.name}でのあなたの役職を「${a.roles[mine.role] || mine.role}」から「${next ? a.roles[next] : "グループと同じ"}」に変えます。`)) { sel.value = mine.role; return; }
   busy(`${a.name}に反映中…`);
   try {
     if (!next) { if (mine) await call(a, "delUser", { email }); toast(`${a.name}：${email} をグループと同じ役職に戻しました`); }
@@ -1398,7 +1429,7 @@ async function toggleGroup(key) {
   if (!a) { S.gopen[key] = { error: "このグループが登録されているアプリの管理者ではないため、メンバーを表示できません" }; return render(); }
   S.gopen[key] = { loading: true }; render();
   try { const d = await call(a, "groupMembers", { email }); S.gopen[key] = d.error ? { error: d.error } : { members: d.members || [], groups: d.groups || [] }; }
-  catch (e) { S.gopen[key] = { error: /不明な操作|unknown/i.test(e.message) ? "アプリの更新が済んでいないため、まだ表示できません" : e.message }; }
+  catch (e) { S.gopen[key] = { error: /不明な操作|unknown/i.test(e.raw || e.message) ? "アプリの更新が済んでいないため、まだ表示できません" : e.message }; }
   render();
 }
 
@@ -1449,12 +1480,14 @@ async function csvFile(input) {
     const email = String(r[iE] || "").toLowerCase(), errs = [];
     const type = /グループ|group/i.test(r[iT] || "") ? "group" : "user";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errs.push("メールアドレスが正しくありません");
+    if (isOwner(email)) errs.push(`${OWNER_MSG}（この行は登録しません）`);
     const picks = [];
     cols.forEach(([a, i]) => {
       const v = String(r[i] || "").trim(); if (!v) return;
       const key = Object.keys(a.roles).find(k => a.roles[k] === v || k === v.toLowerCase());
       if (!key) errs.push(`${a.name}の役職「${v}」がありません（${Object.values(a.roles).join("・")}）`);
       else if (!isAdminIn(a.key)) errs.push(`${a.name}の管理者ではないため登録できません`);
+      else if (findUser(a, email) && leavesNoAdmin(a, email, key)) errs.push(noAdminMsg(a));
       else picks.push([a, key]);
     });
     if (!errs.length && !picks.length) errs.push("どのアプリにも役職が書かれていません");
@@ -1481,11 +1514,13 @@ function csvCard() {
 }
 async function csvRun() {
   const items = (S.csv?.items || []).filter(x => !x.errs.length); if (!items.length) return;
+  const selfDown = items.filter(x => isSelf(x.email)).flatMap(x => x.picks.filter(([a, k]) => { const u = findUser(a, x.email); return u && lowers(a, u.role, k); }).map(([a, k]) => `${a.name}：「${a.roles[findUser(a, x.email).role] || ""}」→「${a.roles[k]}」`));
+  if (selfDown.length) { if (!confirmSelf(`CSVに、あなた自身の役職を下げる行があります。\n${selfDown.join("\n")}`)) return; }
   if (!confirm(`${items.length}件を登録します。すでに登録されている人は役職を書き換えます。よろしいですか？`)) return;
   const total = items.reduce((n, x) => n + x.picks.length, 0), fails = []; let done = 0;
   for (const x of items) for (const [a, role] of x.picks) {
     busy(`登録しています…（${++done}/${total}）`);
-    const exists = (S.data[a.key]?.users || []).some(u => u.email === x.email);
+    const exists = !!findUser(a, x.email);
     try { await call(a, exists ? "setRole" : "addUser", exists ? { email: x.email, role } : { email: x.email, role, type: x.type }); }
     catch (e) { fails.push(`${x.line}行目 ${x.email}（${a.name}）：${e.message}`); }
   }
@@ -1494,11 +1529,40 @@ async function csvRun() {
 }
 
 // ---------- 操作 ----------
+// システム管理者（OWNER）と、最後の管理者を守る（画面側の確認。サーバー側でも同じ確認が必要）
+const lc = s => String(s || "").trim().toLowerCase();
+const isOwner = e => lc(e) === lc(OWNER);
+const isSelf = e => lc(e) === lc(S.me?.email);
+const findUser = (a, email) => (S.data[a.key]?.users || []).find(u => lc(u.email) === lc(email));
+const adminRow = (a, u) => !!u && (isOwner(u.email) || u.isAdmin === true || (ADMIN_ROLES[a.key] || []).includes(u.role));
+/** email の役職を next（"" は外す）にすると、そのアプリの管理者（OWNER／管理者）がだれもいなくなるか */
+function leavesNoAdmin(a, email, next, onlyType) {
+  const users = S.data[a.key]?.users || [];
+  const u = users.find(x => lc(x.email) === lc(email) && (!onlyType || x.type === onlyType));
+  if (!adminRow(a, u)) return false;
+  if (next && adminRow(a, Object.assign({}, u, { role: next }))) return false;
+  return !users.some(x => x !== u && adminRow(a, x));
+}
+const noAdminMsg = a => `${a.name}の管理者がだれもいなくなるため、この変更はできません。先にほかの人を${a.name}の管理者にしてください`;
+const OWNER_MSG = "システム管理者のため、ここでは役職を変えられません";
+/** 役職を下げる・外す（役職の並びで前のほうが軽い役職） */
+const lowers = (a, cur, next) => { const ks = Object.keys(a.roles); return !next || ks.indexOf(next) < ks.indexOf(cur); };
+/** 自分自身の役職を下げる・外すときの強めの確認（「変更する」と入力してもらう） */
+function confirmSelf(text) {
+  const v = prompt(`${text}\n\nあなた自身の役職です。下げたり外したりすると、そのアプリを管理できなくなり、自分では元に戻せないことがあります。\n続けるときは「変更する」と入力してください。`);
+  if (v === null) return false;
+  if (v.trim() !== "変更する") { toast("「変更する」と入力されなかったため、やめました"); return false; }
+  return true;
+}
 async function change(key, email, sel) {
   const a = APPS.find(x => x.key === key), p = people().find(x => x.email === email) || { roles: {}, type: "user" };
   const cur = p.roles[key] || "", next = sel.value;
   if (cur === next) return;
-  if (!next && !confirm(`${email} を ${a.name} から外します。ログインできなくなります。よろしいですか？`)) { sel.value = cur; return; }
+  if (isOwner(email)) { sel.value = cur; return toast(OWNER_MSG); }
+  if (cur && leavesNoAdmin(a, email, next)) { sel.value = cur; return toast(noAdminMsg(a)); }
+  if (cur && isSelf(email) && lowers(a, cur, next)) {
+    if (!confirmSelf(`${a.name}でのあなたの役職を「${a.roles[cur] || cur}」から「${next ? a.roles[next] : "使わない（外す）"}」に変えます。`)) { sel.value = cur; return; }
+  } else if (!next && !confirm(`${email} を ${a.name} から外します。ログインできなくなります。よろしいですか？`)) { sel.value = cur; return; }
   busy(`${a.name}に反映中…`);
   try {
     if (!cur) await call(a, "addUser", { email, role: next, type: p.type });
@@ -1509,31 +1573,45 @@ async function change(key, email, sel) {
   finally { unbusy(); render(); }
 }
 async function add() {
-  const emails = val("n-emails").split(/[\s,、]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+  // 同じメールアドレスは1回だけ（大文字・小文字、前後の空白は区別しない）
+  let emails = [...new Set(val("n-emails").split(/[\s,、]+/).map(lc).filter(Boolean))];
   const type = val("n-type");
   const picks = APPS.map(a => [a, val("n-" + a.key)]).filter(([, r]) => r);
   if (!emails.length) return toast("メールアドレスを入力してください");
   const bad = emails.filter(e => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
   if (bad.length) return toast(`メールアドレスが正しくありません：${bad.join("、")}`);
   if (!picks.length) return toast("少なくとも1つのアプリで役職を選んでください");
+  const skipped = [];
+  if (emails.some(isOwner)) { emails = emails.filter(e => !isOwner(e)); skipped.push(`${OWNER}：${OWNER_MSG}（対象から外しました）`); }
+  if (!emails.length) return toast(skipped[0]);
+  // すでに登録されている人の役職を書き換えるときは、最後の管理者を外さない・自分の役職を下げるときは強めに確認する
+  const plan = [], selfDown = [];
+  for (const [a, role] of picks) for (const email of emails) {
+    const u = findUser(a, email);
+    if (u && leavesNoAdmin(a, email, role)) { skipped.push(`${a.name}／${email}：${noAdminMsg(a)}`); continue; }
+    if (u && isSelf(email) && lowers(a, u.role, role)) selfDown.push(`${a.name}：「${a.roles[u.role] || u.role}」→「${a.roles[role]}」`);
+    plan.push([a, email, role, !!u]);
+  }
+  if (selfDown.length && !confirmSelf(`あなた自身の役職を次のように変えます。\n${selfDown.join("\n")}`)) return;
   const fails = [];
   let done = 0;
-  for (const [a, role] of picks) {
-    for (const email of emails) {
-      busy(`${a.name}に追加中…（${++done}/${picks.length * emails.length}）`);
-      const exists = (S.data[a.key]?.users || []).some(u => u.email === email);
-      try { await call(a, exists ? "setRole" : "addUser", exists ? { email, role } : { email, role, type }); }
-      catch (e) { fails.push(`${a.name}／${email}：${e.message}`); }
-    }
+  for (const [a, email, role, exists] of plan) {
+    busy(`${a.name}に追加中…（${++done}/${plan.length}）`);
+    try { await call(a, exists ? "setRole" : "addUser", exists ? { email, role } : { email, role, type }); }
+    catch (e) { fails.push(`${a.name}／${email}：${e.message}`); }
   }
   unbusy(); render();
-  if (fails.length) alert("一部うまくいきませんでした。\n\n" + fails.join("\n"));
+  if (fails.length || skipped.length) alert((fails.length ? "一部うまくいきませんでした。\n\n" + fails.join("\n") : "") + (skipped.length ? `${fails.length ? "\n\n" : ""}次の分は登録しませんでした。\n\n` + skipped.join("\n") : ""));
   else toast(`${emails.length}人を追加しました`);
 }
 async function removeAll(email) {
   const p = people().find(x => x.email === email); if (!p) return;
+  if (isOwner(email)) return toast(OWNER_MSG);
   const apps = APPS.filter(a => p.roles[a.key] && isAdminIn(a.key));
-  if (!confirm(`${email} を ${apps.map(a => a.name).join("・")} から外します。どのアプリにもログインできなくなります。よろしいですか？`)) return;
+  const last = apps.filter(a => leavesNoAdmin(a, email, ""));
+  if (last.length) return alert(`${email} を外すと、次のアプリの管理者がだれもいなくなるため、外せません。先にほかの人を管理者にしてください。\n\n${last.map(a => a.name).join("・")}`);
+  if (isSelf(email)) { if (!confirmSelf(`あなた自身を ${apps.map(a => a.name).join("・")} から外します。`)) return; }
+  else if (!confirm(`${email} を ${apps.map(a => a.name).join("・")} から外します。どのアプリにもログインできなくなります。よろしいですか？`)) return;
   const fails = [];
   for (const a of apps) { busy(`${a.name}から外しています…`); try { await call(a, "delUser", { email }); } catch (e) { fails.push(`${a.name}：${e.message}`); } }
   unbusy(); render();
@@ -1545,6 +1623,8 @@ async function revokeAll(email) {
   const self = email === S.me.email;
   if (!confirm(`${email} のログインを、すべての端末・すべてのアプリで無効にします。${self ? "あなた自身もこの画面からログアウトされます。" : "本人はもう一度Googleでログインすれば使えます。"}よろしいですか？`)) return;
   const fails = [], apps = APPS.filter(a => S.data[a.key]);
+  // 読み込めなかったアプリは操作できていないので、黙って飛ばさずに知らせる
+  APPS.filter(a => !S.data[a.key]).forEach(a => fails.push(`${a.name}：読み込めていないため、無効にできませんでした${S.err[a.key] ? `（${S.err[a.key]}）` : ""}`));
   for (const a of apps) {
     busy(`${a.name}でログインを無効にしています…`);
     if (!self && !isAdminIn(a.key)) { fails.push(`${a.name}：管理者ではないため操作できません`); continue; }
@@ -1552,16 +1632,18 @@ async function revokeAll(email) {
     catch (e) { if (!/ログインの有効期限/.test(e.message)) fails.push(`${a.name}：${e.message}`); }
   }
   unbusy();
+  if (fails.length) alert(`${email} のログインを、すべてのアプリでは無効にできていません。次のアプリでは無効にできませんでした。\n\n${fails.join("\n")}\n\n「最新にする」で読み込み直してからもう一度お試しいただくか、そのアプリの管理者に依頼してください。`);
   if (self) return logout();
   render();
-  fails.length ? alert("次のアプリでは無効にできませんでした（そのアプリの管理者に依頼してください）。\n\n" + fails.join("\n")) : toast(`${email} のログインをすべての端末で無効にしました`);
+  if (!fails.length) toast(`${email} のログインをすべての端末で無効にしました`);
 }
 
 let qTimer = null;
 window.App = { usReload: () => { US.rows = null; render(); }, yearSel: v => { S.yearSel = Number(v); render(); }, yearCheck: (i, on) => { const st = yGet(); if (on) st[i] = Date.now(); else delete st[i]; try { localStorage.setItem(yKey(), JSON.stringify(st)); } catch (e) {} render(); }, view: v => { S.view = v; render(); window.scrollTo(0, 0); }, auSearch: () => auSearch().catch(e => { unbusy(); toast(e.message); }), auCsv, toggleGroup, memberRole, csvTemplate, csvFile, csvRun, csvClear: () => { S.csv = null; render(); },
   logout, change, add: () => add().catch(e => { unbusy(); toast(e.message); }), removeAll, revokeAll,
   reload: async () => { await loadAll(); render(); toast("最新の状態にしました"); },
-  search: v => { S.q = v; clearTimeout(qTimer); qTimer = setTimeout(() => { render(); const q = document.getElementById("q"); q.focus(); q.setSelectionRange(v.length, v.length); }, 250); },
+  // 日本語の変換中は描き直さず、確定したとき（compositionend）に描き直す
+  search: (v, ev) => { S.q = v; clearTimeout(qTimer); if (ev && ev.isComposing) return; qTimer = setTimeout(() => { render(); const q = document.getElementById("q"); q.focus(); q.setSelectionRange(v.length, v.length); }, 250); },
 };
 boot();
 </script>

@@ -16,7 +16,14 @@ self.addEventListener("fetch", e => {
   e.respondWith(
     // ブラウザのキャッシュを使わず毎回サーバーに確認する（更新がすぐ反映されるように）
     fetch(e.request.url, { cache: "no-cache", credentials: "same-origin" })
-      .then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return res; })
-      .catch(() => caches.match(e.request).then(r => r || caches.match("./index.html")))
+      .then(res => {
+        // 正しく取れた同じオリジンの応答で、URL にクエリ(?)が無いものだけをキャッシュする
+        if (res.ok && res.type === "basic" && !url.search) {
+          const copy = res.clone();
+          e.waitUntil(caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {}));
+        }
+        return res;
+      })
+      .catch(() => caches.match(e.request).then(r => r || (e.request.mode === "navigate" ? caches.match("./index.html") : undefined)).then(r => r || Response.error()))
   );
 });

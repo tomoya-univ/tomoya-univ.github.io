@@ -1095,7 +1095,8 @@ function delta(e, accountId) {
 }
 function balance(a, until, before) {
   let b = !a.openingDate || (until ? a.openingDate <= until : true) ? a.opening : 0;
-  if (before) b = !a.openingDate || a.openingDate < before ? a.opening : 0;
+  // 開始日と同じ日の記録は、開始残高のあとに入る（開始日＝表示する最初の日でも開始残高を落とさない）
+  if (before) b = !a.openingDate || a.openingDate <= before ? a.opening : 0;
   live().forEach(e => { if ((!until || e.date <= until) && (!before || e.date < before)) b += delta(e, a.id); });
   return b;
 }
@@ -1121,18 +1122,45 @@ let busyEl = null;
 function busy(msg) { if (FAST.quiet) return; if (!busyEl) { busyEl = document.createElement("div"); busyEl.className = "busy"; document.body.appendChild(busyEl); } busyEl.textContent = msg || "処理中…"; }
 function unbusy() { busyEl?.remove(); busyEl = null; }
 let inFlight = false;
+// 通信のエラーは日本語で知らせる（英語のエラー文はそのまま画面に出さない）
+const NET_MSG = {
+  json: "サーバーから正しい応答がありませんでした。少し待ってからもう一度お試しください。",
+  net: "通信できませんでした。電波の状態を確かめて、もう一度お試しください。",
+  time: "時間がかかりすぎたため中断しました。もう一度お試しください。"
+};
+const jaErr = m => { const e = new Error(/[\u3040-\u30ff\u3400-\u9fff]/.test(String(m)) ? String(m) : "サーバーで問題が起きました。少し待ってからもう一度お試しください。"); e.raw = String(m); return e; };
+/** サーバーへ送る（30秒で中断。読み取りだけの操作は、失敗したら1回だけやり直す） */
+async function post(body, retry) {
+  for (let n = 0; ; n++) {
+    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 30000);
+    try {
+      let res;
+      try { res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body, signal: ac.signal }); }
+      catch (e) { if (e && e.uxUndo) throw e; throw new Error(ac.signal.aborted ? NET_MSG.time : NET_MSG.net); }
+      if (res.ok === false) throw new Error(NET_MSG.json);
+      try { return await res.json(); } catch (e) { throw new Error(ac.signal.aborted ? NET_MSG.time : NET_MSG.json); }
+    } catch (e) {
+      if (retry && n === 0 && !(e && e.uxUndo)) continue;
+      throw e;
+    } finally { clearTimeout(timer); }
+  }
+}
 async function api(action, payload = {}, msg) {
   if (inFlight && FAST.refreshing) { try { await FAST.refreshing; } catch (e) {} }
-  if (inFlight) throw null;
+  if (inFlight) throw new Error("処理中です。終わるまでお待ちください");
   inFlight = true; busy(msg);
   try {
-    const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action, payload }) });
-    const j = await res.json();
+    const j = await post(JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action, payload }), /^(list|get)/.test(action));
     if (j.session) localStorage.setItem("jichi_session", j.session);
     if (!j.ok) {
-      if (j.error.startsWith("AUTH")) { logout(); throw new Error("ログインの有効期限が切れました。もう一度ログインしてください"); }
-      if (j.error === "NOT_MEMBER") { renderDenied(jwt(S.token)?.email || "このアカウント"); throw null; }
-      throw new Error(j.error);
+      const err = String(j.error || "");
+      if (err.startsWith("AUTH")) { logout(); throw new Error("ログインの有効期限が切れました。もう一度ログインしてください"); }
+      if (err === "NOT_MEMBER") {
+        // このアプリの前回の画面・一時保存はこの端末から消す（ほかのアプリのログインはそのまま）
+        try { Object.keys(localStorage).filter(k => k === "cache_" + FAST.app || k.startsWith("draft_" + FAST.app)).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+        renderDenied(jwt(S.token)?.email || "このアカウント"); throw null;
+      }
+      throw jaErr(err);
     }
     const d = j.data;
     if (d?.entries) {
@@ -1173,7 +1201,8 @@ function logout() { localStorage.removeItem("jichi_session"); clearLocal(); S.to
 function renderLogin() {
   if (!window.__gisOk) { const a = arguments; $app.innerHTML = `<div class="center muted">読み込み中…</div>`; return (window.__gis || waitGis()).then(() => { window.__gisOk = true; renderLogin.apply(null, a); }); }
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2 class="brandname">SOROBAN</h2><div class="tag" style="background:none">会計</div>
-    <p>会計・副委員長・委員長として登録されたGoogleアカウントでログインしてください</p><div id="gbtn"></div></div></div>`;
+    <p>会計・副委員長・委員長として登録されたGoogleアカウントでログインしてください</p><div id="gbtn"></div>
+    <p style="margin:22px 0 0;font-size:12px"><a href="/jichi-privacy.html" target="_blank" rel="noopener">個人情報の取扱い</a></p></div></div>`;
   google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
   google.accounts.id.prompt();
 }
@@ -1228,21 +1257,24 @@ function homeView() {
 }
 
 // ---------- 出納帳 ----------
+// 口座だけで絞っているか（科目・区分・企画・検索でも絞ると、残高の移り変わりが正しく出ないため残高の列を出さない）
+const accOnly = () => S.fAcc && !S.fType && !S.fCat && !S.fProj && !norm(S.q);
 function entryTable(list, running) {
-  const one = running && S.fAcc ? acc(S.fAcc) : null;
+  const pick = running && S.fAcc ? acc(S.fAcc) : null;            // 振替の入出金の向きを決める口座
+  const one = pick && accOnly() ? pick : null;                      // 残高の列を出す口座
   let bal = one ? balance(one, null, list.length ? list[0].date : null) : 0;
   return `<div style="overflow:auto"><table class="list wide"><thead><tr><th>日付</th><th>科目</th><th>内容</th><th class="hide-sm">口座</th><th style="text-align:right">収入</th><th style="text-align:right">支出</th>${one ? `<th style="text-align:right">残高</th>` : ""}</tr></thead><tbody>
     ${list.map(e => {
-      const inAmt = e.type === "income" || (e.type === "transfer" && one && e.toAccountId === one.id) ? e.amount : 0;
-      const outAmt = e.type === "expense" || (e.type === "transfer" && one && e.accountId === one.id) ? e.amount : 0;
+      const inAmt = e.type === "income" || (e.type === "transfer" && pick && e.toAccountId === pick.id) ? e.amount : 0;
+      const outAmt = e.type === "expense" || (e.type === "transfer" && pick && e.accountId === pick.id) ? e.amount : 0;
       if (one && !e.void) bal += delta(e, one.id);
       const src = e.source === "hanko" ? `<span class="tag s-asked">HANKO</span> ` : e.source === "tsunagu" ? `<span class="tag c-alumni">TSUNAGU</span> ` : "";
       return `<tr class="${e.void ? "void" : ""}" onclick="App.edit('${jq(e.id)}')" tabindex="0" onkeydown="if(event.key==='Enter')App.edit('${jq(e.id)}')"><td style="white-space:nowrap">${md(e.date)}</td>
         <td>${e.type === "transfer" ? `<span class="tag s-lead">振替</span>` : `<span class="tag ${e.type === "income" ? "t-in" : "t-out"}">${esc(e.category)}</span>`}</td>
         <td>${src}${esc(e.counterparty || (e.type === "transfer" ? `${acc(e.accountId)?.name || ""} → ${acc(e.toAccountId)?.name || ""}` : ""))}${e.project ? ` <span class="sub">［${esc(e.project)}］</span>` : ""}<div class="sub">${esc(e.memo.split("\n")[0])}</div></td>
         <td class="hide-sm">${esc(e.type === "transfer" ? `${acc(e.accountId)?.name || ""}→${acc(e.toAccountId)?.name || ""}` : acc(e.accountId)?.name || "")}</td>
-        <td style="text-align:right" class="money">${inAmt && (e.type !== "transfer" || one) ? num(inAmt) : e.type === "transfer" && !one ? `<span class="muted">${num(e.amount)}</span>` : ""}</td>
-        <td style="text-align:right" class="money">${outAmt && (e.type !== "transfer" || one) ? num(outAmt) : ""}</td>${one ? `<td style="text-align:right" class="money">${e.void ? "" : num(bal)}</td>` : ""}</tr>`; }).join("")}</tbody></table></div>`;
+        <td style="text-align:right" class="money">${inAmt && (e.type !== "transfer" || pick) ? num(inAmt) : e.type === "transfer" && !pick ? `<span class="muted">${num(e.amount)}</span>` : ""}</td>
+        <td style="text-align:right" class="money">${outAmt && (e.type !== "transfer" || pick) ? num(outAmt) : ""}</td>${one ? `<td style="text-align:right" class="money">${e.void ? "" : num(bal)}</td>` : ""}</tr>`; }).join("")}</tbody></table></div>`;
 }
 function bookList() {
   const fy = theFy(), q = norm(S.q);
@@ -1251,27 +1283,32 @@ function bookList() {
       && (!q || [e.category, e.counterparty, e.memo, e.project].some(x => norm(x).includes(q))))
     .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.createdAt - b.createdAt);
 }
-function bookView() {
+// 出納帳の結果の部分（検索のときはここだけ描き直す）
+function bookRes() {
   const list = bookList(), inc = sumBy(list.filter(e => !e.void), "income"), exp = sumBy(list.filter(e => !e.void), "expense");
+  return `<div class="card" style="padding:8px 14px">${list.length ? entryTable(list, true) : `<div class="empty">条件に合う記録はありません</div>`}
+      <div class="total" style="padding:10px 4px 4px;flex-wrap:wrap"><span>収入 <b class="money">${yen(inc)}</b></span><span>支出 <b class="money">${yen(exp)}</b></span><span>差引 <b class="money">${inc - exp < 0 ? "−" : ""}${yen(Math.abs(inc - exp))}</b></span>
+      <button class="btn sm" onclick="App.csv()">CSVで書き出す</button></div></div>
+    ${!S.fAcc ? `<p class="muted" style="font-size:12px;margin:6px 4px">口座を1つに絞ると、その口座の残高の移り変わり（現金出納帳・預金出納帳）が出ます。</p>`
+      : !accOnly() ? `<p class="muted" style="font-size:12px;margin:6px 4px">残高の列は、口座だけで絞っているときに出ます（区分・科目・企画・検索でも絞っているあいだは出ません）。</p>` : ""}`;
+}
+function bookView() {
   const cats = S.fType === "income" ? S.cats.income : S.fType === "expense" ? S.cats.expense : S.cats.income.concat(S.cats.expense);
   return `<div class="toolbar2">${fySelect(true)}
       <select onchange="App.f('fType',this.value)" aria-label="区分" style="max-width:120px"><option value="">収入・支出</option>${Object.entries(S.types).map(([k, v]) => `<option value="${k}" ${S.fType === k ? "selected" : ""}>${v}</option>`).join("")}</select>
       <select onchange="App.f('fAcc',this.value)" aria-label="口座" style="max-width:160px"><option value="">すべての口座</option>${S.accounts.map(a => `<option value="${esc(a.id)}" ${S.fAcc === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select>
       <select onchange="App.f('fCat',this.value)" aria-label="科目" style="max-width:160px"><option value="">すべての科目</option>${cats.map(c => `<option ${S.fCat === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
-      <input type="search" placeholder="相手先・メモ・企画で探す" value="${esc(S.q)}" oninput="App.search(this.value)" id="q" aria-label="検索">
+      <input type="search" placeholder="相手先・メモ・企画で探す" value="${esc(S.q)}" oninput="App.search(this.value,event)" oncompositionend="App.search(this.value)" id="q" aria-label="検索">
       <label class="inline muted" style="font-size:13px;gap:6px;margin:0"><input type="checkbox" style="width:auto;margin:0" ${S.showVoid ? "checked" : ""} onchange="App.f('showVoid',this.checked)">取消も表示</label></div>
     ${S.fProj ? `<div class="note" style="margin:0 0 12px">企画「${esc(S.fProj.startsWith("free:") ? S.fProj.slice(5) : (S.projects || []).find(p => p.id === S.fProj)?.title || "")}」の記録だけを表示しています　<a href="#" onclick="event.preventDefault();App.f('fProj','')">解除</a></div>` : ""}
-    <div class="card" style="padding:8px 14px">${list.length ? entryTable(list, true) : `<div class="empty">条件に合う記録はありません</div>`}
-      <div class="total" style="padding:10px 4px 4px;flex-wrap:wrap"><span>収入 <b class="money">${yen(inc)}</b></span><span>支出 <b class="money">${yen(exp)}</b></span><span>差引 <b class="money">${inc - exp < 0 ? "−" : ""}${yen(Math.abs(inc - exp))}</b></span>
-      <button class="btn sm" onclick="App.csv()">CSVで書き出す</button></div></div>
-    ${!S.fAcc ? `<p class="muted" style="font-size:12px;margin:6px 4px">口座を1つに絞ると、その口座の残高の移り変わり（現金出納帳・預金出納帳）が出ます。</p>` : ""}`;
+    <div id="book-res">${bookRes()}</div>`;
 }
 
 // ---------- 予算と実績 ----------
 function budgetView() {
   const fy = theFy() === "all" ? curFy() : theFy(), list = live().filter(e => e.fy === fy), lock = closed(fy);
   const row = (type, c) => { const b = budgetOf(fy, type, c), a = sumBy(list, type, c), r = b ? Math.round(a / b * 100) : null;
-    return `<tr><td>${esc(c)}</td><td style="text-align:right">${lock ? `<span class="money">${num(b)}</span>` : `<input class="bgt" data-type="${type}" data-cat="${esc(c)}" type="number" min="0" inputmode="numeric" value="${b || ""}" style="max-width:140px;text-align:right" aria-label="${esc(c)}の予算">`}</td>
+    return `<tr><td>${esc(c)}</td><td style="text-align:right">${lock ? `<span class="money">${num(b)}</span>` : `<input class="bgt" data-type="${type}" data-cat="${esc(c)}" type="number" min="0" step="1" inputmode="numeric" value="${b || ""}" style="max-width:140px;text-align:right" aria-label="${esc(c)}の予算">`}</td>
       <td style="text-align:right" class="money">${num(a)}</td><td style="text-align:right" class="money" style="">${b ? (b - a < 0 ? `<span class="due-over">−${num(a - b)}</span>` : num(b - a)) : ""}</td>
       <td style="min-width:120px">${r === null ? "" : `<div class="bar" title="${r}%"><i style="width:${Math.min(100, r)}%;background:${r > 100 ? "var(--shu)" : type === "income" ? "var(--ok)" : "var(--ai)"}"></i></div><span class="sub" style="font-size:12px">${r}%</span>`}</td></tr>`; };
   const tot = type => [S.cats[type].reduce((s, c) => s + budgetOf(fy, type, c), 0), sumBy(list, type)];
@@ -1302,13 +1339,22 @@ function projView() {
 }
 
 // ---------- 決算書 ----------
+const OTHER_CAT = "その他（未分類）";
+/** 決算書のもと。今年度（とこれからの年度）は今日までの記録で、過年度は3月31日までの記録で作る */
 function reportData(fy) {
-  const list = live().filter(e => e.fy === fy), carry = carryIn(fy);
-  const rows = type => S.cats[type].map(c => ({ c, b: budgetOf(fy, type, c), a: sumBy(list, type, c) })).filter(r => r.b || r.a);
+  const end = fy >= curFy() ? today() : fyEnd(fy);
+  const all = live().filter(e => e.fy === fy), list = all.filter(e => e.date <= end), carry = carryIn(fy);
+  const rows = type => {
+    const r = S.cats[type].map(c => ({ c, b: budgetOf(fy, type, c), a: sumBy(list, type, c) })).filter(r => r.b || r.a);
+    // 科目の一覧にない科目（名前を消した科目など）の記録も落とさず「その他（未分類）」にまとめる
+    const other = list.filter(e => e.type === type && !S.cats[type].includes(e.category)).reduce((s, e) => s + e.amount, 0);
+    if (other) r.push({ c: OTHER_CAT, b: 0, a: other, other: true });
+    return r;
+  };
   const inc = rows("income"), exp = rows("expense");
   const ti = inc.reduce((s, r) => s + r.a, 0), te = exp.reduce((s, r) => s + r.a, 0), tib = inc.reduce((s, r) => s + r.b, 0), teb = exp.reduce((s, r) => s + r.b, 0);
-  const bal = S.accounts.map(a => ({ name: a.name, v: balance(a, fyEnd(fy)) })).filter(x => x.v || !S.accounts.find(a => a.name === x.name)?.archived);
-  return { fy, carry, inc, exp, ti, te, tib, teb, next: carry + ti - te, bal };
+  const bal = S.accounts.map(a => ({ name: a.name, v: balance(a, end) })).filter(x => x.v || !S.accounts.find(a => a.name === x.name)?.archived);
+  return { fy, end, later: all.length - list.length, carry, inc, exp, ti, te, tib, teb, next: carry + ti - te, bal };
 }
 function reportHtml(r) {
   const tr = (x, cls) => `<tr class="${cls || ""}"><td>${esc(x.c)}</td><td class="n">${num(x.b)}</td><td class="n">${num(x.a)}</td><td class="n">${x.a - x.b < 0 ? "△" : ""}${num(Math.abs(x.a - x.b))}</td></tr>`;
@@ -1321,15 +1367,15 @@ function reportHtml(r) {
       ${r.exp.map(x => `<tr><td>${esc(x.c)}</td><td class="n">${num(x.b)}</td><td class="n">${num(x.a)}</td><td class="n">${x.b - x.a < 0 ? "△" : ""}${num(Math.abs(x.b - x.a))}</td></tr>`).join("")}</tbody>
       <tfoot><tr><td>支出合計</td><td class="n">${num(r.teb)}</td><td class="n">${num(r.te)}</td><td class="n">${r.teb - r.te < 0 ? "△" : ""}${num(Math.abs(r.teb - r.te))}</td></tr></tfoot></table>
     <table class="sum"><tr><td>収入合計（前年度繰越金を含む）</td><td class="n">${num(r.carry + r.ti)}</td></tr><tr><td>支出合計</td><td class="n">${num(r.te)}</td></tr><tr class="b"><td>次年度繰越金</td><td class="n">${num(r.next)}</td></tr></table>
-    <h3>${r.fy >= curFy() ? `いまの残高の内訳（${today()} 現在）` : `次年度繰越金の内訳（${r.fy + 1}年3月31日現在）`}</h3><table><tbody>${r.bal.map(b => `<tr><td>${esc(b.name)}</td><td class="n">${num(b.v)}</td></tr>`).join("")}</tbody><tfoot><tr><td>合計</td><td class="n">${num(r.bal.reduce((s, b) => s + b.v, 0))}</td></tr></tfoot></table>
-    <p class="note2">差異の「△」は、収入では予算に届かなかった額、支出では予算を超えた額です。単位：円</p>
+    <h3>${r.end !== fyEnd(r.fy) ? `いまの残高の内訳（${r.end} 現在）` : `次年度繰越金の内訳（${r.fy + 1}年3月31日現在）`}</h3><table><tbody>${r.bal.map(b => `<tr><td>${esc(b.name)}</td><td class="n">${num(b.v)}</td></tr>`).join("")}</tbody><tfoot><tr><td>合計</td><td class="n">${num(r.bal.reduce((s, b) => s + b.v, 0))}</td></tr></tfoot></table>
+    <p class="note2">差異の「△」は、収入では予算に届かなかった額、支出では予算を超えた額です。${r.inc.concat(r.exp).some(x => x.other) ? `「${OTHER_CAT}」は、いまの科目の一覧にない科目で記録したものの合計です。` : ""}単位：円</p>
     <div class="signs"><div>会計　<span></span>　印</div><div>委員長　<span></span>　印</div><div>監査${conf.auditor ? "（" + esc(conf.auditor) + "）" : ""}　<span></span>　印</div></div>
     <p class="note2" style="text-align:right">上記のとおり報告します。　　　年　　月　　日</p></div>`;
 }
 function reportView() {
   const fy = theFy() === "all" ? curFy() : theFy(), r = reportData(fy), ok = Math.abs(r.next - r.bal.reduce((s, b) => s + b.v, 0)) < 1;
   return `<div class="toolbar2">${fySelect(false)}<button class="btn sm primary" onclick="App.print(${fy})">印刷・PDFで保存</button><button class="btn sm" onclick="App.reportCsv(${fy})">CSVで書き出す</button>
-      ${closed(fy) ? `<span class="tag s-won">締め済み</span>` : fy < curFy() ? `<span class="muted" style="font-size:13px">確定したら「口座・科目」タブで年度を締めてください</span>` : `<span class="muted" style="font-size:13px">年度の途中のため、${today()} までの記録で作っています</span>`}</div>
+      ${closed(fy) ? `<span class="tag s-won">締め済み</span>` : fy < curFy() ? `<span class="muted" style="font-size:13px">確定したら「口座・科目」タブで年度を締めてください</span>` : `<span class="muted" style="font-size:13px">年度の途中のため、${today()} までの記録で作っています${r.later ? `（今日より後の日付の記録 ${r.later} 件は入っていません）` : ""}</span>`}</div>
     ${ok ? "" : `<div class="note" style="margin:0 0 12px;background:var(--shu-soft)">次年度繰越金と口座残高の合計が合いません。口座の開始残高の日付を確認してください。</div>`}
     <div class="card repwrap">${reportHtml(r)}</div>`;
 }
@@ -1380,14 +1426,36 @@ function adminView() {
 }
 
 // ---------- 記録のフォーム ----------
-function closeModal() { document.getElementById("modal")?.remove(); }
+// 開いたら中の最初の操作できる要素へ、閉じたら開く前の要素へフォーカスを移す。Tab は中にとどめる
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+let modalBack = null;
+function closeModal() {
+  const m = document.getElementById("modal"); if (!m) return;
+  m.remove(); const b = modalBack; modalBack = null;
+  if (b && b.isConnected) { try { b.focus({ preventScroll: true }); } catch (e) {} }
+}
 function sheet(html) {
-  document.getElementById("modal")?.remove();
+  const old = document.getElementById("modal"), act = document.activeElement;
+  const keepId = old && act && old.contains(act) ? act.id : "", keepIdx = old && act ? [...old.querySelectorAll(FOCUSABLE)].indexOf(act) : -1;
+  if (old) old.remove(); else modalBack = act;
   const m = document.createElement("div"); m.className = "modal-bg"; m.id = "modal";
   m.onclick = ev => { if (ev.target === m) App.close(); };
-  m.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
+  m.innerHTML = `<div class="modal" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
+  const box = m.firstElementChild, h = box.querySelector("h1,h2,h3");
+  if (h) { if (!h.id) h.id = "modal-title"; box.setAttribute("aria-labelledby", h.id); }
   document.body.appendChild(m);
+  // 描き直しのときは、同じ要素（id か並び順）にフォーカスを戻す
+  const again = (keepId && document.getElementById(keepId)) || (keepIdx >= 0 && box.querySelectorAll(FOCUSABLE)[keepIdx]);
+  (again || [...box.querySelectorAll(FOCUSABLE)].find(el => el.offsetParent !== null) || box).focus({ preventScroll: true });
 }
+document.addEventListener("keydown", ev => {
+  const m = document.getElementById("modal"); if (!m || ev.key !== "Tab") return;
+  const els = [...m.querySelectorAll(FOCUSABLE)].filter(el => el.offsetParent !== null);
+  if (!els.length) { ev.preventDefault(); return; }
+  const first = els[0], last = els[els.length - 1], cur = document.activeElement;
+  if (ev.shiftKey && (cur === first || !m.contains(cur))) { ev.preventDefault(); last.focus(); }
+  else if (!ev.shiftKey && (cur === last || !m.contains(cur))) { ev.preventDefault(); first.focus(); }
+}, true);
 function setF(k, v) { if (S.form) { S.form.data[k] = v; draftSave(); } }
 const BLANK = () => ({ type: "expense", date: today(), category: "", amount: "", accountId: (S.accounts.find(a => !a.archived) || {}).id || "", toAccountId: "", projectId: "", project: "", counterparty: "", memo: "" });
 function newForm(preset) { S.form = { id: null, data: Object.assign(BLANK(), preset || {}) }; renderForm(); }
@@ -1407,7 +1475,7 @@ function renderForm() {
     <form id="form" onsubmit="event.preventDefault();App.save()" oninput="App.fin(event)" onchange="App.fin(event)"><fieldset ${lock ? "disabled" : ""} style="border:0;padding:0;margin:0">
       <div class="seg" role="group" aria-label="区分" style="margin-bottom:6px">${Object.entries(S.types).map(([k, v]) => `<button type="button" class="${t === k ? "on" : ""}" onclick="App.setF('type','${k}')">${v}</button>`).join("")}</div>
       <div class="fgrid"><div><label for="f-date">日付<span class="req">*</span></label><input id="f-date" data-f="date" type="date" value="${esc(d.date)}"></div>
-        <div><label for="f-amount">金額（円）<span class="req">*</span></label><input id="f-amount" data-f="amount" type="number" min="0" inputmode="numeric" value="${esc(d.amount)}" placeholder="例：3000"></div>
+        <div><label for="f-amount">金額（円）<span class="req">*</span></label><input id="f-amount" data-f="amount" type="number" min="1" step="1" inputmode="numeric" value="${esc(d.amount)}" placeholder="例：3000"></div>
         ${t === "transfer" ? `${accSel("accountId", "出金元の口座")}${accSel("toAccountId", "入金先の口座")}<p class="muted full" style="font-size:12px;margin:6px 0 0">口座から現金を引き出したとき・現金を預けたときに使います。収入・支出には入りません。</p>`
           : `<div><label for="f-category">科目<span class="req">*</span></label><select id="f-category" data-f="category"><option value="">選んでください</option>${S.cats[t].map(c => `<option ${d.category === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
              ${accSel("accountId", t === "income" ? "入金した口座" : "支払った口座")}
@@ -1430,7 +1498,7 @@ function reconForm(id) {
   const a = acc(id), b = balance(a, today());
   sheet(`<div class="inline" style="justify-content:space-between"><span class="muted" style="font-size:13px">残高の照合</span><button class="btn sm" onclick="App.close()">閉じる</button></div>
     <h2 class="title">${esc(a.name)}</h2><p class="muted" style="font-size:13px">${a.kind === "bank" ? "通帳やネットバンキング" : "手元の現金を数えた"}の残高を入れてください。帳簿（SOROBAN）の残高と合っているか確かめます。</p>
-    <div class="fgrid"><div><label for="r-date">日付</label><input id="r-date" type="date" value="${today()}" oninput="App.reconCalc('${jq(id)}')"></div><div><label for="r-bal">実際の残高（円）</label><input id="r-bal" type="number" min="0" inputmode="numeric" oninput="App.reconCalc('${jq(id)}')"></div>
+    <div class="fgrid"><div><label for="r-date">日付</label><input id="r-date" type="date" value="${today()}" oninput="App.reconCalc('${jq(id)}')"></div><div><label for="r-bal">実際の残高（円）</label><input id="r-bal" type="number" min="0" step="1" inputmode="numeric" oninput="App.reconCalc('${jq(id)}')"></div>
       <div class="full"><label for="r-note">メモ</label><input id="r-note" placeholder="例：記帳済み"></div></div>
     <div class="note" id="r-res" style="margin-top:14px">帳簿の残高：<b class="money">${yen(b)}</b></div>
     <div class="actions"><button class="btn primary" onclick="App.reconSave('${jq(id)}')">記録する</button></div>
@@ -1442,7 +1510,7 @@ function accForm(id) {
     <h2 class="title">${id ? "口座を編集" : "口座を追加"}</h2>
     <div class="fgrid"><div class="full"><label for="a-name">口座名<span class="req">*</span></label><input id="a-name" value="${esc(a.name)}" placeholder="例：〇〇銀行 普通／手元現金"></div>
       <div><label for="a-kind">種類</label><select id="a-kind"><option value="bank" ${a.kind === "bank" ? "selected" : ""}>銀行口座</option><option value="cash" ${a.kind === "cash" ? "selected" : ""}>現金</option></select></div>
-      <div><label for="a-op">開始残高（円）</label><input id="a-op" type="number" min="0" inputmode="numeric" value="${a.opening || ""}"></div>
+      <div><label for="a-op">開始残高（円）</label><input id="a-op" type="number" min="0" step="1" inputmode="numeric" value="${a.opening || ""}"></div>
       <div><label for="a-od">使い始めた日（任意）</label><input id="a-od" type="date" value="${esc(a.openingDate)}"></div>
       <div class="full"><label for="a-note">メモ</label><input id="a-note" value="${esc(a.note)}" placeholder="例：支店名・名義（口座番号は書かないでください）"></div>
       ${id ? `<label class="inline full" style="gap:8px;margin-top:10px;font-weight:500"><input id="a-arch" type="checkbox" style="width:auto;margin:0" ${a.archived ? "checked" : ""}>使っていない（記録の選択肢から外す）</label>` : ""}</div>
@@ -1450,8 +1518,11 @@ function accForm(id) {
 }
 
 // ---------- 操作 ----------
+// 金額のチェック：0以上（min=1 なら1以上）の整数だけ通す。空欄は empty を返す
+const intIn = (v, min) => { const s = String(v ?? "").normalize("NFKC").trim(); return s === "" ? "empty" : /^\d+$/.test(s) && Number(s) >= min && Number.isSafeInteger(Number(s)) ? "ok" : "ng"; };
 function csvDownload(name, rows) {
-  const q = v => { const s = (typeof v === "string" && /^([=+@\t\r]|-(?!\d))/.test(v) ? "'" + v : String(v ?? "")); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  // 全セルを " で囲む。= + - @ タブ CR で始まる文字は、表計算ソフトで式として動かないよう先頭に ' を付ける
+  const q = v => { const s = typeof v === "string" && /^[=+\-@\t\r]/.test(v) ? "'" + v : String(v ?? ""); return `"${s.replace(/"/g, '""')}"`; };
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv" }));
   a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
@@ -1462,7 +1533,8 @@ window.App = {
   reload: safe(async () => { await api("list", {}, "最新の情報を読み込んでいます…"); render(); }),
   fy: v => { S.fy = v === "all" ? "all" : Number(v); S.budgetDraft = null; render(); },
   f: (k, v) => { S[k] = v; render(); },
-  search: v => { S.q = v; render(); const el = document.getElementById("q"); el.focus(); el.setSelectionRange(v.length, v.length); },
+  // 日本語の変換中は描き直さず、確定したとき（compositionend）に結果の部分だけ描き直す
+  search: (v, ev) => { S.q = v; if (ev && ev.isComposing) return; const box = document.getElementById("book-res"); if (box) box.innerHTML = bookRes(); else render(); },
   byProj: k => { S.fProj = k; S.tab = "book"; S.fy = theFy(); render(); },
   new: () => newForm(), edit: id => editForm(id),
   sponsor: id => { const s = (S.sponsors || []).find(x => x.id === id); if (!s) return;
@@ -1475,13 +1547,26 @@ window.App = {
   save: safe(async () => {
     const f = S.form; if (!f) return;
     document.querySelectorAll("#form [data-f]").forEach(el => { if (el.dataset.f !== "project") f.data[el.dataset.f] = el.value; });
+    const d = f.data, orig = f.id ? S.entries.find(x => x.id === f.id) : null;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date || "")) { document.getElementById("f-date")?.focus(); throw new Error("日付を入れてください"); }
+    const ai = intIn(d.amount, 1);
+    if (ai !== "ok") { document.getElementById("f-amount")?.focus(); throw new Error(ai === "empty" ? "金額を入れてください" : "金額は1円以上の整数で入れてください（小数やマイナスは使えません）"); }
+    d.amount = String(Number(String(d.amount).normalize("NFKC").trim()));
+    // 締めた年度は、元の日付の年度だけでなく、新しい日付の年度も確かめる（新しい記録も同じ）
+    if (orig && closed(orig.fy)) throw new Error(`${orig.fy}年度は締めてあるため、この記録は直せません`);
+    const nfy = fyOf(d.date);
+    if (closed(nfy)) { document.getElementById("f-date")?.focus(); throw new Error(`${nfy}年度は締めてあるため、${md(d.date)}の日付では${f.id ? "直せません" : "記録できません"}。日付を確かめてください`); }
     const p = Object.assign({}, f.data, { id: f.id || undefined, source: f.source, sourceId: f.sourceId });
     await api("save", p, "保存しています…");
     S.form = null; draftClear(); closeModal(); render(); toast(f.id ? "直しました" : "記録しました");
   }),
   voidE: safe(async id => { const r = prompt("取り消す理由（任意）。取り消した記録は「取消も表示」で見られます。"); if (r === null) return; await api("void", { id, reason: r }, "取り消しています…"); S.form = null; draftClear(); closeModal(); render(); toast("取り消しました"); }),
   unvoid: safe(async id => { await api("void", { id, restore: true }, "戻しています…"); closeModal(); S.form = null; render(); toast("元に戻しました"); }),
-  saveBudget: safe(async fy => { const items = [...document.querySelectorAll(".bgt")].map(el => ({ type: el.dataset.type, category: el.dataset.cat, amount: el.value || 0 })); await api("budget", { fy, items }, "保存しています…"); render(); toast(fy + "年度の予算を保存しました"); }),
+  saveBudget: safe(async fy => {
+    const bad = [...document.querySelectorAll(".bgt")].find(el => intIn(el.value, 0) === "ng");
+    if (bad) { bad.focus(); throw new Error(`「${bad.dataset.cat}」の予算は0以上の整数で入れてください（小数やマイナスは使えません）`); }
+    if (closed(fy)) throw new Error(`${fy}年度は締めてあるため、予算は変えられません`);
+    const items = [...document.querySelectorAll(".bgt")].map(el => ({ type: el.dataset.type, category: el.dataset.cat, amount: el.value || 0 })); await api("budget", { fy, items }, "保存しています…"); render(); toast(fy + "年度の予算を保存しました"); }),
   copyBudget: fy => { let n = 0; document.querySelectorAll(".bgt").forEach(el => { const b = budgetOf(fy - 1, el.dataset.type, el.dataset.cat); if (b) { el.value = b; n++; } }); toast(n ? `前年度の予算を ${n} 件写しました。「予算を保存」で確定します` : "前年度の予算がありません"); },
   print: fy => { const w = window.open("", "_blank"); if (!w) return toast("ポップアップを許可してください"); w.document.write(`<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>${fy}年度 収支計算書</title><style>${REP_CSS}@page{size:A4;margin:14mm}</style></head><body>${reportHtml(reportData(fy))}<script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close(); },
   reportCsv: fy => { const r = reportData(fy); csvDownload(`SOROBAN_収支計算書_${fy}年度.csv`, [["区分", "科目", "予算額", "決算額"], ["収入", "前年度繰越金", r.carry, r.carry], ...r.inc.map(x => ["収入", x.c, x.b, x.a]), ...r.exp.map(x => ["支出", x.c, x.b, x.a]), ["", "次年度繰越金", "", r.next]]); },
@@ -1489,9 +1574,9 @@ window.App = {
   recon: id => reconForm(id),
   reconCalc: id => { const a = acc(id), d = val("r-date") || today(), b = balance(a, d), v = val("r-bal"); const el = document.getElementById("r-res");
     el.innerHTML = `帳簿の残高（${md(d)}）：<b class="money">${yen(b)}</b>` + (v === "" ? "" : Number(v) === b ? `　<b style="color:var(--ok)">一致しています</b>` : `　<b class="due-over">差 ${Number(v) - b > 0 ? "+" : "−"}${num(Math.abs(Number(v) - b))}円</b><br><span style="font-size:12.5px">記録もれ・二重記録・金額の打ち間違いがないか、出納帳でこの口座に絞って確かめてください。</span>`); },
-  reconSave: safe(async id => { if (val("r-bal") === "") return toast("実際の残高を入れてください"); await api("recon", { accountId: id, date: val("r-date"), balance: val("r-bal"), note: val("r-note") }, "記録しています…"); closeModal(); render(); toast("照合を記録しました"); }),
+  reconSave: safe(async id => { const ri = intIn(val("r-bal"), 0); if (ri === "empty") return toast("実際の残高を入れてください"); if (ri === "ng") return toast("実際の残高は0以上の整数で入れてください（小数やマイナスは使えません）"); await api("recon", { accountId: id, date: val("r-date"), balance: val("r-bal"), note: val("r-note") }, "記録しています…"); closeModal(); render(); toast("照合を記録しました"); }),
   accForm: id => accForm(id),
-  accSave: safe(async id => { await api("account", { id: id || undefined, name: val("a-name"), kind: val("a-kind"), opening: val("a-op") || 0, openingDate: val("a-od"), note: val("a-note"), archived: document.getElementById("a-arch")?.checked || false }, "保存しています…"); closeModal(); render(); toast("保存しました"); }),
+  accSave: safe(async id => { if (intIn(val("a-op"), 0) === "ng") { document.getElementById("a-op")?.focus(); throw new Error("開始残高は0以上の整数で入れてください（小数やマイナスは使えません）"); } await api("account", { id: id || undefined, name: val("a-name"), kind: val("a-kind"), opening: val("a-op") || 0, openingDate: val("a-od"), note: val("a-note"), archived: document.getElementById("a-arch")?.checked || false }, "保存しています…"); closeModal(); render(); toast("保存しました"); }),
   catAdd: t => { const box = document.getElementById("cat-" + t); box.insertAdjacentHTML("beforeend", `<div class="inline catrow" style="gap:6px"><input value="" data-from="" aria-label="科目名" placeholder="新しい科目"><span style="width:76px"></span></div>`); box.lastElementChild.querySelector("input").focus(); },
   catDel: (t, i) => { const r = document.querySelectorAll(`#cat-${t} .catrow`)[i]; if (r) r.remove(); },
   catMove: (t, i, d) => { const rows = [...document.querySelectorAll(`#cat-${t} .catrow`)]; if (i + d < 0) return; rows[i].parentNode.insertBefore(rows[i], rows[i + d]); },
