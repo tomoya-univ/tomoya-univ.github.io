@@ -1016,17 +1016,38 @@ const _fetch = window.fetch.bind(window);
 window.fetch = async (url, opt) => {
   if (url === API_URL && FAST.cached) {
     let a = null; try { a = JSON.parse(opt.body).action; } catch {}
-    if (a === "list") { const j = FAST.cached; FAST.cached = null; return { json: async () => j }; }
+    if (a === "list") { const j = FAST.cached; FAST.cached = null; return { ok: true, json: async () => j }; }
   }
   let act = null; try { act = JSON.parse(opt.body).action; } catch {}
   const res = await _fetch(url, opt);
   if (url === API_URL && !/^(file|fileChunk|uploadStart|pub|sign|verify|listYear)/.test(act || "")) res.clone().json().then(j => {
-    if (j && j.ok && j.data && j.data.me && j.data[FAST.key]) { try { const c = { ok: true, data: j.data }; localStorage.setItem("cache_" + FAST.app, JSON.stringify({ email: j.data.me.email, at: Date.now(), j: c })); } catch (e) {} }
+    if (j && j.ok && j.data && j.data.me && j.data[FAST.key]) { try { const c = { ok: true, data: liteData(j.data) }; localStorage.setItem("cache_" + FAST.app, JSON.stringify({ email: j.data.me.email, at: Date.now(), j: c })); } catch (e) {} }
   }).catch(() => {});
   return res;
 };
+// 端末に残すのは、団体の一覧を出すのに要る最小限だけ。連絡先の電話・メール・卒業年度・メモなど人に関する詳細や、
+// 自由に書いたメモ・やり取りの内容は保存せず、画面を開いている間（メモリ）だけ持つ。
+const pick = (o, keys) => { const r = {}; keys.forEach(k => { if (o && o[k] !== undefined) r[k] = o[k]; }); return r; };
+const omit = (o, keys) => { const r = Object.assign({}, o); keys.forEach(k => delete r[k]); return r; };
+const LITE_ORG = ["id", "name", "kana", "cat", "sub", "tags", "owner", "archived", "createdBy", "createdAt", "updatedAt"];
+const LITE_CONTACT = ["id", "orgId", "cat", "name", "kana", "title", "dept", "owner", "archived", "createdBy", "createdAt", "updatedAt"];
+function liteData(d) {
+  return Object.assign({}, d, {
+    _lite: true,
+    orgs: (d.orgs || []).map(o => pick(o, LITE_ORG)),
+    contacts: (d.contacts || []).map(c => pick(c, LITE_CONTACT)),
+    deals: (d.deals || []).map(x => omit(x, ["note"])),
+    acts: (d.acts || []).map(x => omit(x, ["detail"])),
+    tasks: (d.tasks || []).map(x => omit(x, ["note"])),
+    audit: []
+  });
+}
 function fastBoot() {
-  try { const c = JSON.parse(localStorage.getItem("cache_" + FAST.app) || "null"); if (c && c.email && c.email === sessEmail()) { FAST.cached = c.j; return true; } } catch {}
+  try {
+    const c = JSON.parse(localStorage.getItem("cache_" + FAST.app) || "null");
+    if (c && c.j && c.j.data && !c.j.data._lite) { c.j.data = liteData(c.j.data); localStorage.setItem("cache_" + FAST.app, JSON.stringify(c)); }   // 前の版で保存した詳細入りのキャッシュは、詳細を消して保存し直す
+    if (c && c.email && c.email === sessEmail()) { FAST.cached = c.j; return true; }
+  } catch {}
   return false;
 }
 async function fastRefresh() {
@@ -1056,8 +1077,10 @@ const S = {
   token: null, me: null, people: [], users: [], audit: [], lastBackup: null,
   orgs: [], contacts: [], deals: [], acts: [], tasks: [],
   cats: {}, stages: {}, actTypes: {}, dealKinds: {},
-  tab: "home", q: "", cat: "", showArchived: false, taskWho: "me", taskDone: false, fy: null, form: null, view: null
+  tab: "home", q: "", cat: "", showArchived: false, taskWho: "me", taskDone: false, fy: null, form: null, view: null,
+  lite: false   // true の間は、端末に保存した最小限の内容で表示している（連絡先の詳細などはまだ無い）
 };
+const LITE_MSG = "最新の情報（連絡先の詳細など）をまだ読み込めていません。少し待つか「最新にする」を押してから、もう一度お試しください";
 const KLABEL = { org: "団体", contact: "連絡先", deal: "協賛", act: "やり取りの記録", task: "対応予定" };
 const STAGE_ORDER = ["lead", "asked", "review", "won", "lost"];
 
@@ -1101,22 +1124,49 @@ const focusAfter = f => setTimeout(() => { const all = [...document.querySelecto
 let busyEl = null;
 function busy(msg) { if (FAST.quiet) return; if (!busyEl) { busyEl = document.createElement("div"); busyEl.className = "busy"; document.body.appendChild(busyEl); } busyEl.textContent = msg || "処理中…"; }
 function unbusy() { busyEl?.remove(); busyEl = null; }
+const MSG = {
+  json: "サーバーから正しい応答がありませんでした。少し待ってからもう一度お試しください。",
+  net: "通信できませんでした。電波の状態を確かめて、もう一度お試しください。",
+  time: "時間がかかりすぎたため中断しました。もう一度お試しください。",
+  busy: "処理中です。終わるまでお待ちください",
+  server: "サーバーで処理できませんでした。少し待ってからもう一度お試しください。"
+};
+const READ_ONLY = /^(list|get)$/;              // 読み取りだけの操作（通信に失敗したら1回だけ自動で再試行する）
+const UNDO_ACTS = /^(delete|delUser)$/;        // 送る前に数秒の「取り消し」待ちが入る操作（待つ時間はタイムアウトに含めない）
+const netErr = m => { const e = new Error(m); e.net = true; return e; };
+// サーバーのエラー文が日本語でないとき（英語のままのとき）は、そのまま出さずに分かりやすい文にする
+const jaErr = m => /[ぁ-んァ-ヶ一-龠]/.test(String(m || "")) ? String(m) : MSG.server;
+async function post(action, payload) {
+  const ctl = new AbortController(); let timedOut = false;
+  const tm = setTimeout(() => { timedOut = true; ctl.abort(); }, 30000 + (UNDO_ACTS.test(action) ? 6000 : 0));
+  try {
+    let res;
+    try { res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action, payload }), signal: ctl.signal }); }
+    catch (e) { if (e && e.uxUndo) throw e; throw netErr(timedOut ? MSG.time : MSG.net); }
+    if (!res.ok) throw netErr(MSG.json);
+    try { return await res.json(); } catch (e) { throw netErr(timedOut ? MSG.time : MSG.json); }
+  } finally { clearTimeout(tm); }
+}
 let inFlight = false;
 async function api(action, payload = {}, msg) {
   if (inFlight && FAST.refreshing) { try { await FAST.refreshing; } catch (e) {} }
-  if (inFlight) throw null;
+  if (inFlight) throw new Error(MSG.busy);
   inFlight = true; busy(msg);
   try {
-    const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action, payload }) });
-    const j = await res.json();
+    let j;
+    try { j = await post(action, payload); }
+    catch (e) { if (!e || !e.net || !READ_ONLY.test(action)) throw e; await new Promise(r => setTimeout(r, 800)); j = await post(action, payload); }
+    if (!j || typeof j !== "object") throw new Error(MSG.json);
     if (j.session) localStorage.setItem("jichi_session", j.session);
     if (!j.ok) {
-      if (j.error.startsWith("AUTH")) { logout(); throw new Error("ログインの有効期限が切れました。もう一度ログインしてください"); }
-      if (j.error === "NOT_MEMBER") { renderDenied(jwt(S.token)?.email || "このアカウント"); throw null; }
-      throw new Error(j.error);
+      const err = String(j.error || "");
+      if (err.startsWith("AUTH")) { logout(); throw new Error("ログインの有効期限が切れました。もう一度ログインしてください"); }
+      if (err === "NOT_MEMBER") { clearLocal(); renderDenied(jwt(S.token)?.email || "このアカウント"); throw null; }
+      throw new Error(jaErr(err));
     }
     const d = j.data;
     if (d?.orgs) {
+      S.lite = !!d._lite;
       PeopleDir.remember(d.users); PeopleDir.remember(d.people);
       Object.assign(S, { me: d.me, people: d.people, users: d.users, audit: d.audit, lastBackup: d.lastBackup, orgs: d.orgs, contacts: d.contacts, deals: d.deals, acts: d.acts, tasks: d.tasks, cats: d.cats, stages: d.stages, actTypes: d.actTypes, dealKinds: d.dealKinds });
     }
@@ -1156,7 +1206,8 @@ function logout() { localStorage.removeItem("jichi_session"); clearLocal(); S.to
 function renderLogin() {
   if (!window.__gisOk) { const a = arguments; $app.innerHTML = `<div class="center muted">読み込み中…</div>`; return (window.__gis || waitGis()).then(() => { window.__gisOk = true; renderLogin.apply(null, a); }); }
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2 class="brandname">TSUNAGU</h2><div class="tag" style="background:none">連携先・協賛の管理</div>
-    <p>登録されたGoogleアカウントでログインしてください</p><div id="gbtn"></div></div></div>`;
+    <p>登録されたGoogleアカウントでログインしてください</p><div id="gbtn"></div>
+    <p style="margin:22px 0 0;font-size:12px"><a href="/jichi-privacy.html" target="_blank" rel="noopener">個人情報の取扱い</a></p></div></div>`;
   google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
   google.accounts.id.prompt();
 }
@@ -1282,17 +1333,46 @@ function actList(list, showOrg) {
 }
 
 // ---------- 詳細（右から出る画面） ----------
-function closeModal() { document.getElementById("modal")?.remove(); S.view = null; }
+// 詳細・入力の画面：開く前の要素を覚えておき、閉じたらそこへフォーカスを戻す。開いている間は Tab を画面の中にとどめる
+let modalOpener = null;
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+function closeModal() {
+  const m = document.getElementById("modal"); S.view = null; if (!m) return;
+  m.remove();
+  const back = modalOpener; modalOpener = null;
+  restoreFocus(back);
+}
+// 画面を描き直して元の要素が無くなっていたら、同じ操作の要素（onclick が同じもの）を探してフォーカスする
+function restoreFocus(el) {
+  if (!el || el === document.body || typeof el.focus !== "function") return;
+  if (!el.isConnected) { const oc = el.getAttribute && el.getAttribute("onclick"); el = oc ? [...document.querySelectorAll("[onclick]")].find(x => x.getAttribute("onclick") === oc) : null; }
+  if (el) el.focus({ preventScroll: true });
+}
 function sheet(html) {
-  document.getElementById("modal")?.remove();
+  const old = document.getElementById("modal");
+  if (!old) modalOpener = document.activeElement;   // 詳細から詳細へ移るときは、最初に開いた要素を覚えたままにする
+  old?.remove();
   const m = document.createElement("div"); m.className = "modal-bg"; m.id = "modal";
   m.onclick = ev => { if (ev.target === m) App.close(); };
   m.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
+  const box = m.firstElementChild, h = box.querySelector("h2");
+  if (h) { h.id = "modal-title"; box.setAttribute("aria-labelledby", "modal-title"); }
   document.body.appendChild(m);
-  m.querySelector("button, input, select, textarea")?.focus({ preventScroll: true });
+  box.querySelector(FOCUSABLE)?.focus({ preventScroll: true });
 }
+document.addEventListener("keydown", e => {
+  if (e.key !== "Tab") return;
+  const box = document.querySelector("#modal .modal"); if (!box) return;
+  const ae = document.activeElement;
+  if (ae && !box.contains(ae) && ae.closest && ae.closest('[role=dialog], .ux-undo, .sug, .toast')) return;   // ほかの小さな画面（不具合の報告・取り消し・お知らせ）を使っているとき
+  const list = [...box.querySelectorAll(FOCUSABLE)].filter(x => x.offsetParent !== null);
+  if (!list.length) return;
+  const first = list[0], last = list[list.length - 1];
+  if (e.shiftKey && (ae === first || !box.contains(ae))) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && (ae === last || !box.contains(ae))) { e.preventDefault(); first.focus(); }
+});
 const head = (kind, title, sub, btns) => `<div class="inline" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="muted" style="font-size:13px">${KLABEL[kind]}</span><div class="inline">${btns || ""}<button class="btn sm" onclick="App.close()">閉じる</button></div></div>
-  <h2 class="title" style="margin-bottom:4px">${esc(title)}</h2>${sub ? `<div style="margin-bottom:6px">${sub}</div>` : ""}`;
+  <h2 class="title" style="margin-bottom:4px">${esc(title)}</h2>${sub ? `<div style="margin-bottom:6px">${sub}</div>` : ""}${S.lite ? `<p class="muted" style="font-size:12px;margin:0 0 6px">連絡先などの詳細を読み込み中…</p>` : ""}`;
 const dl = rows => `<dl>${rows.filter(r => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
 const link = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t || u)}</a>`;
 function openOrg(id) {
@@ -1358,6 +1438,7 @@ function newForm(kind, preset) {
   renderForm();
 }
 function editForm(kind, id) {
+  if (S.lite) return toast(LITE_MSG);
   const r = REC[kind](id); if (!r) return;
   const data = Object.assign(BLANK[kind](), r);
   if (kind === "act") data.at = String(r.at || "").replace(" ", "T");
@@ -1460,20 +1541,45 @@ function parseTable(text) {
 const IMP_COLS = { "団体名": "org", "団体": "org", "会社名": "org", "区分": "cat", "業種": "sub", "部署名": "dept", "住所": "address", "団体電話": "orgPhone", "代表電話": "orgPhone", "ホームページ": "url", "URL": "url",
   "氏名": "name", "名前": "name", "担当者": "name", "よみがな": "kana", "ふりがな": "kana", "フリガナ": "kana", "姓": "lastName", "名": "firstName", "せい": "lastKana", "めい": "firstKana", "セイ": "lastKana", "メイ": "firstKana", "役職": "title", "部署": "dept", "メール": "email", "メールアドレス": "email", "電話": "phone", "電話番号": "phone", "携帯": "phone", "卒業年度": "gradYear", "メモ": "note", "備考": "note" };
 const catOf = s => /協賛|スポンサ|企業/.test(s) ? "sponsor" : /学内|教職員|大学職員|部署/.test(s) ? "campus" : /OB|OG|卒業/.test(s) ? "alumni" : /外部|他大学|団体/.test(s) ? "external" : "";
-let IMP = [];
+let IMP = [], IMP_SKIP = 0;
+// 連絡先の重複：メールアドレスが同じ。メールが無いときは、氏名と団体名が同じ（空白・全角半角・ひらがなカタカナの違いは同じとみなす）
+const dupKeys = (name, orgName, email) => { const e = String(email || "").trim().toLowerCase(); return [e ? "e:" + e : "", name ? "n:" + norm(name) + "|" + norm(orgName) : ""]; };
+const dupCheck = keys => keys[0] || keys[1];   // 確かめるのは、メールがあればメール、無ければ氏名＋団体名
+function impDedupe(rows) {
+  const seen = new Set();
+  const add = keys => keys.forEach(k => { if (k) seen.add(k); });
+  S.contacts.forEach(c => add(dupKeys(c.name || [c.lastName, c.firstName].filter(Boolean).join(" "), org(c.orgId)?.name || "", c.email)));
+  const out = []; let skip = 0;
+  rows.forEach(o => {
+    const keys = o.name ? dupKeys(o.name, o.org, o.email) : ["", ""];
+    if (dupCheck(keys) && seen.has(dupCheck(keys))) {
+      skip++;
+      // 連絡先は登録しない。まだ無い団体なら、団体だけは登録する
+      if (o.org && !S.orgs.some(x => x.name === o.org) && !out.some(x => x.org === o.org)) out.push(pick(o, ["org", "cat", "sub", "address", "orgPhone", "url"]));
+      return;
+    }
+    add(keys);
+    out.push(o);
+  });
+  return { rows: out, skip };
+}
 function impPreview() {
+  if (S.lite) return toast(LITE_MSG);
   const t = parseTable(val("imp"));
   if (t.length < 2) return toast("見出しの行と、1行以上のデータを貼り付けてください");
   const keys = t[0].map(h => IMP_COLS[h.trim()] || null);
   if (!keys.includes("org") && !keys.includes("name") && !keys.includes("lastName")) return toast("「団体名」か「氏名」（または「姓」）の見出しが見つかりません");
-  IMP = t.slice(1).map(r => { const o = {}; keys.forEach((k, i) => { if (k) o[k] = (r[i] || "").trim(); }); o.cat = catOf(o.cat || "") || "sponsor"; if (!o.name && (o.lastName || o.firstName)) o.name = [o.lastName, o.firstName].filter(Boolean).join(" "); return o; }).filter(o => o.org || o.name);
+  const dd = impDedupe(t.slice(1).map(r => { const o = {}; keys.forEach((k, i) => { if (k) o[k] = (r[i] || "").trim(); }); o.cat = catOf(o.cat || "") || "sponsor"; if (!o.name && (o.lastName || o.firstName)) o.name = [o.lastName, o.firstName].filter(Boolean).join(" "); return o; }).filter(o => o.org || o.name));
+  IMP = dd.rows; IMP_SKIP = dd.skip;
   const newOrgs = [...new Set(IMP.map(o => o.org).filter(n => n && !S.orgs.some(x => x.name === n)))];
-  document.getElementById("impv").innerHTML = `<div class="note" style="margin-top:12px">${IMP.length}行を読み取りました。新しい団体 ${newOrgs.length}件・連絡先 ${IMP.filter(o => o.name).length}人を登録します。${t[0].filter(h => !IMP_COLS[h.trim()]).length ? `<br>使わない列：${esc(t[0].filter(h => !IMP_COLS[h.trim()]).join("、"))}` : ""}</div>
+  document.getElementById("impv").innerHTML = `<div class="note" style="margin-top:12px">${IMP.length}行を読み取りました。新しい団体 ${newOrgs.length}件・連絡先 ${IMP.filter(o => o.name).length}人を登録します。${IMP_SKIP ? `<br>すでに登録されている連絡先や、貼り付けた中で重なっている連絡先（メールアドレスが同じ、メールが無いときは氏名と団体名が同じ）<b>${IMP_SKIP}人</b>は登録しません。` : ""}${t[0].filter(h => !IMP_COLS[h.trim()]).length ? `<br>使わない列：${esc(t[0].filter(h => !IMP_COLS[h.trim()]).join("、"))}` : ""}</div>
     <div style="overflow:auto;max-height:240px;margin-top:8px"><table class="wide"><thead><tr><th>団体名</th><th>区分</th><th>氏名</th><th>役職</th><th>メール</th></tr></thead><tbody>${IMP.slice(0, 50).map(o => `<tr><td>${esc(o.org)}</td><td>${esc(S.cats[o.cat])}</td><td>${esc(o.name)}</td><td>${esc(o.title)}</td><td>${esc(o.email)}</td></tr>`).join("")}</tbody></table></div>
-    <div class="actions"><button class="btn primary" onclick="App.impRun()">この内容で登録する</button></div>`;
+    ${IMP.length ? `<div class="actions"><button class="btn primary" onclick="App.impRun()">この内容で登録する</button></div>` : ""}`;
 }
 function csv(kind) {
-  const q = v => { const s = (typeof v === "string" && /^([=+@\t\r]|-(?!\d))/.test(v) ? "'" + v : String(v ?? "")); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  if (S.lite) return toast(LITE_MSG);
+  // すべてのセルを " で囲む。= + - @ タブ CR で始まる文字は、表計算ソフトで式として動かないよう先頭に ' を付ける
+  const q = v => { let s = String(v ?? ""); if (typeof v === "string" && /^[=+\-@\t\r]/.test(v)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
   const sets = {
     orgs: [["団体名", "よみがな", "区分", "業種・部署", "住所", "電話", "メール", "ホームページ", "担当", "タグ", "メモ", "しまった"], S.orgs.map(o => [o.name, o.kana, S.cats[o.cat], o.sub, o.address, o.phone, o.email, o.url, nameOf(o.owner), o.tags, o.note, o.archived ? "○" : ""])],
     contacts: [["姓", "名", "せい", "めい", "団体名", "区分", "役職", "部署", "メール", "電話", "卒業年度", "担当", "メモ"], S.contacts.map(c => { const sp = s => String(s || "").split(/[\s　]+/); const n = c.lastName || c.firstName ? [c.lastName, c.firstName] : [sp(c.name)[0], sp(c.name).slice(1).join(" ")], k = c.lastKana || c.firstKana ? [c.lastKana, c.firstKana] : [sp(c.kana)[0], sp(c.kana).slice(1).join(" ")]; return [n[0], n[1], k[0] || "", k[1] || "", org(c.orgId)?.name || "", S.cats[c.cat], c.title, c.dept, c.email, c.phone, c.gradYear, nameOf(c.owner), c.note]; })],
@@ -1522,7 +1628,7 @@ window.App = {
     await api("delete", { kind, id }, "削除しています…");
     S.form = null; draftClear(); closeModal(); render(); toast("削除しました");
   }),
-  impPreview, impRun: safe(async () => { if (!IMP.length) return; await api("import", { rows: IMP }, "登録しています…"); IMP = []; render(); toast("一括登録しました"); }),
+  impPreview, impRun: safe(async () => { if (!IMP.length) return; const skip = IMP_SKIP; await api("import", { rows: IMP }, "登録しています…"); IMP = []; IMP_SKIP = 0; render(); toast(skip ? `一括登録しました（重複していた連絡先 ${skip}人は登録しませんでした）` : "一括登録しました"); }),
   csv,
   addUser: safe(async () => { await api("addUser", { email: val("u-email"), role: val("u-role"), type: val("u-type") }); render(); toast("追加しました"); }),
   setRole: safe(async (email, role) => { await api("setRole", { email, role }); render(); toast("変更しました"); }),

@@ -13,10 +13,21 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
+  // ページを開くとき（ナビゲーション）はクエリ付きでも index.html として扱う
+  const isNav = e.request.mode === "navigate";
+  const reqUrl = isNav && url.search ? new URL("./index.html", location.href).href : e.request.url;
   e.respondWith(
     // ブラウザのキャッシュを使わず毎回サーバーに確認する（更新がすぐ反映されるように）
-    fetch(e.request.url, { cache: "no-cache", credentials: "same-origin" })
-      .then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return res; })
-      .catch(() => caches.match(e.request).then(r => r || caches.match("./index.html")))
+    fetch(reqUrl, { cache: "no-cache", credentials: "same-origin" })
+      .then(res => {
+        // 正常な応答・同じオリジン・クエリなしのときだけキャッシュする
+        const u = new URL(res.url || reqUrl);
+        if (res.ok && u.origin === location.origin && !u.search) {
+          const copy = res.clone();
+          e.waitUntil(caches.open(CACHE).then(c => c.put(reqUrl, copy)).catch(() => {}));
+        }
+        return res;
+      })
+      .catch(() => caches.match(reqUrl).then(r => r || caches.match("./index.html")))
   );
 });
