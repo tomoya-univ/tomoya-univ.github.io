@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <title>TSUDOI｜出欠・日程調整</title>
-<script src="https://accounts.google.com/gsi/client" async></script>
+<!-- Google ログインの部品は、ログイン画面を出すときだけ読み込む（loadGis） -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&display=swap" rel="stylesheet">
@@ -177,7 +177,7 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 #gbtn{display:flex;justify-content:center}
 
 /* ---- 通知・処理中 ---- */
-.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:999px;z-index:30;font-size:13.5px;box-shadow:0 8px 24px rgba(19,26,46,.25)}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:999px;z-index:10045;font-size:13.5px;box-shadow:0 8px 24px rgba(19,26,46,.25)}
 .busy{position:fixed;inset:0;background:rgba(244,246,249,.6);display:grid;place-items:center;z-index:25;font-weight:500;color:var(--ink-2);backdrop-filter:blur(1px)}
 
 /* ---- スマホ ---- */
@@ -318,9 +318,9 @@ html tr.row:hover td,html .btn.warn:hover,html .btn.ng:hover,html .res .best,htm
 .pill.done{background:#EAF6EF;color:var(--ok)}
 .pill.fix{background:#E8EBF4;color:var(--band)}
 .ans{display:flex;flex-direction:column;gap:8px;margin-top:8px}
-.ans .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
-.ans .lab{font-size:14px;font-weight:500}
-.mk{display:flex;gap:6px}
+.ans .row{display:flex;justify-content:space-between;align-items:center;gap:8px 10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;flex-wrap:wrap}
+.ans .lab{font-size:14px;font-weight:500;flex:1 1 10em;min-width:0;overflow-wrap:anywhere}
+.mk{display:flex;gap:6px;margin-left:auto;flex:none}
 .mk button{all:unset;cursor:pointer;min-width:40px;height:36px;padding:0 8px;box-sizing:border-box;border:1.5px solid var(--line-2);border-radius:8px;display:grid;place-items:center;font-size:16px;font-weight:700;color:var(--muted);background:#fff}
 .mk button.on.o{border-color:var(--ok);background:#EAF6EF;color:var(--ok)}
 .mk button.on.t{border-color:#C98A00;background:#FFF6DF;color:#9A6200}
@@ -345,6 +345,9 @@ html tr.row:hover td,html .btn.warn:hover,html .btn.ng:hover,html .res .best,htm
 .picker input{width:auto;margin:0}
 .allbox{display:flex;gap:10px;align-items:center;font-size:14px;margin:10px 0;cursor:pointer;color:var(--ink);font-weight:500}
 .allbox input{width:auto;margin:0}
+.pubfoot{text-align:center;font-size:12px;margin-top:18px}
+.login .pubfoot{margin:18px 0 0}
+.gclear{margin-top:10px;font-size:12.5px}
 @media(max-width:860px){.orow{grid-template-columns:1fr 1fr 34px}.orow>:nth-child(1){grid-column:1/3}.orow>:nth-child(4){grid-column:1/3}}
 </style>
 <!-- jichi-motion: 読み込み中の動き・画面切り替えのモーション（自治会アプリ共通） -->
@@ -458,7 +461,7 @@ body:has(.jm-load) .busy{display:none}
 })();
 </script>
 <!-- /jichi-motion -->
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="/vendor/qrcode-generator-1.4.4.js" defer></script>
 <script>
 /* ===== 自治会アプリ 共通の使い勝手（全アプリ共通・ビルド時に埋め込み） =====
  * 1. 削除・送信の取り消し（数秒待ってからサーバーへ送る）
@@ -1032,7 +1035,7 @@ const _fetch = window.fetch.bind(window);
 window.fetch = async (url, opt) => {
   if (url === API_URL && FAST.cached) {
     let a = null; try { a = JSON.parse(opt.body).action; } catch {}
-    if (a === "list") { const j = FAST.cached; FAST.cached = null; return { json: async () => j }; }
+    if (a === "list") { const j = FAST.cached; FAST.cached = null; return { ok: true, json: async () => j }; }
   }
   let act = null; try { act = JSON.parse(opt.body).action; } catch {}
   const res = await _fetch(url, opt);
@@ -1086,6 +1089,7 @@ const SEAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 const ROLES = { member: "メンバー", admin: "管理者" };
 const W = ["日", "月", "火", "水", "木", "金", "土"];
 const SYM = { schedule: { o: "○", t: "△", x: "×" }, attend: { o: "出席", t: "未定", x: "欠席" } };
+const SYMNAME = { schedule: { o: "○ 参加できる", t: "△ 未定", x: "× 参加できない" }, attend: { o: "出席", t: "未定", x: "欠席" } };
 const S = { token: null, me: null, events: [], people: [], users: [], audit: [], lastBackup: null, tab: "todo", form: null, editId: null, draft: {} };
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1109,31 +1113,102 @@ function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split
 let busyEl = null;
 function busy(msg) { if (FAST.quiet) return; if (!busyEl) { busyEl = document.createElement("div"); busyEl.className = "busy"; document.body.appendChild(busyEl); } busyEl.textContent = msg || "処理中…"; }
 function unbusy() { busyEl?.remove(); busyEl = null; }
+const NETMSG = {
+  bad: "サーバーから正しい応答がありませんでした。少し待ってからもう一度お試しください。",
+  net: "通信できませんでした。電波の状態を確かめて、もう一度お試しください。",
+  slow: "時間がかかりすぎたため中断しました。もう一度お試しください。",
+};
+// サーバーが返したエラーを、画面に出せる日本語にする（英語のコードはそのまま出さない）
+function errText(code) {
+  const c = String(code || "");
+  if (c === "NOT_FOUND") return "見つかりませんでした。リンクが正しいか確かめてください。";
+  if (/[ぁ-んァ-ヶ一-龠]/.test(c)) return c;
+  return "うまく処理できませんでした。少し待ってからもう一度お試しください。" + (c ? `（エラーコード：${c.slice(0, 40)}）` : "");
+}
+const netErr = kind => { const e = new Error(NETMSG[kind]); e.net = kind; return e; };
+// サーバーへ1回送る。30秒で打ち切り。retry=true（読み取りだけの操作）のときは、通信の失敗を1回だけ自動で再試行する
+async function post(body, retry) {
+  for (let i = 0; ; i++) {
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 30000);
+    try {
+      let res;
+      try { res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), signal: ac.signal }); }
+      catch (e) { if (e && e.uxUndo) throw e; throw netErr(ac.signal.aborted ? "slow" : "net"); }
+      if (!res.ok) throw netErr("bad");
+      try { return await res.json(); } catch (e) { throw netErr(ac.signal.aborted ? "slow" : "bad"); }
+    } catch (e) {
+      if (retry && i === 0 && e && e.net) continue;
+      throw e;
+    } finally { clearTimeout(to); }
+  }
+}
+const READ_ONLY = /^(list|ckInfo)$/;
 let inFlight = false;
 async function api(action, payload = {}, msg) {
   if (inFlight && FAST.refreshing) { try { await FAST.refreshing; } catch (e) {} }
-  if (inFlight) throw null;
+  if (inFlight) throw new Error("処理中です。終わるまでお待ちください");
   inFlight = true; busy(msg);
   try {
-    const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action, payload }) });
-    const j = await res.json();
+    const j = await post({ idToken: S.token, session: localStorage.getItem("jichi_session"), action, payload }, READ_ONLY.test(action));
     if (j.session) localStorage.setItem("jichi_session", j.session);
     if (!j.ok) {
-      if (j.error.startsWith("AUTH")) { logout(); throw new Error("ログインの有効期限が切れました。もう一度ログインしてください"); }
+      if (String(j.error).startsWith("AUTH")) { logout(); throw new Error("ログインの有効期限が切れました。もう一度ログインしてください"); }
       if (j.error === "NOT_MEMBER") { renderDenied(jwt(S.token)?.email || "このアカウント"); throw null; }
-      throw new Error(j.error);
+      throw new Error(errText(j.error));
     }
     if (j.data?.events) { PeopleDir.remember(j.data.users); PeopleDir.remember(j.data.people); S.me = j.data.me; S.events = j.data.events; S.people = j.data.people; S.users = j.data.users; S.audit = j.data.audit; S.lastBackup = j.data.lastBackup; }
     return j.data;
   } finally { inFlight = false; unbusy(); }
 }
-const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e) { console.error(e); toast(e.message || String(e)); } } };
+// 画面に出すエラー文（日本語でないものは、そのまま出さない）
+const errMsg = e => { const m = e && (e.message || String(e)) || ""; return /[ぁ-んァ-ヶ一-龠]/.test(m) ? m : "うまく処理できませんでした。画面を読み込み直して、もう一度お試しください。"; };
+const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e) { console.error(e); toast(errMsg(e)); } } };
+
+// ---------- ダイアログ（詳細パネル・当日受付）：フォーカスを中にとどめ、閉じたら元の場所へ戻す ----------
+const FOCUSABLE = 'button:not([disabled]):not([hidden]), [href], input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const focusables = box => [...box.querySelectorAll(FOCUSABLE)].filter(x => x.offsetParent !== null || x === document.activeElement);
+function trapTab(box) {
+  box.addEventListener("keydown", e => {
+    if (e.key !== "Tab") return;
+    const f = focusables(box); if (!f.length) { e.preventDefault(); return; }
+    const a = f[0], z = f[f.length - 1], cur = document.activeElement;
+    if (!box.contains(cur)) { e.preventDefault(); a.focus(); }
+    else if (e.shiftKey && cur === a) { e.preventDefault(); z.focus(); }
+    else if (!e.shiftKey && cur === z) { e.preventDefault(); a.focus(); }
+  });
+}
+const MF = { back: null };
+// 詳細パネルを出す。開き直し（中身の更新）のときは、元の場所の記録をそのまま使う
+function mountModal(m) {
+  const old = document.getElementById("modal"), inOld = !!(old && document.activeElement && old.contains(document.activeElement));
+  const keep = inOld ? document.activeElement.dataset.f : null;
+  if (old) old.remove(); else MF.back = document.activeElement;
+  const box = m.querySelector(".modal"), h = box.querySelector("h2.title");
+  box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true");
+  if (h) { h.id = "modal-title"; box.setAttribute("aria-labelledby", "modal-title"); }
+  document.body.appendChild(m); trapTab(box);
+  const k = keep && box.querySelector(`[data-f="${CSS.escape(keep)}"]`);
+  if (k) k.focus({ preventScroll: true });
+  else if (!old || inOld) focusables(box)[0]?.focus({ preventScroll: true });   // 開き直し（中身の更新）で、フォーカスが外にあったときは動かさない
+}
 
 // ---------- ログイン ----------
-function waitGis() { return new Promise(r => { const t = setInterval(() => { if (window.google?.accounts?.id) { clearInterval(t); r(); } }, 50); }); }
+// Google ログインの部品は、ログイン画面を出すときに初めて読み込む（外部の方の回答・受付の画面では読み込まない）
+function loadGis() {
+  if (!document.getElementById("gsi-client")) { const sc = document.createElement("script"); sc.id = "gsi-client"; sc.src = "https://accounts.google.com/gsi/client"; sc.async = true; document.head.appendChild(sc); }
+}
+function waitGis() { loadGis(); return new Promise(r => { const t = setInterval(() => { if (window.google?.accounts?.id) { clearInterval(t); r(); } }, 50); }); }
+function gisReady() {
+  return window.__gis || (window.__gis = waitGis().then(() => {
+    google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => onToken(r.credential), auto_select: true });
+    if (window.__noAuto) google.accounts.id.disableAutoSelect();   // ログアウトした直後は自動でログインし直さない
+    window.__gisOk = true;
+  }));
+}
+// 個人情報の取扱い（自治会アプリ共通のページ）へのリンク
+const PRIVACY = `<a href="/jichi-privacy.html" target="_blank" rel="noopener">個人情報の取扱い</a>`;
 async function boot() {
   // ログイン済みなら Google の部品を待たずに、すぐ画面を出す
-  window.__gis = waitGis().then(() => { google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => onToken(r.credential), auto_select: true }); window.__gisOk = true; });
   if (localStorage.getItem("jichi_session")) { const fast = fastBoot(); await onToken(null); if (fast && S.me) fastRefresh(); return; }
   renderLogin();
 }
@@ -1145,17 +1220,19 @@ const onToken = safe(async t => {
   const open = new URLSearchParams(location.search).get("e");
   if (open && S.events.some(e => e.id === open)) openEvent(open);
 });
-function logout() { localStorage.removeItem("jichi_session"); S.token = null; S.me = null; window.google?.accounts?.id?.disableAutoSelect(); closeModal(); renderLogin(); }
+// どの経路（手動・期限切れ・未登録からの切り替え）でも、この端末に残した一覧の控えと下書きを消す
+function logout() { localStorage.removeItem("jichi_session"); clearLocal(); S.token = null; S.me = null; S.draft = {}; window.__noAuto = true; window.google?.accounts?.id?.disableAutoSelect(); clearTimeout(CK.t); closeModal(); renderLogin(); }
 function renderLogin() {
-  if (!window.__gisOk) { const a = arguments; $app.innerHTML = `<div class="center muted">読み込み中…</div>`; return (window.__gis || waitGis()).then(() => { window.__gisOk = true; renderLogin.apply(null, a); }); }
+  if (!window.__gisOk) { const a = arguments; $app.innerHTML = `<div class="center muted">読み込み中…</div>`; return gisReady().then(() => renderLogin.apply(null, a)); }
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2 class="brandname">TSUDOI</h2><div class="tag">出欠・日程調整</div>
-    <p>登録されたGoogleアカウントでログインしてください</p><div id="gbtn"></div></div></div>`;
+    <p>登録されたGoogleアカウントでログインしてください</p><div id="gbtn"></div><p class="pubfoot">${PRIVACY}</p></div></div>`;
   google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
   google.accounts.id.prompt();
 }
 function renderDenied(email) {
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2>まだ登録されていません</h2>
-    <p>${esc(email)} はこのシステムに登録されていません。管理者に登録を依頼してください。</p><button class="btn" onclick="App.logout()">別のアカウントでログイン</button></div></div>`;
+    <p>${esc(email)} はこのシステムに登録されていません。管理者に登録を依頼してください。</p><button class="btn" onclick="App.logout()">別のアカウントでログイン</button><p class="pubfoot">${PRIVACY}</p></div></div>`;
+  clearLocal();
 }
 
 // ---------- 画面 ----------
@@ -1182,7 +1259,7 @@ function cards(list, empty) {
     const mine = e.answers[S.me.email], tg = targetsOf(e), done = tg.filter(x => e.answers[x]).length;
     const fixed = e.fixed && e.options.find(o => o.id === e.fixed);
     const st = fixed ? `<span class="pill fix">決定：${esc(optLabel(fixed))}</span>` : !e.accepting ? `<span class="pill">受付終了</span>` : e.isTarget && !mine ? `<span class="pill need">未回答</span>` : e.isTarget ? `<span class="pill done">回答済み</span>` : "";
-    return `<div class="ev" onclick="App.open('${jq(e.id)}')"><div class="m">${e.kind === "attend" ? "出欠確認" : "日程調整"}　${esc(e.createdByName)}</div>
+    return `<div class="ev" role="button" tabindex="0" onclick="App.open('${jq(e.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();App.open('${jq(e.id)}')}"><div class="m">${e.kind === "attend" ? "出欠確認" : "日程調整"}　${esc(e.createdByName)}</div>
       <div class="t">${esc(e.title)}</div>
       <div class="m">${e.kind === "attend" ? esc(optLabel(e.options[0])) : `候補 ${e.options.length}件`}${e.place ? `　${esc(e.place)}` : ""}</div>
       <div class="m">${e.deadline ? `回答期限 ${md(e.deadline)}　` : ""}回答 ${done}/${tg.length}人</div>
@@ -1207,8 +1284,8 @@ function formView() {
   return `<div class="card">
     ${S.editId ? "" : `<label>種類</label><div class="kindsw"><button class="${!att ? "on" : ""}" onclick="App.kind('schedule')">日程調整（候補から決める）</button><button class="${att ? "on" : ""}" onclick="App.kind('attend')">出欠確認（日時は決まっている）</button></div>`}
     <label for="f-title">タイトル<span class="req">*</span></label><input id="f-title" value="${esc(f.title)}" placeholder="${att ? "例：12月定例会" : "例：新春交流会の打ち合わせ"}">
-    <label for="f-place">場所（任意）</label><input id="f-place" value="${esc(f.place)}" placeholder="例：自治会室／オンライン（Meet）">
-    <label for="f-note">説明（任意）</label><textarea id="f-note" style="min-height:70px">${esc(f.note)}</textarea>
+    <label for="f-place">場所（任意）${f.guest ? `<span class="sub">　外部の方にも表示されます</span>` : ""}</label><input id="f-place" value="${esc(f.place)}" placeholder="例：自治会室／オンライン（Meet）">
+    <label for="f-note">説明（任意）${f.guest ? `<span class="sub">　外部の方にも表示されます</span>` : ""}</label><textarea id="f-note" style="min-height:70px">${esc(f.note)}</textarea>
     <label>${att ? "日時" : "候補日"}<span class="req">*</span></label>
     <div class="rows">${f.options.map((o, i) => `<div class="orow"><input type="date" class="o-d" value="${esc(o.date)}" aria-label="日付"><input type="time" class="o-s" value="${esc(o.start)}" aria-label="開始"><input type="time" class="o-e" value="${esc(o.end)}" aria-label="終了"><input class="o-l" value="${esc(o.label)}" placeholder="メモ（任意）例：昼休み" aria-label="メモ">${att ? "<span></span>" : `<button class="x" title="削除" aria-label="この候補を削除" onclick="App.optDel(${i})">×</button>`}</div>`).join("")}</div>
     ${att ? "" : `<div class="actions" style="margin-top:10px"><button class="btn sm" onclick="App.optAdd(false)">＋ 候補を追加</button><button class="btn sm" onclick="App.optAdd(true)">＋ 翌日・同じ時刻で追加</button></div>`}
@@ -1220,7 +1297,7 @@ function formView() {
       <details><summary class="muted" style="font-size:13px;cursor:pointer;margin-bottom:6px">一覧から選ぶ</summary><div class="picker">${people.map(p => `<label><input type="checkbox" ${f.targets.includes(p.email) ? "checked" : ""} onchange="App.pick('${jq(p.email)}',this.checked)"><span>${p.name ? esc(p.name) : `<span class="muted">（名前未登録）</span>`} <span class="muted" style="font-size:12px">${esc(p.email)}</span></span></label>`).join("")}</div></details>
       <p class="muted" style="font-size:12px;margin:6px 0 0">${f.targets.length}人を選択中</p>`}
     <label class="allbox"><input type="checkbox" ${f.guest ? "checked" : ""} onchange="App.setGuest(this.checked)">外部の人も回答できるようにする（ログイン不要のリンクを発行）</label>
-    ${f.guest ? `<p class="muted" style="font-size:12px;margin:-4px 0 8px 30px">リンクを開いた人は、名前（と所属）を入れて回答できます。外部の人には、ほかの人の名前は見えず、候補ごとの人数だけが見えます。</p>` : ""}
+    ${f.guest ? `<p class="muted" style="font-size:12px;margin:-4px 0 8px 30px"><b>タイトル・場所・説明・候補の日時は、リンクを開いた外部の方にも表示されます。</b>リンクを開いた人は、名前（と所属）を入れて回答できます。外部の人には、ほかの人の名前は見えず、候補ごとの人数だけが見えます。外部の人が答えた名前・所属・コメントは、自治会のメンバーに表示されます。</p>` : `<p class="muted" style="font-size:12px;margin:-4px 0 8px 30px">有効にすると、場所・説明は外部の方にも表示されます。</p>`}
     ${S.editId ? "" : `<label class="allbox"><input type="checkbox" ${f.mail ? "checked" : ""} onchange="App.setMail(this.checked)">登録メンバーにメールでもお願いを送る</label>`}
     <div class="actions">${S.editId ? `<button class="btn" onclick="App.cancelEdit()">やめる</button>` : `<button class="btn" onclick="App.clear()">クリア</button>`}<button class="btn primary" onclick="App.save()">${S.editId ? "変更を保存" : "作成する"}</button></div></div>`;
 }
@@ -1261,10 +1338,9 @@ function openEvent(id) {
   const best = Math.max(0, ...e.options.map(score));
   const fixed = (e.fixed && e.options.find(o => o.id === e.fixed)) || (e.kind === "attend" ? e.options[0] : null);
   const cnt = (o, m) => answered.filter(k => e.answers[k].a[o.id] === m).length;
-  const markBtns = o => `<div class="mk">${["o", "t", "x"].map(m => `<button class="${m} ${e.kind === "attend" ? "w" : ""} ${mine.a[o.id] === m ? "on" : ""}" onclick="App.mark('${eid}','${jq(o.id)}','${m}')" aria-label="${sym[m]}">${sym[m]}</button>`).join("")}</div>`;
-  closeModal();
+  const markBtns = o => `<div class="mk" role="group" aria-label="${esc(optLabel(o))}">${["o", "t", "x"].map(m => `<button type="button" class="${m} ${e.kind === "attend" ? "w" : ""} ${mine.a[o.id] === m ? "on" : ""}" data-f="mk:${esc(o.id)}:${m}" aria-pressed="${mine.a[o.id] === m}" onclick="App.mark('${eid}','${jq(o.id)}','${m}')" aria-label="${esc(SYMNAME[e.kind][m])}">${sym[m]}</button>`).join("")}</div>`;
   const m = document.createElement("div"); m.className = "modal-bg"; m.id = "modal";
-  m.onclick = ev => { if (ev.target === m) m.remove(); };
+  m.onclick = ev => { if (ev.target === m) closeModal(); };
   m.innerHTML = `<div class="modal">
     <div class="inline" style="justify-content:space-between"><span class="muted" style="font-size:13px">${e.kind === "attend" ? "出欠確認" : "日程調整"}　${esc(e.createdByName)}</span><button class="btn sm" onclick="App.close()">閉じる</button></div>
     <h2 class="title">${esc(e.title)}</h2>
@@ -1285,9 +1361,14 @@ function openEvent(id) {
     <div class="actions" style="margin-top:20px">${manage ? `${left.length && e.status !== "fixed" ? `<button class="btn" onclick="App.remind('${eid}')">答えていない人にメールで催促</button>` : ""}
       ${e.status === "open" ? `<button class="btn warn" onclick="App.status('${eid}',false)">受付を終了</button>` : `<button class="btn" onclick="App.status('${eid}',true)">受付を再開</button>`}
       <button class="btn primary" onclick="App.ckShow('${eid}')">当日受付（QR）</button><button class="btn" onclick="App.edit('${eid}')">編集</button><button class="btn" onclick="App.csv('${eid}')">CSV</button><button class="btn ng" onclick="App.del('${eid}')">削除</button>` : ""}</div></div>`;
-  document.body.appendChild(m);
+  mountModal(m);
 }
-function closeModal() { document.getElementById("modal")?.remove(); }
+function closeModal() {
+  const m = document.getElementById("modal"); if (!m) return;
+  m.remove();
+  const b = MF.back; MF.back = null;
+  if (b && b.isConnected) b.focus({ preventScroll: true });
+}
 
 // ---------- 操作 ----------
 async function save() {
@@ -1317,17 +1398,24 @@ async function fix(id, option) {
   if (!confirm(`「${optLabel(o)}」に決定します。答えてもらう人全員にメールでお知らせします。よろしいですか？`)) return;
   await api("fix", { id, option, mail: true }, "決定しています…"); render(); openEvent(id); toast("決定しました");
 }
+// CSV のセル：数式として動かないよう、先頭が = + - @ タブ 改行(CR) の文字列には ' を付ける
+const q = v => { let t = String(v ?? ""); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
+function saveCsv(rows, name) {
+  const url = URL.createObjectURL(new Blob(["﻿" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv" }));
+  const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
 function csv(id) {
-  const e = S.events.find(x => x.id === id), sym = SYM[e.kind], q = v => `"${(typeof v === "string" && /^([=+@\t\r]|-(?!\d))/.test(v) ? "'" + v : String(v ?? "")).replace(/"/g, '""')}"`;
+  const e = S.events.find(x => x.id === id), sym = SYM[e.kind];
   const rows = [["名前", "メール", ...e.options.map(optLabel), "コメント", "回答日時"], ...Object.entries(e.answers).map(([k, a]) => [a.name, k, ...e.options.map(o => a.a[o.id] ? sym[a.a[o.id]] : ""), a.comment, fmt(a.at)])];
-  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv" })); a.download = `${e.title}_回答.csv`; a.click();
+  saveCsv(rows, `${e.title}_回答.csv`);
 }
 
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
 
 { const r0 = render; render = function () { r0.apply(this, arguments); draftHint(); draftSave(); }; }
 window.App = {
-  logout: () => { clearLocal(); logout(); }, close: closeModal, open: openEvent, csv,
+  logout: () => logout(), close: closeModal, open: openEvent, csv,
   go: k => { if (S.tab === "new") collect(); if (k !== "new" && S.editId) { S.editId = null; S.form = null; } S.tab = k; closeModal(); render(); window.scrollTo(0, 0); },
   reload: safe(async () => { if (S.tab === "new") collect(); await api("list"); render(); toast("最新の状態にしました"); }),
   kind: k => { const f = collect(); f.kind = k; if (k === "attend") f.options = f.options.slice(0, 1); render(); },
@@ -1342,7 +1430,7 @@ window.App = {
   clear: () => { draftClear(); S.form = null; render(); },
   cancelEdit: () => { draftClear(); S.editId = null; S.form = null; S.tab = "all"; render(); },
   edit: id => { const e = S.events.find(x => x.id === id); const all = e.targets.length === 1 && e.targets[0] === "*"; S.editId = id; S.form = { kind: e.kind, title: e.title, place: e.place, note: e.note, deadline: dlInput(e.deadline), options: JSON.parse(JSON.stringify(e.options)), all, targets: all ? [] : [...e.targets], mail: false, guest: e.guest, pq: "" }; S.tab = "new"; closeModal(); render(); window.scrollTo(0, 0); },
-  mark: (id, opt, m) => { const d = S.draft[id]; d.a[opt] = d.a[opt] === m ? undefined : m; if (!d.a[opt]) delete d.a[opt]; const sc = document.querySelector(".modal")?.scrollTop; openEvent(id); const md = document.querySelector(".modal"); if (md) md.scrollTop = sc; },
+  mark: (id, opt, m) => { const d = S.draft[id]; d.a[opt] = d.a[opt] === m ? undefined : m; if (!d.a[opt]) delete d.a[opt]; const sc = document.querySelector(".modal")?.scrollTop; openEvent(id); const md = document.querySelector(".modal"); if (md) { md.scrollTop = sc; md.querySelector(`[data-f="${CSS.escape(`mk:${opt}:${m}`)}"]`)?.focus({ preventScroll: true }); } },
   cmt: (id, v) => { S.draft[id].comment = v; },
   save: safe(save), answer: safe(answer), fix: safe(fix),
   status: safe(async (id, open) => { if (!open && !confirm("回答の受付を終了します。よろしいですか？")) return; await api("status", { id, open }); render(); openEvent(id); toast(open ? "受付を再開しました" : "受付を終了しました"); }),
@@ -1359,21 +1447,33 @@ const call = (a, p) => api(a, p);
 // ---------- 当日受付（QR チェックイン） ----------
 // 受付を開くと QR ができる。来た人が自分のスマホで読み取ると来場が記録され、管理する人は「来た人／まだの人」をその場で確かめられる。
 function qrSvg(text, cell = 6) { if (typeof qrcode !== "function") return ""; const q = qrcode(0, "M"); q.addData(text); q.make(); return q.createSvgTag({ cellSize: cell, margin: 2, scalable: true }); }
-const CK = { id: null, info: null, t: null };
+// QR の部品（/vendor/qrcode-generator）は defer で読むので、読み終わる前に開いたときは読み終わってから描く
+function whenQr(fn) { if (typeof qrcode === "function") return fn(); let n = 0; const t = setInterval(() => { if (typeof qrcode === "function" || ++n > 100) { clearInterval(t); if (typeof qrcode === "function") fn(); } }, 100); }
+const CK = { id: null, info: null, t: null, op: 0, seq: 0 };
 const ckNorm = s => String(s || "").replace(/[\s　]+/g, "");
-async function ckShow(id, fresh) {
-  CK.id = id; clearTimeout(CK.t);
-  if (!CK.info || fresh !== false) { try { CK.info = await call("ckInfo", { id }); } catch (e) { return toast(e && e.message || "読み込めませんでした"); } }
-  const e = S.events.find(x => x.id === id); if (!e) return;
-  const I = CK.info, opt = (e.fixed && e.options.find(o => o.id === e.fixed)) || (e.kind === "attend" ? e.options[0] : null);
+// 受付の状況（人数・来た人・まだの人）。自動更新ではこの部分だけを差し替える
+function ckLive(e, I) {
+  const opt = (e.fixed && e.options.find(o => o.id === e.fixed)) || (e.kind === "attend" ? e.options[0] : null);
   const keys = new Set(I.list.map(r => r.key)), names = new Set(I.list.map(r => ckNorm(r.name)));
   const yes = opt ? Object.keys(e.answers).filter(k => e.answers[k].a[opt.id] === "o") : [];
   const nameFor = k => e.answers[k].name || nameOf(k);
   const notYet = yes.filter(k => !keys.has(k) && !names.has(ckNorm(nameFor(k))));
   const expected = new Set(yes.map(k => keys.has(k) ? k : "n:" + ckNorm(nameFor(k))));
-  closeModal();
+  const id = e.id;
+  return `<div class="cknum"><div><b>${I.list.length}</b><span>来た人</span></div>${opt ? `<div><b>${yes.length}</b><span>「出席」と答えた人</span></div><div><b>${notYet.length}</b><span>まだ来ていない人</span></div>` : ""}</div>
+    <label>来た人（${I.list.length}人）</label>
+    ${I.list.length ? `<div class="ckl">${I.list.slice().reverse().map(r => `<div><span>${esc(r.name)}${r.key.startsWith("n:") ? `<small>名前で受付</small>` : ""}${opt && !expected.has(r.key) ? `<small class="ckx">出席の回答なし</small>` : ""}</span>
+        <span class="muted">${new Date(r.at).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })}</span><button class="relx" data-f="ckdel:${esc(r.key)}" aria-label="${esc(r.name)}の受付を取り消す" title="受付を取り消す" onclick="App.ckDel('${jq(id)}','${jq(r.key)}')">×</button></div>`).join("")}</div>` : `<div class="muted" style="font-size:13px">まだいません</div>`}
+    ${opt ? `<label>まだ来ていない人（「出席」と答えた人のうち）</label>${notYet.length ? `<div style="font-size:13.5px;line-height:1.9">${notYet.map(k => esc(nameFor(k))).join("、")}</div>` : `<div class="muted" style="font-size:13px">全員来ています</div>`}`
+      : `<p class="muted" style="font-size:12px">日程が決まると、出席と答えた人との突き合わせもできます。</p>`}`;
+}
+async function ckShow(id, fresh) {
+  CK.id = id; clearTimeout(CK.t);
+  if (!CK.info || fresh !== false) { try { CK.info = await call("ckInfo", { id }); } catch (e) { return toast(errMsg(e) || "読み込めませんでした"); } }
+  const e = S.events.find(x => x.id === id); if (!e) return;
+  const I = CK.info;
   const m = document.createElement("div"); m.className = "modal-bg"; m.id = "modal";
-  m.onclick = ev => { if (ev.target === m) { clearTimeout(CK.t); m.remove(); } };
+  m.onclick = ev => { if (ev.target === m) { clearTimeout(CK.t); closeModal(); } };
   m.innerHTML = `<div class="modal ckm">
     <div class="inline" style="justify-content:space-between"><span class="muted" style="font-size:13px">当日受付</span><div class="inline"><button class="btn sm" onclick="App.open('${jq(id)}')">予定に戻る</button><button class="btn sm" onclick="App.ckClose()">閉じる</button></div></div>
     <h2 class="title">${esc(e.title)}</h2>
@@ -1384,47 +1484,84 @@ async function ckShow(id, fresh) {
         <p class="muted" style="font-size:11.5px;margin:8px 0 0">受付を終えると、このQRは使えなくなります（記録は残ります）。もう一度開くと新しいQRになります。</p></div></div>`
       : `<div class="note">受付はいま閉じています。当日、会場で受付を開いてください。${I.list.length ? "これまでの記録は下に残っています。" : ""}</div>
         <div class="actions" style="justify-content:flex-start"><button class="btn primary" onclick="App.ckOpen('${jq(id)}',true)">受付を開いてQRを出す</button></div>`}
-    <div class="cknum"><div><b>${I.list.length}</b><span>来た人</span></div>${opt ? `<div><b>${yes.length}</b><span>「出席」と答えた人</span></div><div><b>${notYet.length}</b><span>まだ来ていない人</span></div>` : ""}</div>
-    <label>来た人（${I.list.length}人）</label>
-    ${I.list.length ? `<div class="ckl">${I.list.slice().reverse().map(r => `<div><span>${esc(r.name)}${r.key.startsWith("n:") ? `<small>名前で受付</small>` : ""}${opt && !expected.has(r.key) ? `<small class="ckx">出席の回答なし</small>` : ""}</span>
-        <span class="muted">${new Date(r.at).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })}</span><button class="relx" aria-label="受付を取り消す" title="受付を取り消す" onclick="App.ckDel('${jq(id)}','${jq(r.key)}')">×</button></div>`).join("")}</div>` : `<div class="muted" style="font-size:13px">まだいません</div>`}
-    ${opt ? `<label>まだ来ていない人（「出席」と答えた人のうち）</label>${notYet.length ? `<div style="font-size:13.5px;line-height:1.9">${notYet.map(k => esc(nameFor(k))).join("、")}</div>` : `<div class="muted" style="font-size:13px">全員来ています</div>`}`
-      : `<p class="muted" style="font-size:12px">日程が決まると、出席と答えた人との突き合わせもできます。</p>`}
+    <div id="ck-live" aria-live="polite">${ckLive(e, I)}</div>
     <div class="actions"><button class="btn sm" onclick="App.ckCsv('${jq(id)}')">受付の記録をCSVで保存</button></div></div>`;
-  document.body.appendChild(m);
-  if (I.open) CK.t = setTimeout(() => { if (document.querySelector(".ckm") && CK.id === id && !document.hidden) ckShow(id); }, 15000);
+  mountModal(m);
+  const qb = m.querySelector(".ckqr .qr"); if (qb && !qb.innerHTML) whenQr(() => { if (CK.info && CK.info.url === I.url) qb.innerHTML = qrSvg(I.url); });
+  ckSchedule(id);
+}
+// 15秒ごとの自動更新。運営の操作（受付を開く・終える・取り消す）とは別の通信で、操作中は見送る
+function ckSchedule(id) {
+  clearTimeout(CK.t);
+  if (CK.info && CK.info.open) CK.t = setTimeout(() => ckRefresh(id), 15000);
+}
+async function ckRefresh(id) {
+  if (!document.querySelector(".ckm") || CK.id !== id) return;
+  if (document.hidden || CK.op || inFlight) return ckSchedule(id);   // 画面が隠れている・運営の操作中は今回は見送る
+  const seq = CK.seq;
+  let I = null;
+  try {
+    const j = await post({ idToken: S.token, session: localStorage.getItem("jichi_session"), action: "ckInfo", payload: { id } });
+    if (j && j.session) localStorage.setItem("jichi_session", j.session);
+    if (j && j.ok) I = j.data;
+  } catch (e) { /* 自動更新の失敗は知らせず、次の回にまかせる */ }
+  // 取りに行っている間に運営の操作があった・画面を閉じたときは、この結果は使わない
+  if (!I || seq !== CK.seq || CK.op || CK.id !== id || !document.querySelector(".ckm")) return ckSchedule(id);
+  const e = S.events.find(x => x.id === id); if (!e) return;
+  const prev = CK.info; CK.info = I;
+  if (!prev || prev.open !== I.open || prev.url !== I.url) return ckShow(id, false);   // 受付の開け閉めが変わったときだけ全体を作り直す
+  const live = document.getElementById("ck-live"); if (!live) return;
+  const md = document.querySelector(".ckm"), mTop = md ? md.scrollTop : 0, lTop = live.querySelector(".ckl")?.scrollTop || 0;
+  const f = live.contains(document.activeElement) ? document.activeElement.dataset.f : null;
+  live.innerHTML = ckLive(e, I);
+  const ckl = live.querySelector(".ckl"); if (ckl) ckl.scrollTop = lTop;
+  if (md) md.scrollTop = mTop;
+  if (f) live.querySelector(`[data-f="${CSS.escape(f)}"]`)?.focus({ preventScroll: true });
+  ckSchedule(id);
 }
 async function ckOpen(id, open) {
   if (!open && !confirm("受付を終えます。このQRは使えなくなります。よろしいですか？")) return;
-  try { CK.info = await call("ckOpen", { id, open }); } catch (e) { return toast(e && e.message || "できませんでした"); }
+  CK.op++; CK.seq++; clearTimeout(CK.t);
+  try { CK.info = await call("ckOpen", { id, open }); } catch (e) { if (e) toast(errMsg(e)); return ckSchedule(id); } finally { CK.op--; }
   ckShow(id, false); toast(open ? "受付を開きました" : "受付を終えました");
 }
 async function ckDel(id, key) {
   if (!confirm("この人の受付を取り消します。よろしいですか？")) return;
-  try { CK.info = await call("ckDel", { id, key }); } catch (e) { return toast(e && e.message || "できませんでした"); }
+  CK.op++; CK.seq++; clearTimeout(CK.t);
+  try { CK.info = await call("ckDel", { id, key }); } catch (e) { if (e) toast(errMsg(e)); return ckSchedule(id); } finally { CK.op--; }
   ckShow(id, false);
 }
 function ckBig() {
   const I = CK.info, e = S.events.find(x => x.id === CK.id); if (!I || !I.open) return;
-  const w = document.createElement("div"); w.className = "ckbig"; w.onclick = () => w.remove();
-  w.innerHTML = `<div><h2>${esc(e ? e.title : "")}</h2><div class="qr">${qrSvg(I.url, 10)}</div><p>スマホのカメラで読み取って受付してください</p><small>画面をタップすると閉じます</small></div>`;
-  document.body.appendChild(w);
+  const back = document.activeElement;
+  const w = document.createElement("div"); w.className = "ckbig"; w.setAttribute("role", "dialog"); w.setAttribute("aria-modal", "true"); w.setAttribute("aria-labelledby", "ckbig-t");
+  const close = () => { w.remove(); document.removeEventListener("keydown", key, true); if (back && back.isConnected) back.focus({ preventScroll: true }); };
+  const key = ev => { if (ev.key === "Escape") { ev.stopPropagation(); ev.preventDefault(); close(); } };
+  w.onclick = close; document.addEventListener("keydown", key, true);
+  w.innerHTML = `<div><h2 id="ckbig-t">${esc(e ? e.title : "")}</h2><div class="qr">${qrSvg(I.url, 10)}</div><p>スマホのカメラで読み取って受付してください</p><button type="button" class="btn sm">閉じる（画面をタップしても閉じます）</button></div>`;
+  document.body.appendChild(w); trapTab(w); w.querySelector("button").focus();
 }
 function ckCsv(id) {
   const e = S.events.find(x => x.id === id), I = CK.info; if (!I) return;
-  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const rows = [["名前", "受付の方法", "受付時刻"]].concat(I.list.map(r => [r.name, r.key.startsWith("n:") ? "名前で受付" : "ログインして受付（" + r.key + "）", new Date(r.at).toLocaleString("ja-JP")]));
-  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv" }));
-  a.download = `受付_${(e ? e.title : id).slice(0, 30)}.csv`; a.click();
+  saveCsv(rows, `受付_${(e ? e.title : id).slice(0, 30)}.csv`);
 }
 
 // QR を読んだ人の画面（ログイン不要）
 const CI = { c: "", ev: null, done: null, name: "" };
 function ciSessionName() { try { const s = localStorage.getItem("jichi_session"); if (!s) return ""; const j = JSON.parse(decodeURIComponent(escape(atob(s.split(".")[0].replace(/-/g, "+").replace(/_/g, "/"))))); return j.x > Date.now() ? (j.n || j.e || "") : ""; } catch (e) { return ""; } }
+// 通信できなかったとき（サーバーにたどり着けない・応答がおかしい）は、読み込み直せるようにする
+function pubNetError(e, retry) {
+  $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2>読み込めませんでした</h2><p>${esc(e && e.message || NETMSG.net)}</p>
+    <button class="btn primary" onclick="${retry}">もう一度読み込む</button><p class="pubfoot">${PRIVACY}</p></div></div>`;
+}
 async function bootCheckin(c) {
   CI.c = c; $app.innerHTML = `<div class="center muted">読み込み中…</div>`;
-  try { CI.ev = await pubCall("pubCheckin", { c, peek: true }); renderCheckin(); }
-  catch (e) { $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2>受付できません</h2><p>${esc(e.message || "")}</p><p class="muted" style="font-size:12.5px">会場の受付の人に声をかけてください。</p></div></div>`; }
+  try { CI.ev = await pubCall("pubCheckin", { c, peek: true }, true); renderCheckin(); }
+  catch (e) {
+    if (e && e.net) return pubNetError(e, "App.ciRetry()");
+    $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2>受付できません</h2><p>${esc(errMsg(e))}</p><p class="muted" style="font-size:12.5px">会場の受付の人に声をかけてください。</p><p class="pubfoot">${PRIVACY}</p></div></div>`;
+  }
 }
 function renderCheckin() {
   const e = CI.ev, who = ciSessionName(), d = CI.done;
@@ -1435,30 +1572,45 @@ function renderCheckin() {
       : `${who ? `<button class="btn primary ckbtn" onclick="App.ciSend(true)">${esc(who)} として受付する</button><p class="muted" style="text-align:center;font-size:12px;margin:10px 0 18px">ちがう人の場合は、下に名前を入れてください</p>` : ""}
         <label for="ci-name">お名前</label><input id="ci-name" autocomplete="name" value="${esc(CI.name)}" oninput="App.ciName(this.value)" placeholder="例：名古屋 花子">
         <button class="btn ${who ? "" : "primary"} ckbtn" style="margin-top:14px" onclick="App.ciSend(false)">名前で受付する</button>
-        <p class="muted" style="font-size:11.5px;margin-top:14px">入力した名前と受付の時刻は、この行事の出欠確認のためだけに使います。</p>`}</div></div>`;
+        <p class="muted" style="font-size:11.5px;margin-top:14px">入力した名前と受付の時刻は、この行事の出欠確認のためだけに使います（保存期間：使わなくなってから4年）。</p>`}</div><p class="pubfoot">${PRIVACY}</p></div>`;
 }
 const ciSend = safe(async useSession => {
   if (!useSession && !CI.name.trim()) return toast("お名前を入力してください");
+  if (CI.sending) return;   // 送信中の再押下は無視
+  CI.sending = true;
   busy("受付しています…");
   try { CI.done = await pubCall("pubCheckin", useSession ? { c: CI.c, session: localStorage.getItem("jichi_session") } : { c: CI.c, name: CI.name.trim() }); }
-  finally { unbusy(); }
+  finally { unbusy(); CI.sending = false; }
   renderCheckin();
 });
 
-async function pubCall(action, payload) {
-  const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action, payload }) });
-  const j = await res.json(); if (!j.ok) throw new Error(j.error === "NOT_FOUND" ? "ページが見つかりません" : j.error); return j.data;
+// ログイン不要の画面の通信。サーバーがエラーで答えたときは e.net が無いエラーになる
+async function pubCall(action, payload, retry) {
+  const j = await post({ action, payload }, retry);
+  if (!j || !j.ok) throw new Error(j && j.error === "NOT_FOUND" ? "ページが見つかりません" : errText(j && j.error)); return j.data;
 }
-const guestSaved = () => { try { return JSON.parse(localStorage.getItem("tsudoi_g_" + G.p) || "null"); } catch { return null; } };
+// 回答を直すための鍵（この端末に保存）。保存した時刻も一緒に持ち、90日たったら使わずに消す
+const GUEST_DAYS = 90;
+const guestKey = () => "tsudoi_g_" + G.p;
+const guestSaved = () => {
+  try {
+    const v = JSON.parse(localStorage.getItem(guestKey()) || "null"); if (!v || !v.gid) return null;
+    if (!v.savedAt) { v.savedAt = Date.now(); localStorage.setItem(guestKey(), JSON.stringify(v)); }   // 時刻のない古い保存は、いまから90日
+    if (Date.now() - v.savedAt > GUEST_DAYS * 864e5) { localStorage.removeItem(guestKey()); return null; }
+    return v;
+  } catch { return null; }
+};
+const guestSave = r => { try { localStorage.setItem(guestKey(), JSON.stringify({ gid: r.gid, key: r.key, savedAt: Date.now() })); } catch (e) {} };
 async function bootGuest(p) {
   G.p = p; $app.innerHTML = `<div class="center muted">読み込み中…</div>`;
   try {
     const sv = guestSaved();
-    G.ev = await pubCall("pubEvent", { p, gid: sv?.gid, key: sv?.key });
+    G.ev = await pubCall("pubEvent", { p, gid: sv?.gid, key: sv?.key }, true);
     if (G.ev.mine) { G.a = { ...G.ev.mine.a }; G.name = G.ev.mine.name; G.org = G.ev.mine.org; G.comment = G.ev.mine.comment; }
     renderGuest();
   } catch (e) {
-    $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2>ページが見つかりません</h2><p>リンクが正しいか、送ってくれた方にご確認ください。</p></div></div>`;
+    if (e && e.net) return pubNetError(e, "App.gRetry()");
+    $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2>ページが見つかりません</h2><p>リンクが正しいか、送ってくれた方にご確認ください。</p><p class="pubfoot">${PRIVACY}</p></div></div>`;
   }
 }
 function renderGuest() {
@@ -1469,32 +1621,45 @@ function renderGuest() {
     <div class="card"><h2 style="font-family:var(--mincho);font-size:22px;margin:0 0 8px">${esc(e.title)}</h2>
       <dl>${e.place ? `<dt>場所</dt><dd>${esc(e.place)}</dd>` : ""}${e.note ? `<dt>説明</dt><dd>${esc(e.note)}</dd>` : ""}<dt>回答期限</dt><dd>${e.deadline ? md(e.deadline) : "なし"}</dd></dl>
       ${fixed ? `<div class="fixed"><div><span class="muted" style="font-size:12px">決定した日時</span><br><b>${esc(optLabel(fixed))}</b></div>${fixed.date ? `<a class="btn sm primary" href="${esc(gcal(e, fixed))}" target="_blank" rel="noopener">Googleカレンダーに追加</a>` : ""}</div>` : ""}
-      ${G.done ? `<div class="note" style="background:#EAF6EF;margin-top:12px"><b>回答を受け付けました。</b>このブラウザから開き直せば、あとで回答を直せます。</div>` : ""}
+      ${G.done ? `<div class="note" style="background:#EAF6EF;margin-top:12px" role="status"><b>回答を受け付けました。</b>このブラウザから開き直せば、${GUEST_DAYS}日のあいだ回答を直せます。</div>` : ""}
       ${e.accepting ? `<label>${e.mine || G.done ? "あなたの回答（変更できます）" : "あなたの回答"}</label>
         <div class="ans">${e.options.map(o => `<div class="row"><span class="lab">${esc(optLabel(o))}<div class="muted" style="font-size:11.5px;font-weight:400">${sym.o} ${e.counts[o.id].o}　${sym.t} ${e.counts[o.id].t}　${sym.x} ${e.counts[o.id].x}</div></span>
-          <div class="mk">${["o", "t", "x"].map(m => `<button class="${m} ${e.kind === "attend" ? "w" : ""} ${G.a[o.id] === m ? "on" : ""}" onclick="App.gmark('${jq(o.id)}','${m}')" aria-label="${sym[m]}">${sym[m]}</button>`).join("")}</div></div>`).join("")}</div>
+          <div class="mk" role="group" aria-label="${esc(optLabel(o))}">${["o", "t", "x"].map(m => `<button type="button" class="${m} ${e.kind === "attend" ? "w" : ""} ${G.a[o.id] === m ? "on" : ""}" data-f="mk:${esc(o.id)}:${m}" aria-pressed="${G.a[o.id] === m}" onclick="App.gmark('${jq(o.id)}','${m}')" aria-label="${esc(SYMNAME[e.kind][m])}">${sym[m]}</button>`).join("")}</div></div>`).join("")}</div>
         <div class="grid2"><div><label for="g-name">お名前<span class="req">*</span></label><input id="g-name" value="${esc(G.name)}" oninput="App.gset('name',this.value)" autocomplete="name"></div>
         <div><label for="g-org">所属（任意）</label><input id="g-org" value="${esc(G.org)}" oninput="App.gset('org',this.value)" placeholder="例：〇〇サークル"></div></div>
         <label for="g-c">コメント（任意）</label><input id="g-c" value="${esc(G.comment)}" oninput="App.gset('comment',this.value)">
-        <button class="btn primary" style="width:100%;padding:13px;margin-top:18px;font-size:15px" onclick="App.gsend()">回答を送る</button>
-        <p class="muted" style="font-size:11.5px;margin-top:12px">入力したお名前・所属・回答は、この予定の出欠・日程の調整のためだけに ${esc(e.org)} が使います。ほかの回答者には、あなたの名前は表示されません。</p>`
-      : `<div class="note" style="margin-top:12px">回答の受付は終了しました。</div>`}</div></div>`;
+        <button class="btn primary" id="g-send" style="width:100%;padding:13px;margin-top:18px;font-size:15px" onclick="App.gsend()">回答を送る</button>
+        <p class="muted" style="font-size:11.5px;margin-top:12px">入力したお名前・所属・回答は、この予定の出欠・日程の調整のためだけに ${esc(e.org)} が使います（保存期間：4年）。回答した名前・所属・コメントは自治会のメンバーに表示されます。ほかの外部の回答者には表示されません。</p>`
+      : `<div class="note" style="margin-top:12px">回答の受付は終了しました。</div>`}
+      ${guestSaved() ? `<div class="gclear"><p class="muted" style="font-size:11.5px;margin:0 0 6px">この端末には、あとで回答を直すための情報が保存されています（${GUEST_DAYS}日で自動的に消えます）。共用の端末などで使ったときは消してください。送った回答は消えません。</p>
+        <button type="button" class="btn sm" onclick="App.gforget()">この端末から回答の情報を消す</button></div>` : ""}</div>
+    <p class="pubfoot">${PRIVACY}</p></div>`;
 }
 const gsend = safe(async () => {
+  if (G.sending) return;   // 送信中の再押下は無視
   if (!G.name.trim()) return toast("お名前を入力してください");
   if (!Object.keys(G.a).length) return toast(G.ev.kind === "attend" ? "出席・未定・欠席を選んでください" : "○△×を選んでください");
+  G.sending = true; const btn = document.getElementById("g-send"); if (btn) btn.disabled = true;
   busy("送信しています…");
   try {
     const sv = guestSaved();
     const r = await pubCall("pubAnswer", { p: G.p, gid: sv?.gid, key: sv?.key, name: G.name, org: G.org, comment: G.comment, a: G.a });
-    try { localStorage.setItem("tsudoi_g_" + G.p, JSON.stringify(r)); } catch (e) {}
-    G.ev = await pubCall("pubEvent", { p: G.p, gid: r.gid, key: r.key });
-  } finally { unbusy(); }
-  G.done = true; renderGuest(); window.scrollTo(0, 0);
+    guestSave(r);
+    try { G.ev = await pubCall("pubEvent", { p: G.p, gid: r.gid, key: r.key }, true); } catch (e) { /* 回答は届いている。表示の更新だけ失敗 */ }
+    G.done = true;
+  } finally { unbusy(); G.sending = false; const b2 = document.getElementById("g-send"); if (b2) b2.disabled = false; }
+  renderGuest(); window.scrollTo(0, 0);
 });
 Object.assign(window.App, {
-  gmark: (o, m) => { G.a[o] = G.a[o] === m ? undefined : m; if (!G.a[o]) delete G.a[o]; const y = window.scrollY; renderGuest(); window.scrollTo(0, y); },
+  gmark: (o, m) => { G.a[o] = G.a[o] === m ? undefined : m; if (!G.a[o]) delete G.a[o]; const y = window.scrollY; renderGuest(); window.scrollTo(0, y); document.querySelector(`[data-f="${CSS.escape(`mk:${o}:${m}`)}"]`)?.focus({ preventScroll: true }); },
   gset: (k, v) => { G[k] = v; }, gsend,
+  gRetry: () => bootGuest(G.p), ciRetry: () => bootCheckin(CI.c),
+  gforget: () => {
+    if (!confirm("この端末から、回答を直すための情報を消します。送った回答は消えません。消すと、この端末からは回答を直せなくなります。よろしいですか？")) return;
+    try { localStorage.removeItem(guestKey()); } catch (e) {}
+    G.a = {}; G.name = ""; G.org = ""; G.comment = ""; G.done = false; if (G.ev) G.ev.mine = null;
+    renderGuest(); toast("この端末から回答の情報を消しました");
+  },
 });
 
 Object.assign(window.App, {

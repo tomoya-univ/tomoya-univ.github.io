@@ -16,7 +16,15 @@ self.addEventListener("fetch", e => {
   e.respondWith(
     // ブラウザのキャッシュを使わず毎回サーバーに確認する（更新がすぐ反映されるように）
     fetch(e.request.url, { cache: "no-cache", credentials: "same-origin" })
-      .then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return res; })
-      .catch(() => caches.match(e.request).then(r => r || caches.match("./index.html")))
+      .then(res => {
+        // 正常な応答で、同じオリジン、URL にクエリ（?）が無いものだけ保存する（?s= ?p= などの個別のページは保存しない）
+        if (res.ok && new URL(res.url || e.request.url).origin === location.origin && !url.search) {
+          const copy = res.clone();
+          e.waitUntil(caches.open(CACHE).then(c => c.put(e.request, copy)));
+        }
+        return res;
+      })
+      // オフライン時：クエリ付きの画面（ナビゲーション）は index.html として出す
+      .catch(() => caches.match(e.request.mode === "navigate" && url.search ? "./index.html" : e.request).then(r => r || caches.match("./index.html")))
   );
 });

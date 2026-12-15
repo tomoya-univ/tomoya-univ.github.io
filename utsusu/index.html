@@ -12,8 +12,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <title>UTSUSU｜撮影許諾書</title>
-<script src="https://accounts.google.com/gsi/client" async></script>
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<!-- Google ログインの部品は、ログイン画面を出すときだけ読み込む（loadGis） -->
+<script src="/vendor/qrcode-generator-1.4.4.js" defer></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&display=swap" rel="stylesheet">
@@ -178,7 +178,7 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 #gbtn{display:flex;justify-content:center}
 
 /* ---- 通知・処理中 ---- */
-.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:999px;z-index:30;font-size:13.5px;box-shadow:0 8px 24px rgba(19,26,46,.25)}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:999px;z-index:10045;font-size:13.5px;box-shadow:0 8px 24px rgba(19,26,46,.25)}
 .busy{position:fixed;inset:0;background:rgba(244,246,249,.6);display:grid;place-items:center;z-index:25;font-weight:500;color:var(--ink-2);backdrop-filter:blur(1px)}
 
 /* ---- スマホ ---- */
@@ -325,6 +325,14 @@ html tr.row:hover td,html .btn.warn:hover,html .btn.ng:hover,html .qrbox .qr svg
 .done .seal{width:96px;height:96px;margin:0 auto 18px;border-radius:50%;border:3px double var(--shu);color:var(--shu);display:grid;place-items:center;font-family:var(--mincho);font-weight:900;font-size:28px;background:var(--shu-soft);transform:rotate(-8deg)}
 @media (prefers-reduced-motion:no-preference){.done .seal{animation:press .45s cubic-bezier(.2,1.6,.4,1)}}
 .fine{font-size:12px;color:var(--muted);margin-top:16px}
+.padbtns{position:absolute;right:8px;top:8px;display:flex;gap:6px}
+.pad .padbtns .clr{position:static}
+.sigbad{display:inline-block;font-size:12px;color:var(--ng);border:1px dashed var(--ng);border-radius:4px;padding:2px 6px}
+.pubinfo{background:var(--sunken);border-radius:var(--r);padding:12px 14px;margin-top:16px;font-size:12.5px;color:var(--ink-2)}
+.pubinfo h3{font-size:13px;margin:0 0 4px;color:var(--ink)}
+.pubinfo ul{margin:0;padding-left:1.2em}.pubinfo li{margin:2px 0}
+.pubfoot{text-align:center;font-size:12px;margin-top:18px}
+.login .pubfoot{margin:18px 0 0}
 </style>
 <style>
 /* 全画面の署名 */
@@ -341,6 +349,7 @@ html.fs-on,html.fs-on body{overflow:hidden;overscroll-behavior:none}
 .fsign.rot .fs-stage{transform-origin:top left;transform:rotate(90deg)}
 .fs-bar{display:flex;align-items:center;gap:8px;padding:0 2px 10px}
 .fs-bar b{font-size:16px}.fs-hint{flex:1;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fs-hint.err{color:var(--ng);font-weight:700;white-space:normal}
 .fs-b{all:unset;cursor:pointer;padding:9px 16px;border-radius:999px;background:#fff;border:1px solid var(--line-2);font-size:14px;font-weight:500}
 .fs-b.ok{background:var(--band,#2E3B5C);border-color:var(--band,#2E3B5C);color:#fff;padding:9px 22px}
 .fs-area{flex:1;position:relative;background:#fff;border:2px dashed var(--line-2);border-radius:14px;overflow:hidden}
@@ -1033,7 +1042,7 @@ const _fetch = window.fetch.bind(window);
 window.fetch = async (url, opt) => {
   if (url === API_URL && FAST.cached) {
     let a = null; try { a = JSON.parse(opt.body).action; } catch {}
-    if (a === "list") { const j = FAST.cached; FAST.cached = null; return { json: async () => j }; }
+    if (a === "list") { const j = FAST.cached; FAST.cached = null; return { ok: true, json: async () => j }; }
   }
   let act = null; try { act = JSON.parse(opt.body).action; } catch {}
   const res = await _fetch(url, opt);
@@ -1101,42 +1110,109 @@ function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split
 let busyEl = null;
 function busy(msg) { if (FAST.quiet) return; if (!busyEl) { busyEl = document.createElement("div"); busyEl.className = "busy"; document.body.appendChild(busyEl); } busyEl.textContent = msg || "処理中…"; }
 function unbusy() { busyEl?.remove(); busyEl = null; }
+const NETMSG = {
+  bad: "サーバーから正しい応答がありませんでした。少し待ってからもう一度お試しください。",
+  net: "通信できませんでした。電波の状態を確かめて、もう一度お試しください。",
+  slow: "時間がかかりすぎたため中断しました。もう一度お試しください。",
+};
+// サーバーが返したエラーを、画面に出せる日本語にする（英語のコードはそのまま出さない）
+function errText(code) {
+  const c = String(code || "");
+  if (c === "NOT_FOUND") return "見つかりませんでした。リンクが正しいか確かめてください。";
+  if (/[ぁ-んァ-ヶ一-龠]/.test(c)) return c;
+  return "うまく処理できませんでした。少し待ってからもう一度お試しください。" + (c ? `（エラーコード：${c.slice(0, 40)}）` : "");
+}
+const netErr = kind => { const e = new Error(NETMSG[kind]); e.net = kind; return e; };
+// サーバーへ1回送る。30秒で打ち切り。retry=true（読み取りだけの操作）のときは、通信の失敗を1回だけ自動で再試行する
+async function post(body, retry) {
+  for (let i = 0; ; i++) {
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 30000);
+    try {
+      let res;
+      try { res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), signal: ac.signal }); }
+      catch (e) { if (e && e.uxUndo) throw e; throw netErr(ac.signal.aborted ? "slow" : "net"); }
+      if (!res.ok) throw netErr("bad");
+      try { return await res.json(); } catch (e) { throw netErr(ac.signal.aborted ? "slow" : "bad"); }
+    } catch (e) {
+      if (retry && i === 0 && e && e.net) continue;
+      throw e;
+    } finally { clearTimeout(to); }
+  }
+}
+const READ_ONLY = /^(list|consents|pub)$/;
 let inFlight = false;
 async function api(action, payload = {}, msg) {
   if (inFlight && FAST.refreshing) { try { await FAST.refreshing; } catch (e) {} }
-  if (inFlight) throw null;
+  if (inFlight) throw new Error("処理中です。終わるまでお待ちください");
   inFlight = true; busy(msg);
   try {
-    const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action, payload }) });
-    const j = await res.json();
+    const j = await post({ idToken: S.token, session: localStorage.getItem("jichi_session"), action, payload }, READ_ONLY.test(action));
     if (j.session) localStorage.setItem("jichi_session", j.session);
     if (!j.ok) {
-      if (j.error.startsWith("AUTH")) { logout(); throw new Error("ログインの有効期限が切れました。もう一度ログインしてください"); }
+      if (String(j.error).startsWith("AUTH")) { logout(); throw new Error("ログインの有効期限が切れました。もう一度ログインしてください"); }
       if (j.error === "NOT_MEMBER") { renderDenied(jwt(S.token)?.email || "このアカウント"); throw null; }
-      throw new Error(j.error);
+      throw new Error(errText(j.error));
     }
     if (j.data?.me) { PeopleDir.remember(j.data.users); PeopleDir.remember(j.data.people); S.me = j.data.me; S.users = j.data.users; S.shoots = j.data.shoots; S.doc = j.data.doc; S.audit = j.data.audit; S.lastBackup = j.data.lastBackup; }
     return j.data;
   } finally { inFlight = false; unbusy(); }
 }
-const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e) { console.error(e); toast(e.message || String(e)); } } };
+// 画面に出すエラー文（日本語でないものは、そのまま出さない）
+const errMsg = e => { const m = e && (e.message || String(e)) || ""; return /[ぁ-んァ-ヶ一-龠]/.test(m) ? m : "うまく処理できませんでした。画面を読み込み直して、もう一度お試しください。"; };
+const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e) { console.error(e); toast(errMsg(e)); } } };
+
+// ---------- ダイアログ（詳細パネル・署名画面）：フォーカスを中にとどめ、閉じたら元の場所へ戻す ----------
+const FOCUSABLE = 'button:not([disabled]):not([hidden]), [href], input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const focusables = box => [...box.querySelectorAll(FOCUSABLE)].filter(x => x.offsetParent !== null || x === document.activeElement);
+function trapTab(box) {
+  box.addEventListener("keydown", e => {
+    if (e.key !== "Tab") return;
+    const f = focusables(box); if (!f.length) { e.preventDefault(); return; }
+    const a = f[0], z = f[f.length - 1], cur = document.activeElement;
+    if (!box.contains(cur)) { e.preventDefault(); a.focus(); }
+    else if (e.shiftKey && cur === a) { e.preventDefault(); z.focus(); }
+    else if (!e.shiftKey && cur === z) { e.preventDefault(); a.focus(); }
+  });
+}
+const MF = { back: null };
+// 詳細パネルを出す。開き直し（中身の更新）のときは、元の場所の記録をそのまま使う
+function mountModal(m) {
+  const old = document.getElementById("modal"), inOld = !!(old && document.activeElement && old.contains(document.activeElement));
+  const keep = inOld ? document.activeElement.dataset.f : null;
+  if (old) old.remove(); else MF.back = document.activeElement;
+  const box = m.querySelector(".modal"), h = box.querySelector("h2.title");
+  box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true");
+  if (h) { h.id = "modal-title"; box.setAttribute("aria-labelledby", "modal-title"); }
+  document.body.appendChild(m); trapTab(box);
+  const k = keep && box.querySelector(`[data-f="${CSS.escape(keep)}"]`);
+  if (k) k.focus({ preventScroll: true });
+  else if (!old || inOld) focusables(box)[0]?.focus({ preventScroll: true });   // 開き直し（中身の更新）で、フォーカスが外にあったときは動かさない
+}
 
 // =====================================================================
 //  一般の方の画面（?s=コード）… ログイン不要
 // =====================================================================
 const P = { code: null, shoot: null, doc: null, pads: {}, done: null, signed: null };
+// 個人情報の取扱い（自治会アプリ共通のページ）へのリンク
+const PRIVACY = `<a href="/jichi-privacy.html" target="_blank" rel="noopener">個人情報の取扱い</a>`;
 async function bootPublic(code) {
   P.code = code;
   $app.innerHTML = `<div class="center muted">読み込み中…</div>`;
-  try {
-    const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "pub", payload: { code } }) });
-    const j = await res.json();
-    if (!j.ok) throw new Error(j.error);
-    P.shoot = j.data.shoot; P.doc = j.data.doc;
-    renderPublic();
-  } catch (e) {
-    $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2>ページが見つかりません</h2><p>QRコードをもう一度読み取るか、撮影担当者にお声がけください。</p></div></div>`;
+  let j;
+  try { j = await post({ action: "pub", payload: { code } }, true); }
+  catch (e) {
+    // 通信できなかった（サーバーにたどり着けない・応答がおかしい）ときは、読み込み直せるようにする
+    $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2>読み込めませんでした</h2><p>${esc(e && e.message || NETMSG.net)}</p>
+      <button class="btn primary" onclick="App.retryPub()">もう一度読み込む</button><p class="pubfoot">${PRIVACY}</p></div></div>`;
+    return;
   }
+  if (!j || !j.ok || !j.data || !j.data.shoot) {
+    // サーバーが「見つからない」などのエラーで答えたとき
+    $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2>ページが見つかりません</h2><p>QRコードをもう一度読み取るか、撮影担当者にお声がけください。</p><p class="pubfoot">${PRIVACY}</p></div></div>`;
+    return;
+  }
+  P.shoot = j.data.shoot; P.doc = j.data.doc || {};
+  renderPublic();
 }
 function overview(s) {
   return `<div class="ov"><div>行事・企画名</div><div>${esc(s.title)}</div><div>撮影日時</div><div>${esc(s.when)}</div>
@@ -1152,11 +1228,11 @@ function renderPublic() {
       <p class="muted" style="margin:0">「${esc(s.title)}」の撮影許諾書を受け付けました。</p>
       <p style="font-size:14px">受付番号　<b style="font-size:18px;letter-spacing:.08em">${esc(P.done.receipt)}</b></p>
       <button class="btn" onclick="App.receipt()">控えを表示（PDFで保存）</button>
-      <p class="fine">同意の撤回やご不明点は、受付番号を添えて${d.contact ? esc(d.contact) : "撮影担当者"}までご連絡ください。</p></div></div>`;
+      <p class="fine">同意の撤回やご不明点は、受付番号を添えて${d.contact ? esc(d.contact) : "撮影担当者"}までご連絡ください。</p></div><p class="pubfoot">${PRIVACY}</p></div>`;
     return;
   }
   if (!s.open) {
-    $app.innerHTML = `<div class="pubwrap pub">${head}<div class="card" style="text-align:center"><h2>受付は終了しました</h2><p class="muted">「${esc(s.title)}」の撮影許諾の受付は終了しています。撮影担当者にお声がけください。</p></div></div>`;
+    $app.innerHTML = `<div class="pubwrap pub">${head}<div class="card" style="text-align:center"><h2>受付は終了しました</h2><p class="muted">「${esc(s.title)}」の撮影許諾の受付は終了しています。撮影担当者にお声がけください。</p></div><p class="pubfoot">${PRIVACY}</p></div>`;
     return;
   }
   $app.innerHTML = `<div class="pubwrap pub">${head}
@@ -1167,10 +1243,10 @@ function renderPublic() {
     <h2>3. 署名欄</h2>
     <div class="card" style="padding:16px">
       <label for="p-name" style="margin-top:0">ご本人（撮影対象者）のお名前<span class="req">*</span></label><input id="p-name" autocomplete="name" placeholder="例：名古屋 太郎">
-      <label>ご本人のサイン<span class="req">*</span></label>${padHtml("me")}
-      <label style="margin-top:14px">ご本人は15歳以下（中学生以下）ですか<span class="req">*</span></label>
-      <div class="agebox"><label class="check"><input type="radio" name="p-minor" value="yes" onchange="App.setMinor(true)"><span>はい</span></label><label class="check"><input type="radio" name="p-minor" value="no" onchange="App.setMinor(false)"><span>いいえ</span></label></div>
-      <p class="fine" id="minor-note" hidden style="margin:4px 0 0">15歳以下（中学生以下）の方は、保護者の方の署名が必要です。</p>
+      <label style="margin-top:14px" id="minor-q">ご本人は中学生以下ですか<span class="req">*</span></label>
+      <div class="agebox" role="radiogroup" aria-labelledby="minor-q"><label class="check"><input type="radio" name="p-minor" value="yes" onchange="App.setMinor(true)"><span>はい</span></label><label class="check"><input type="radio" name="p-minor" value="no" onchange="App.setMinor(false)"><span>いいえ</span></label></div>
+      <p class="fine" id="minor-note" hidden style="margin:4px 0 0">中学生以下の方は保護者の方の署名が必要です。ご本人のサインは、書ける場合だけで構いません。</p>
+      <label>ご本人のサイン<span class="req" id="me-req">*</span></label>${padHtml("me")}
       <label class="check" id="g-opt" hidden><input type="checkbox" id="p-g" onchange="App.toggleG(this.checked)"><span>保護者の方も署名する（未成年の方など）</span></label>
       <div id="g-area" hidden>
         <label for="p-gname">保護者のお名前<span class="req">*</span></label><input id="p-gname" placeholder="例：名古屋 花子">
@@ -1178,8 +1254,13 @@ function renderPublic() {
       </div>
     </div>
     <label class="check"><input type="checkbox" id="p-agree"><span>上記の撮影の概要と同意事項を確認し、同意します。</span></label>
-    <button class="btn primary bigbtn" onclick="App.sign()">同意して送信する</button>
-    <p class="fine">ご記入いただいたお名前とサインは、本同意の記録としてのみ使用し、${esc(d.org)}で管理します。${d.contact ? `お問い合わせ：${esc(d.contact)}` : ""}</p></div>`;
+    <button class="btn primary bigbtn" id="p-send" onclick="App.sign()">同意して送信する</button>
+    <div class="pubinfo"><h3>ご記入内容の取り扱い</h3><ul>
+      <li>送られる情報：入力したお名前・中学生以下かどうか・サイン（保護者の方のお名前・サインを含む）と、お使いのブラウザの情報</li>
+      <li>使い道：この撮影の同意の記録としてのみ使い、${esc(d.org)}で管理します</li>
+      <li>保存期間：写真・映像を使っている間と、使い終わってから5年間</li>
+      <li>同意の撤回・お問い合わせ：${d.contact ? esc(d.contact) : "撮影担当者"}までご連絡ください</li></ul>
+      <p style="margin:6px 0 0">${PRIVACY}</p></div></div>`;
   initPad("me"); initPad("g");
 }
 // 指で書く端末（スマホ・タブレット）では、ボタンから全画面・横向きの署名画面を開く
@@ -1188,42 +1269,69 @@ function padHtml(k) {
   if (TOUCH) return `<div class="pad tpad" id="pad-${k}"><canvas></canvas>
     <button class="signbtn" type="button" onclick="App.fsSign('${k}')"><b>✍ タップしてサインする</b><span>画面いっぱいの横向きで書けます</span></button>
     <button class="btn sm clr" type="button" onclick="App.fsSign('${k}')" hidden>書き直す</button></div>`;
-  return `<div class="pad" id="pad-${k}"><canvas></canvas><div class="ph">ここにサイン</div><button class="btn sm clr" type="button" onclick="App.clearPad('${k}')">書き直す</button></div>`;
+  return `<div class="pad" id="pad-${k}"><canvas></canvas><div class="ph">ここにサイン</div><div class="padbtns"><button class="btn sm" type="button" onclick="App.undoPad('${k}')">1画戻す</button><button class="btn sm clr" type="button" onclick="App.clearPad('${k}')">書き直す</button></div></div>`;
 }
+// サイン欄。線は 0〜1 の座標で持つので、欄の大きさが変わっても（保護者欄を開き直しても）消えない
 function initPad(k) {
   const box = document.getElementById("pad-" + k); if (!box) return;
   const cv = box.querySelector("canvas"), ph = box.querySelector(".ph");
-  const pad = P.pads[k] = { cv, strokes: 0, img: "" };
-  const fit = () => { const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; if (!r.width) return; cv.width = r.width * dpr; cv.height = r.height * dpr; const c = cv.getContext("2d"); c.scale(dpr, dpr); c.lineCap = "round"; c.lineJoin = "round"; c.lineWidth = 2.6; c.strokeStyle = "#111"; pad.strokes = 0; pad.img = ""; if (ph) ph.style.display = ""; };
-  pad.fit = fit; fit();
+  const pad = P.pads[k] = { cv, box, lines: [], img: "", strokes: 0 };
+  pad.fit = () => padDraw(pad);
+  pad.fit();
   if (TOUCH) return;   // スマホは全画面の署名画面で書く
-  let down = false, last = null;
-  const pt = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  cv.addEventListener("pointerdown", e => { down = true; last = pt(e); cv.setPointerCapture(e.pointerId); ph.style.display = "none"; const c = cv.getContext("2d"); c.beginPath(); c.arc(last[0], last[1], 1.2, 0, 7); c.fillStyle = "#111"; c.fill(); pad.strokes++; e.preventDefault(); });
-  cv.addEventListener("pointermove", e => { if (!down) return; const p = pt(e), c = cv.getContext("2d"); c.beginPath(); c.moveTo(last[0], last[1]); c.lineTo(p[0], p[1]); c.stroke(); last = p; e.preventDefault(); });
-  const up = () => { down = false; };
+  let cur = null;
+  const pt = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); cur = [pt(e)]; pad.lines.push(cur); pad.strokes = pad.lines.length; padDraw(pad); e.preventDefault(); });
+  cv.addEventListener("pointermove", e => { if (!cur) return; cur.push(pt(e)); padDraw(pad); e.preventDefault(); });
+  const up = () => { cur = null; };
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
 }
+// 今の大きさに合わせて描き直す（書いた内容は保持）
+function padDraw(pad) {
+  const cv = pad.cv, r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; if (!r.width) return;
+  cv.width = r.width * dpr; cv.height = r.height * dpr;
+  const c = cv.getContext("2d"); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
+  const ph = pad.box.querySelector(".ph"); if (ph) ph.style.display = pad.strokes ? "none" : "";
+  if (pad.img) {
+    const img = new Image();
+    img.onload = () => { if (!pad.img) return; const s = Math.min(cv.width / img.width, cv.height / img.height); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(img, (cv.width - img.width * s) / 2, (cv.height - img.height * s) / 2, img.width * s, img.height * s); };
+    img.src = pad.img; return;
+  }
+  c.scale(dpr, dpr); c.lineCap = "round"; c.lineJoin = "round"; c.lineWidth = 2.6; c.strokeStyle = "#111"; c.fillStyle = "#111";
+  const w = r.width, h = r.height;
+  pad.lines.forEach(st => { c.beginPath(); c.moveTo(st[0][0] * w, st[0][1] * h); if (st.length === 1) { c.arc(st[0][0] * w, st[0][1] * h, 1.3, 0, 7); c.fill(); } else { st.forEach(p => c.lineTo(p[0] * w, p[1] * h)); c.stroke(); } });
+}
+// 消すときは、見た目も未署名に戻す
+function padClear(k) {
+  const pad = P.pads[k]; if (!pad) return;
+  pad.lines = []; pad.img = ""; pad.strokes = 0; padDraw(pad);
+  if (TOUCH) { pad.box.classList.remove("signed"); pad.box.querySelector(".signbtn").hidden = false; pad.box.querySelector(".clr").hidden = true; }
+}
+function padUndo(k) { const pad = P.pads[k]; if (!pad || !pad.lines.length) return; pad.lines.pop(); pad.strokes = pad.lines.length; padDraw(pad); }
 function padData(k) {
   const pad = P.pads[k]; if (!pad || !pad.strokes) return "";
   if (pad.img) return pad.img;
   const out = document.createElement("canvas"); out.width = 600; out.height = Math.round(600 * pad.cv.height / pad.cv.width);
-  const c = out.getContext("2d"); c.drawImage(pad.cv, 0, 0, out.width, out.height);
+  const c = out.getContext("2d"); c.fillStyle = "#fff"; c.fillRect(0, 0, out.width, out.height); c.drawImage(pad.cv, 0, 0, out.width, out.height);
   return out.toDataURL("image/png");
 }
 
 // ---------- 全画面・横向きの署名画面 ----------
 // 線は 0〜1 の座標で持つので、画面を回したり大きさが変わったりしても書いた内容は消えない
-const FS = { k: null, strokes: [], el: null };
+const FS = { k: null, strokes: [], el: null, pushed: false, back: null };
 function fsOpen(k) {
-  FS.k = k; FS.strokes = [];
+  if (FS.el) return;
+  FS.k = k; FS.strokes = []; FS.back = document.activeElement;
   const who = k === "g" ? "保護者の方" : "ご本人";
-  const el = FS.el = document.createElement("div"); el.className = "fsign"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true");
-  el.innerHTML = `<div class="fs-stage"><div class="fs-bar"><b>${who}のサイン</b><span class="fs-hint">枠の中に指でサインしてください</span>
-      <button type="button" class="fs-b" data-a="clear">書き直す</button><button type="button" class="fs-b" data-a="cancel">やめる</button><button type="button" class="fs-b ok" data-a="ok">決定</button></div>
+  const el = FS.el = document.createElement("div"); el.className = "fsign"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-labelledby", "fs-title");
+  el.innerHTML = `<div class="fs-stage"><div class="fs-bar"><b id="fs-title">${who}のサイン</b><span class="fs-hint" aria-live="assertive">枠の中に指でサインしてください</span>
+      <button type="button" class="fs-b" data-a="undo">1画戻す</button><button type="button" class="fs-b" data-a="clear">書き直す</button><button type="button" class="fs-b" data-a="cancel">やめる</button><button type="button" class="fs-b ok" data-a="ok">決定</button></div>
     <div class="fs-area"><canvas></canvas><div class="fs-line"></div><div class="fs-ph">ここにサイン</div></div></div>`;
   document.body.appendChild(el); document.documentElement.classList.add("fs-on");
-  el.querySelector(".fs-bar").addEventListener("click", e => { const a = e.target.closest("[data-a]")?.dataset.a; if (a === "clear") { FS.strokes = []; fsDraw(); } else if (a === "cancel") fsClose(false); else if (a === "ok") fsClose(true); });
+  el.querySelector(".fs-bar").addEventListener("click", e => { const a = e.target.closest("[data-a]")?.dataset.a; if (a === "undo") { FS.strokes.pop(); fsHint(); fsDraw(); } else if (a === "clear") { FS.strokes = []; fsHint(); fsDraw(); } else if (a === "cancel") fsClose(false); else if (a === "ok") fsClose(true); });
+  trapTab(el); setTimeout(() => el.querySelector(".fs-b")?.focus({ preventScroll: true }), 0);
+  // ブラウザの「戻る」で、署名画面だけを閉じる（入力した内容はそのまま）
+  try { history.pushState({ fsign: 1 }, ""); FS.pushed = true; } catch (e) { FS.pushed = false; }
   // 全画面と横向きの固定（Android など対応している端末のみ。iPhone は画面を回転表示する）
   try { const r = el.requestFullscreen ? el.requestFullscreen({ navigationUI: "hide" }) : null; if (r && r.then) r.then(() => screen.orientation?.lock?.("landscape").catch(() => {})).catch(() => {}); } catch (e) {}
   const cv = el.querySelector("canvas"); let cur = null;
@@ -1231,11 +1339,18 @@ function fsOpen(k) {
     const a = el.querySelector(".fs-area").getBoundingClientRect(), rot = el.classList.contains("rot");
     return rot ? [(e.clientY - a.top) / a.height, (a.right - e.clientX) / a.width] : [(e.clientX - a.left) / a.width, (e.clientY - a.top) / a.height];
   };
-  cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); cur = [local(e)]; FS.strokes.push(cur); fsDraw(); e.preventDefault(); });
+  cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); cur = [local(e)]; FS.strokes.push(cur); if (FS.strokes.length === 1) fsHint(); fsDraw(); e.preventDefault(); });
   cv.addEventListener("pointermove", e => { if (!cur) return; cur.push(local(e)); fsDraw(); e.preventDefault(); });
   const end = () => { cur = null; }; cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
   fsLayout(); window.addEventListener("resize", fsLayout); screen.orientation?.addEventListener?.("change", fsLayout);
 }
+// 署名画面の上の案内（エラーも署名画面の中に出す。トーストだと署名画面の裏に隠れるため）
+function fsHint(err) {
+  const h = FS.el?.querySelector(".fs-hint"); if (!h) return;
+  h.textContent = err || "枠の中に指でサインしてください"; h.classList.toggle("err", !!err);
+}
+window.addEventListener("popstate", () => { if (FS.el) { FS.pushed = false; fsClose(false); } });
+window.addEventListener("resize", () => { if (!FS.el) Object.values(P.pads).forEach(p => p.fit && p.fit()); });
 function fsLayout() {
   const el = FS.el; if (!el) return;
   const rot = innerHeight > innerWidth, st = el.querySelector(".fs-stage");   // 縦持ちのままなら、横向きに回して表示する
@@ -1268,63 +1383,81 @@ function fsImage(W, H) {   // 書いた線を、余白を詰めて画像にす�
 function fsClose(ok) {
   const k = FS.k, pad = P.pads[k];
   if (ok) {
-    if (!FS.strokes.length) return toast("サインを書いてから「決定」を押してください");
+    if (!FS.strokes.length) return fsHint("サインを書いてから「決定」を押してください");
     pad.img = fsImage(600, 230); pad.strokes = FS.strokes.length;
-    const box = document.getElementById("pad-" + k), cv = pad.cv, c = cv.getContext("2d"), r = cv.getBoundingClientRect(), img = new Image();
-    img.onload = () => { const dpr = window.devicePixelRatio || 1; cv.width = r.width * dpr; cv.height = r.height * dpr; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); const s = Math.min(cv.width / img.width, cv.height / img.height); c.drawImage(img, (cv.width - img.width * s) / 2, (cv.height - img.height * s) / 2, img.width * s, img.height * s); };
-    img.src = pad.img;
+    const box = pad.box;
     box.classList.add("signed"); box.querySelector(".signbtn").hidden = true; box.querySelector(".clr").hidden = false;
+    padDraw(pad);
   }
   window.removeEventListener("resize", fsLayout); screen.orientation?.removeEventListener?.("change", fsLayout);
   try { screen.orientation?.unlock?.(); } catch (e) {}
   try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
   FS.el?.remove(); FS.el = null; document.documentElement.classList.remove("fs-on");
+  if (FS.pushed) { FS.pushed = false; try { history.back(); } catch (e) {} }   // 署名画面を開いたときに足した履歴を戻す
+  const box = pad?.box, to = box && (box.querySelector(".signbtn:not([hidden])") || box.querySelector(".clr:not([hidden])"));
+  (to || (FS.back && FS.back.isConnected ? FS.back : null))?.focus({ preventScroll: true });
 }
+// 送信1回ごとの ID（サーバー側で同じ送信を2回受け付けないための目印）
+const newRequestId = () => { try { if (crypto.randomUUID) return crypto.randomUUID(); } catch (e) {} const a = new Uint8Array(16); crypto.getRandomValues(a); return [...a].map(x => x.toString(16).padStart(2, "0")).join(""); };
 async function signPublic() {
+  if (P.sending) return;   // 送信中の再押下は無視
   const mv = document.querySelector('input[name="p-minor"]:checked')?.value;
   const minor = mv === "yes", g = minor || document.getElementById("p-g").checked, gname = val("p-gname").trim();
   const name = val("p-name").trim();
   if (!name) return toast("お名前を入力してください");
-  const sign = padData("me"); if (!sign) return toast("ご本人のサインをお願いします");
+  if (!mv) return toast("中学生以下かどうかを選んでください");
+  const sign = padData("me"); if (!sign && !minor) return toast("ご本人のサインをお願いします");   // 中学生以下の方は任意
   let gsign = "";
-  if (!mv) return toast("15歳以下（中学生以下）かどうかを選んでください");
   if (g) { if (!gname) return toast("保護者のお名前を入力してください"); gsign = padData("g"); if (!gsign) return toast("保護者のサインをお願いします"); }
   if (!document.getElementById("p-agree").checked) return toast("同意事項を確認し、チェックを入れてください");
+  // 通信エラーのあと押し直したときも同じ ID を使う（サーバーに届いていた場合に二重にならないように）。受け付けられたら次の送信用に新しくする
+  if (!P.reqId) P.reqId = newRequestId();
+  P.sending = true; const btn = document.getElementById("p-send"); if (btn) btn.disabled = true;
   busy("送信しています…");
   try {
-    const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "sign", payload: { code: P.code, name, sign, guardianName: g ? gname : "", guardianSign: gsign, minor, agree: true, ua: navigator.userAgent } }) });
-    const j = await res.json();
-    if (!j.ok) throw new Error(j.error === "NOT_FOUND" ? "ページが見つかりません" : j.error);
-    P.done = j.data; P.signed = { name, sign, guardianName: g ? gname : "", guardianSign: gsign, at: j.data.at, id: j.data.id, seal: j.data.seal || "", status: "valid" };
+    const j = await post({ action: "sign", payload: { code: P.code, name, sign, guardianName: g ? gname : "", guardianSign: gsign, minor, agree: true, ua: navigator.userAgent, requestId: P.reqId } });
+    if (!j.ok) throw new Error(j.error === "NOT_FOUND" ? "ページが見つかりません。QRコードをもう一度読み取ってください。" : errText(j.error));
+    P.done = j.data; P.reqId = null; P.signed = { name, sign, guardianName: g ? gname : "", guardianSign: gsign, minor, at: j.data.at, id: j.data.id, seal: j.data.seal || "", status: "valid" };
     renderPublic(); window.scrollTo(0, 0);
-  } finally { unbusy(); }
+  } finally { P.sending = false; unbusy(); const b2 = document.getElementById("p-send"); if (b2) b2.disabled = false; }   // 失敗したときは入力をそのまま残す
 }
 
 // =====================================================================
 //  自治会メンバーの画面（Googleログイン）
 // =====================================================================
-function waitGis() { return new Promise(r => { const t = setInterval(() => { if (window.google?.accounts?.id) { clearInterval(t); r(); } }, 50); }); }
+// Google ログインの部品は、ログイン画面を出すときに初めて読み込む（一般の方の画面では読み込まない）
+function loadGis() {
+  if (!document.getElementById("gsi-client")) { const sc = document.createElement("script"); sc.id = "gsi-client"; sc.src = "https://accounts.google.com/gsi/client"; sc.async = true; document.head.appendChild(sc); }
+}
+function waitGis() { loadGis(); return new Promise(r => { const t = setInterval(() => { if (window.google?.accounts?.id) { clearInterval(t); r(); } }, 50); }); }
+function gisReady() {
+  return window.__gis || (window.__gis = waitGis().then(() => {
+    google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => onToken(r.credential), auto_select: true });
+    if (window.__noAuto) google.accounts.id.disableAutoSelect();   // ログアウトした直後は自動でログインし直さない
+    window.__gisOk = true;
+  }));
+}
 async function boot() {
   // ログイン済みなら Google の部品を待たずに、すぐ画面を出す
-  window.__gis = waitGis().then(() => { google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => onToken(r.credential), auto_select: true }); window.__gisOk = true; });
   if (localStorage.getItem("jichi_session")) { const fast = fastBoot(); await onToken(null); if (fast && S.me) fastRefresh(); return; }
   const saved = sessionStorage.getItem("idt_utsusu"), p = saved && jwt(saved);
   if (p && p.exp * 1000 > Date.now() + 60000) return onToken(saved);
   renderLogin();
 }
 const onToken = safe(async t => { S.token = t; if (t) sessionStorage.setItem("idt_utsusu", t); await api("list"); draftRestore(); render(); });
-function logout() { localStorage.removeItem("jichi_session"); S.token = null; S.me = null; sessionStorage.removeItem("idt_utsusu"); window.google?.accounts?.id?.disableAutoSelect(); closeModal(); renderLogin(); }
+// どの経路（手動・期限切れ・未登録からの切り替え）でも、この端末に残した一覧の控えと下書きを消す
+function logout() { localStorage.removeItem("jichi_session"); clearLocal(); S.token = null; S.me = null; sessionStorage.removeItem("idt_utsusu"); window.__noAuto = true; window.google?.accounts?.id?.disableAutoSelect(); closeModal(); renderLogin(); }
 function renderLogin() {
-  if (!window.__gisOk) { const a = arguments; $app.innerHTML = `<div class="center muted">読み込み中…</div>`; return (window.__gis || waitGis()).then(() => { window.__gisOk = true; renderLogin.apply(null, a); }); }
+  if (!window.__gisOk) { const a = arguments; $app.innerHTML = `<div class="center muted">読み込み中…</div>`; return gisReady().then(() => renderLogin.apply(null, a)); }
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2 class="brandname">UTSUSU</h2><div class="tag">撮影許諾書システム</div>
-    <p>自治会メンバーの方は、登録されたGoogleアカウントでログインしてください。<br>撮影に協力いただく方は、担当者が表示するQRコードを読み取ってください。</p><div id="gbtn"></div></div></div>`;
+    <p>自治会メンバーの方は、登録されたGoogleアカウントでログインしてください。<br>撮影に協力いただく方は、担当者が表示するQRコードを読み取ってください。</p><div id="gbtn"></div><p class="pubfoot">${PRIVACY}</p></div></div>`;
   google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
   google.accounts.id.prompt();
 }
 function renderDenied(email) {
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2>まだ登録されていません</h2>
-    <p>${esc(email)} はこのシステムに登録されていません。管理者に登録を依頼してください。</p><button class="btn" onclick="App.logout()">別のアカウントでログイン</button></div></div>`;
-  S.token = null; sessionStorage.removeItem("idt_utsusu");
+    <p>${esc(email)} はこのシステムに登録されていません。管理者に登録を依頼してください。</p><button class="btn" onclick="App.logout()">別のアカウントでログイン</button><p class="pubfoot">${PRIVACY}</p></div></div>`;
+  S.token = null; sessionStorage.removeItem("idt_utsusu"); clearLocal();
 }
 
 function render() {
@@ -1348,7 +1481,7 @@ function listView() {
   if (!S.shoots.length) return `<div class="card"><div class="empty">まだ撮影が登録されていません<br><br><button class="btn primary" onclick="App.go('new')">新しい撮影を登録</button></div></div>`;
   return `<div class="card"><div class="toolbar"><h2 style="margin:0">登録した撮影（${S.shoots.length}件）</h2><button class="btn sm primary" onclick="App.go('new')">新しい撮影を登録</button></div>
     <table><thead><tr><th>行事・企画名</th><th class="hide-sm">撮影日時</th><th class="num">同意</th><th>受付</th><th class="hide-sm">登録</th></tr></thead><tbody>
-    ${S.shoots.map(s => `<tr class="row" onclick="App.open('${jq(s.id)}')"><td><span style="font-weight:500">${esc(s.title)}</span><div class="sub">${esc(s.place)}</div></td>
+    ${S.shoots.map(s => `<tr class="row" tabindex="0" onclick="App.open('${jq(s.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();App.open('${jq(s.id)}')}"><td><span style="font-weight:500">${esc(s.title)}</span><div class="sub">${esc(s.place)}</div></td>
       <td class="hide-sm">${esc(s.when)}</td><td class="num"><b>${s.count}</b>件${s.revoked ? `<div class="sub">撤回 ${s.revoked}</div>` : ""}</td>
       <td><span class="badge b-${s.open ? "open" : "closed"}">${s.open ? "受付中" : "終了"}</span></td><td class="hide-sm sub">${esc(s.createdByName)}<br>${fmt(s.createdAt)}</td></tr>`).join("")}</tbody></table></div>`;
 }
@@ -1367,6 +1500,9 @@ function formView() {
     <label>使用媒体・範囲<span class="req">*</span></label>
     <div class="chips">${MEDIA.map((m, i) => `<label class="chip"><input type="checkbox" class="f-media" value="${esc(m)}" ${media.includes(m) ? "checked" : ""}>${esc(m)}</label>`).join("")}</div>
     <label for="f-other">その他の媒体（任意）</label><input id="f-other" value="${esc(other)}" placeholder="例：YouTube（自治会公式チャンネル）">
+    <label>問い合わせ先（同意の撤回の連絡先）<span class="req">*</span></label>
+    ${(S.doc.contact || "").trim() ? `<div class="note" style="margin-top:0">${esc(S.doc.contact)}<div class="sub">一般の方の画面に、同意の撤回・お問い合わせの連絡先として表示されます。変更は「管理」の「表示する団体名・問い合わせ先」から行えます。</div></div>`
+      : `<div class="note" style="margin-top:0;color:var(--ng)">問い合わせ先がまだ設定されていません。一般の方が同意を撤回するときの連絡先になるため、設定してから登録してください。${S.me.role === "admin" ? `<div class="actions" style="margin-top:8px"><button class="btn sm" onclick="App.go('admin')">「管理」で問い合わせ先を設定する</button></div>` : "管理者に設定を依頼してください。"}</div>`}
     <div class="actions">${s ? `<button class="btn" onclick="App.cancelEdit()">やめる</button>` : ""}<button class="btn primary" onclick="App.saveShoot()">${s ? "変更を保存" : "登録してQRを発行"}</button></div></div>`;
 }
 function usersView() {
@@ -1386,8 +1522,8 @@ function usersView() {
 function docView() {
   return `<div class="card"><h2>表示する団体名・問い合わせ先</h2>
     <p class="muted" style="margin:0;font-size:13px">一般の方の画面と許諾書PDFに表示されます。問い合わせ先は、同意の撤回の連絡先として表示されます。</p>
-    <label>団体名</label><input id="d-org" value="${esc(S.doc.org)}">
-    <label>問い合わせ先（任意）</label><input id="d-contact" value="${esc(S.doc.contact)}" placeholder="例：学生自治会室（翼館2階）／ jichikai@example.com">
+    <label for="d-org">団体名</label><input id="d-org" value="${esc(S.doc.org)}">
+    <label for="d-contact">問い合わせ先<span class="req">*</span></label><input id="d-contact" required value="${esc(S.doc.contact)}" placeholder="例：学生自治会室（翼館2階）／ jichikai@example.com">
     <div class="actions"><button class="btn primary" onclick="App.saveDoc()">保存</button></div></div>`;
 }
 function dataView() {
@@ -1400,8 +1536,15 @@ function dataView() {
 }
 
 // ---------- 撮影の詳細 ----------
+// 署名画像は data:image/png;base64, で始まるものだけ表示する（それ以外は表示しない）
+const SIG_RE = /^data:image\/png;base64,[A-Za-z0-9+\/=\s]+$/;
+const sigImg = (src, alt, cls) => !src ? "" : SIG_RE.test(String(src)) ? `<img${cls ? ` class="${cls}"` : ""} src="${esc(src)}" alt="${esc(alt)}">` : `<span class="sigbad">署名データが不正です</span>`;
+// 中学生以下かどうか（項目を足す前の古い記録は空欄）
+const minorText = c => { const m = c && c.minor; return m === true || /^(true|yes|はい|1)$/i.test(String(m)) ? "はい" : m === false || /^(false|no|いいえ|0)$/i.test(String(m)) ? "いいえ" : ""; };
 const linkOf = s => APP_URL + "?s=" + s.code;
-function qrSvg(text, cell = 6) { const q = qrcode(0, "M"); q.addData(text); q.make(); return q.createSvgTag({ cellSize: cell, margin: 2, scalable: true }); }
+function qrSvg(text, cell = 6) { if (typeof qrcode !== "function") return ""; const q = qrcode(0, "M"); q.addData(text); q.make(); return q.createSvgTag({ cellSize: cell, margin: 2, scalable: true }); }
+// QR の部品（/vendor/qrcode-generator）は defer で読むので、読み終わる前に開いたときは読み終わってから描く
+function whenQr(fn) { if (typeof qrcode === "function") return fn(); let n = 0; const t = setInterval(() => { if (typeof qrcode === "function" || ++n > 100) { clearInterval(t); if (typeof qrcode === "function") fn(); } }, 100); }
 async function openShoot(id) {
   const d = await api("consents", { id }, "読み込み中…");
   S.detail = d; showShoot();
@@ -1409,33 +1552,38 @@ async function openShoot(id) {
 function showShoot() {
   const { shoot: s, consents: cs } = S.detail, admin = S.me.role === "admin", sid = esc(s.id);
   const valid = cs.filter(c => c.status !== "revoked").length;
-  closeModal();
   const m = document.createElement("div"); m.className = "modal-bg"; m.id = "modal";
-  m.onclick = e => { if (e.target === m) m.remove(); };
+  m.onclick = e => { if (e.target === m) closeModal(); };
   m.innerHTML = `<div class="modal">
     <div class="inline" style="justify-content:space-between"><span class="badge b-${s.open ? "open" : "closed"}">${s.open ? "受付中" : "受付終了"}</span><button class="btn sm" onclick="App.close()">閉じる</button></div>
     <h2 class="title">${esc(s.title)}</h2>
     <dl><dt>撮影日時</dt><dd>${esc(s.when)}</dd><dt>撮影場所</dt><dd>${esc(s.place)}</dd><dt>撮影の目的</dt><dd>${esc(s.purpose)}</dd><dt>使用媒体・範囲</dt><dd>${s.media.map(esc).join("\n")}</dd><dt>登録</dt><dd>${esc(s.createdByName)}　${fmt(s.createdAt)}</dd></dl>
     <label>一般の方に読み取ってもらうQRコード</label>
-    <div class="qrbox"><div class="qr">${typeof qrcode === "function" ? qrSvg(linkOf(s)) : ""}</div><div style="flex:1;min-width:200px">
+    <div class="qrbox"><div class="qr">${qrSvg(linkOf(s))}</div><div style="flex:1;min-width:200px">
       <div class="url">${esc(linkOf(s))}</div>
       <div class="actions"><button class="btn sm primary" onclick="App.poster()">QRを大きく表示・印刷</button><button class="btn sm" onclick="App.copyLink()">リンクをコピー</button></div>
       <div class="actions" style="margin-top:8px"><button class="btn sm ${s.open ? "warn" : "ok"}" onclick="App.setOpen(${!s.open})">${s.open ? "受付を終了する" : "受付を再開する"}</button></div></div></div>
     <div class="toolbar" style="margin-top:22px"><h2 style="margin:0;font-size:15px">同意した方（${valid}件${cs.length > valid ? `・撤回 ${cs.length - valid}件` : ""}）</h2>
       <div class="inline">${cs.length ? `<button class="btn sm" onclick="App.printAll()">すべてPDFで保存</button><button class="btn sm" onclick="App.csv()">CSV</button>` : ""}</div></div>
     ${cs.length ? `<table class="wide"><thead><tr><th>お名前</th><th>サイン</th><th class="hide-sm">保護者</th><th>日時</th><th></th></tr></thead><tbody>
-    ${cs.map(c => `<tr><td style="min-width:90px">${esc(c.name)}${c.status === "revoked" ? `<div><span class="badge b-revoked">撤回</span></div>${c.note ? `<div class="sub">${esc(c.note)}</div>` : ""}` : ""}</td>
-      <td><img class="sigthumb" src="${esc(c.sign)}" alt="${esc(c.name)}のサイン"></td>
-      <td class="hide-sm">${c.guardianName ? `${esc(c.guardianName)}<br><img class="sigthumb" src="${esc(c.guardianSign)}" alt="保護者のサイン">` : `<span class="muted">—</span>`}</td>
+    ${cs.map(c => `<tr><td style="min-width:90px">${esc(c.name)}${minorText(c) ? `<div class="sub">中学生以下：${minorText(c)}</div>` : ""}${c.status === "revoked" ? `<div><span class="badge b-revoked">撤回</span></div>${c.note ? `<div class="sub">${esc(c.note)}</div>` : ""}` : ""}</td>
+      <td>${sigImg(c.sign, c.name + "のサイン", "sigthumb") || `<span class="muted">—</span>`}</td>
+      <td class="hide-sm">${c.guardianName ? `${esc(c.guardianName)}<br>${sigImg(c.guardianSign, "保護者のサイン", "sigthumb")}` : `<span class="muted">—</span>`}</td>
       <td class="sub" style="white-space:nowrap">${fmt(c.at)}<br>No.${esc(c.id.slice(0, 8).toUpperCase())}<br>${sealBadge(c)}</td>
       <td style="text-align:right;white-space:nowrap"><button class="btn sm" onclick="App.printOne('${jq(c.id)}')">PDF</button>
       ${c.status === "revoked" ? `<button class="btn sm" onclick="App.revoke('${jq(c.id)}',true)">撤回を取消</button>` : `<button class="btn sm ng" onclick="App.revoke('${jq(c.id)}',false)">撤回</button>`}</td></tr>`).join("")}</tbody></table>`
       : `<div class="empty">まだ同意はありません。QRコードを読み取ってもらうと、ここに表示されます。</div>`}
     <div class="actions" style="margin-top:22px">${cs.length ? "" : `<button class="btn" onclick="App.edit('${sid}')">内容を編集</button>`}
       ${admin ? `<button class="btn ng" onclick="App.delShoot()">撮影を削除（管理者）</button>` : ""}</div></div>`;
-  document.body.appendChild(m);
+  mountModal(m);
+  const qb = m.querySelector(".qrbox .qr"); if (qb && !qb.innerHTML) whenQr(() => { qb.innerHTML = qrSvg(linkOf(s)); });
 }
-function closeModal() { document.getElementById("modal")?.remove(); }
+function closeModal() {
+  const m = document.getElementById("modal"); if (!m) return;
+  m.remove();
+  const b = MF.back; MF.back = null;
+  if (b && b.isConnected) b.focus({ preventScroll: true });
+}
 
 // ---------- 書類（テンプレートの体裁） ----------
 const DOC_CSS = `@import url("https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&display=swap");
@@ -1456,6 +1604,7 @@ ul{margin:0;padding-left:1.2em}
 .sig td,.sig th{vertical-align:middle}
 .sig .img{height:22mm}
 .sig img{height:20mm;max-width:100%}
+.sigbad{font-size:9pt;color:#A8243B;border:.5pt dashed #A8243B;padding:1mm 2mm}
 .nm{font-size:12pt}
 .meta{margin-top:8mm;font-size:8.5pt;color:#555;font-family:"Zen Kaku Gothic New",sans-serif;border-top:.5pt solid #bbb;padding-top:2mm;display:flex;flex-wrap:wrap;justify-content:space-between;gap:1mm 8mm}
 .revoked{position:absolute;top:110mm;left:0;right:0;text-align:center;font-size:60pt;font-weight:900;color:rgba(199,48,43,.16);transform:rotate(-18deg);letter-spacing:.3em}
@@ -1487,13 +1636,14 @@ function consentPage(s, c, org) {
       <tr><th>撮影の目的</th><td>${esc(s.purpose)}</td></tr><tr><th>使用媒体・範囲</th><td>${s.media.map(esc).join("\n")}</td></tr></table>
     <h2>2. 同意事項</h2><ul>${AGREE.map(a => `<li>${a}</li>`).join("")}</ul>
     <h2>3. 署名欄</h2>
-    <table class="sig"><tr><th rowspan="2">本人<br>（撮影対象者）</th><td class="nm">氏名：${esc(c.name)}</td></tr><tr><td class="img">署名：<img src="${esc(c.sign)}" alt=""></td></tr>
-      <tr><th rowspan="2">保護者</th><td class="nm">氏名：${esc(c.guardianName || "")}</td></tr><tr><td class="img">署名：${c.guardianSign ? `<img src="${esc(c.guardianSign)}" alt="">` : ""}</td></tr></table>
+    <table class="sig"><tr><th rowspan="3">本人<br>（撮影対象者）</th><td class="nm">氏名：${esc(c.name)}</td></tr><tr><td>中学生以下：${minorText(c)}</td></tr><tr><td class="img">署名：${sigImg(c.sign, "")}</td></tr>
+      <tr><th rowspan="2">保護者</th><td class="nm">氏名：${esc(c.guardianName || "")}</td></tr><tr><td class="img">署名：${sigImg(c.guardianSign, "")}</td></tr></table>
     <div class="meta"><span>${esc(org)}　UTSUSU（撮影許諾書システム）による電子署名</span><span>受付番号 ${esc(c.id.slice(0, 8).toUpperCase())}　同意日時 ${fmt(c.at)}${c.status === "revoked" ? "　※同意撤回済" : ""}</span>${c.seal ? `<span>確認コード ${esc(c.seal)}${c.sealOk === false ? "　※記録内容が同意時と一致しません" : ""}</span>` : ""}</div></div>`;
 }
 
 // ---------- 操作 ----------
 async function saveShoot() {
+  if (!(S.doc.contact || "").trim()) return toast("問い合わせ先が設定されていません。「管理」で問い合わせ先を設定してから登録してください");
   const media = [...document.querySelectorAll(".f-media:checked")].map(x => x.value).concat(val("f-other").split(/[、,]/).map(x => x.trim()).filter(Boolean));
   const p = { id: S.editId || undefined, title: val("f-title"), when: val("f-when"), place: val("f-place"), purpose: val("f-purpose"), media };
   const d = await api("saveShoot", p, "保存しています…");
@@ -1515,24 +1665,28 @@ async function delShoot() {
   if (!confirm(`「${s.title}」と、いただいた同意（${S.detail.consents.length}件）をすべて削除します。元に戻せません。よろしいですか？`)) return;
   await api("delShoot", { id: s.id }); closeModal(); render(); toast("削除しました");
 }
+// CSV のセル：数式として動かないよう、先頭が = + - @ タブ 改行(CR) の文字列には ' を付ける
+const q = v => { let t = String(v ?? ""); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
 function csv() {
-  const { shoot: s, consents: cs } = S.detail, q = v => `"${(typeof v === "string" && /^([=+@\t\r]|-(?!\d))/.test(v) ? "'" + v : String(v ?? "")).replace(/"/g, '""')}"`;
-  const rows = [["受付番号", "お名前", "保護者", "同意日時", "状態", "メモ", "確認コード", "改ざん検知"], ...cs.map(c => [c.id.slice(0, 8).toUpperCase(), c.name, c.guardianName, fmt(c.at), c.status === "revoked" ? "撤回" : "有効", c.note, c.seal || "", c.sealOk === true ? "改ざんなし" : c.sealOk === false ? "一致しない" : "コードなし"])];
-  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv" })); a.download = `撮影許諾_${s.title}.csv`; a.click();
+  const { shoot: s, consents: cs } = S.detail;
+  const rows = [["受付番号", "お名前", "中学生以下", "保護者", "同意日時", "状態", "メモ", "確認コード", "改ざん検知"], ...cs.map(c => [c.id.slice(0, 8).toUpperCase(), c.name, minorText(c), c.guardianName, fmt(c.at), c.status === "revoked" ? "撤回" : "有効", c.note, c.seal || "", c.sealOk === true ? "改ざんなし" : c.sealOk === false ? "一致しない" : "コードなし"])];
+  const url = URL.createObjectURL(new Blob(["﻿" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv" }));
+  const a = document.createElement("a"); a.href = url; a.download = `撮影許諾_${s.title}.csv`; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
 
 { const r0 = render; render = function () { r0.apply(this, arguments); draftHint(); draftSave(); }; }
 window.App = {
-  logout: () => { clearLocal(); logout(); }, close: closeModal, open: safe(openShoot), csv,
+  logout: () => logout(), close: closeModal, open: safe(openShoot), csv,
   go: k => { if (S.tab === "new") S.fd = DRAFT.get(); if (k !== "new" && S.editId) { S.editId = null; S.fd = null; } S.tab = k; closeModal(); render(); },
   reload: safe(async () => { await api("list"); render(); toast("最新の状態にしました"); }),
   edit: id => { S.fd = null; S.editId = id; S.tab = "new"; closeModal(); render(); },
   cancelEdit: () => { draftClear(); S.fd = null; S.editId = null; S.tab = "list"; render(); },
   saveShoot: safe(saveShoot), setOpen: safe(setOpen), revoke: safe(revoke), delShoot: safe(delShoot),
   copyLink: () => navigator.clipboard.writeText(linkOf(S.detail.shoot)).then(() => toast("リンクをコピーしました")),
-  poster: () => { const s = S.detail.shoot; openDoc(`QR_${s.title}`, `<div class="page poster"><div style="font-size:12pt">${esc(S.doc.org)}</div><h1>撮影許諾書のお願い</h1>
+  poster: () => { const s = S.detail.shoot; if (typeof qrcode !== "function") return toast("QRコードの準備中です。少し待ってからもう一度お試しください"); openDoc(`QR_${s.title}`, `<div class="page poster"><div style="font-size:12pt">${esc(S.doc.org)}</div><h1>撮影許諾書のお願い</h1>
       <p style="font-size:13pt;margin:0 0 6mm">「${esc(s.title)}」では写真・動画の撮影を行います。<br>映り込む方は、スマートフォンでQRコードを読み取り、内容をご確認のうえ同意をお願いします。</p>
       <div class="q">${qrSvg(linkOf(s), 10)}</div><p style="font-size:9pt;color:#555;word-break:break-all">${esc(linkOf(s))}</p></div>`); },
   printOne: id => { const { shoot: s, consents: cs } = S.detail; const c = cs.find(x => x.id === id); openDoc(`撮影許諾書_${s.title}_${c.name}`, consentPage(s, c, S.doc.org)); },
@@ -1540,11 +1694,11 @@ window.App = {
   addUser: safe(async () => { await api("addUser", { email: val("u-email"), role: val("u-role"), type: val("u-type") }); render(); toast("追加しました"); }),
   setRole: safe(async (email, role) => { await api("setRole", { email, role }); render(); toast("変更しました"); }),
   delUser: safe(async email => { if (!confirm(`${email} を削除します。よろしいですか？`)) return; await api("delUser", { email }); render(); toast("削除しました"); }),
-  saveDoc: safe(async () => { await api("setDoc", { org: val("d-org"), contact: val("d-contact") }); render(); toast("保存しました"); }),
+  saveDoc: safe(async () => { if (!val("d-contact").trim()) { document.getElementById("d-contact")?.focus(); return toast("問い合わせ先を入力してください（同意の撤回の連絡先として表示されます）"); } await api("setDoc", { org: val("d-org"), contact: val("d-contact") }); render(); toast("保存しました"); }),
   backup: safe(async () => { await api("backup"); render(); toast("バックアップしました"); }),
   // 一般の方の画面
-  sign: safe(signPublic), clearPad: k => P.pads[k]?.fit(), fsSign: k => fsOpen(k),
-  setMinor: m => { document.getElementById("minor-note").hidden = !m; document.getElementById("g-opt").hidden = m; App.toggleG(m || document.getElementById("p-g").checked); },
+  sign: safe(signPublic), clearPad: padClear, undoPad: padUndo, fsSign: k => fsOpen(k), retryPub: () => bootPublic(P.code),
+  setMinor: m => { document.getElementById("minor-note").hidden = !m; document.getElementById("g-opt").hidden = m; document.getElementById("me-req").textContent = m ? "（任意）" : "*"; App.toggleG(m || document.getElementById("p-g").checked); },
   toggleG: on => { document.getElementById("g-area").hidden = !on; if (on) setTimeout(() => P.pads.g?.fit(), 0); },
   receipt: () => openDoc(`撮影許諾書_控え_${P.shoot.title}`, consentPage(P.shoot, P.signed, P.doc.org)),
 };
