@@ -218,6 +218,8 @@ dd.amount{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 
 
 
+
+.agebox{display:flex;gap:20px;margin-top:4px}.agebox .check{margin:0}[hidden]{display:none !important}
 /* theme-gradient */
 html:root{--theme:#6E4A82;--theme-soft:#D4C9DA;--theme-tint:#846595;--ai:#6E4A82;--ai-2:#5A3D6B;--ai-soft:#EEE9F0}
 html{background:var(--theme-tint)}
@@ -228,14 +230,18 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 .side .me button{color:#fff !important}
 .ptop{background:linear-gradient(160deg,var(--band) 0%,#6E4A82 50%,#9277A1 100%) !important}
 .pmain{position:relative;z-index:1}
-.login .seal,.brand .seal{background:url(icon-192.png) center/cover no-repeat !important;border:none !important;border-radius:24% !important;transform:none !important;box-shadow:0 6px 16px rgba(0,0,0,.18) !important}
+.login .seal,.brand .seal,.pubhead .seal{background:url(icon-192.png) center/cover no-repeat !important;border:none !important;border-radius:24% !important;transform:none !important;box-shadow:0 6px 16px rgba(0,0,0,.18) !important}
 .login .seal{box-shadow:0 12px 28px rgba(0,0,0,.22) !important}
-.login .seal svg,.brand .seal svg{display:none}
+.login .seal svg,.brand .seal svg,.pubhead .seal svg{display:none}
+html:has(.pubwrap){background:var(--theme-soft)}
+html:has(.pubwrap) body::before{background:linear-gradient(180deg,#fff 0%,var(--theme-soft) 100%)}
 .content p.muted:not(.card *,.modal *,.sheet *,.tile *,.fsec *,.stat *,.login *,.empty *,.paper *,.side-card *,table *){display:block;width:fit-content;max-width:100%;background:rgba(255,255,255,.88);color:#4A5470 !important;padding:6px 12px !important;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
 .content p.muted.draft-hint{margin-left:auto !important}
 @media screen and (prefers-color-scheme:dark){
 html:root{color-scheme:dark;--paper:#10141C;--surface:#1A202B;--sunken:#141922;--ink:#E7EAF1;--ink-2:#BAC2D3;--muted:#949CB0;--line:#2B3342;--line-2:#3B4557;--ai-soft:#332839;--shu-soft:#3A2224;--theme-soft:#281E2C;--theme-tint:#3D2948}
 body::before{background:linear-gradient(180deg,#10141C 0%,var(--theme-soft) 35%,var(--theme-tint) 100%)}
+html:has(.pubwrap) body::before{background:linear-gradient(180deg,#10141C 0%,var(--theme-soft) 100%)}
+html:has(.pubwrap){background:var(--theme-soft)}
 a{color:#9A80A8}
 .btn,input,select,textarea,.tool,.rbox,.ckbig,.appc,.btn.ng,.btn.warn{background:var(--surface);color:var(--ink)}
 html:root{--ai:#9A80A8;--ai-2:#AE99B9}
@@ -712,7 +718,10 @@ function renderPublic() {
     <div class="card" style="padding:16px">
       <label for="p-name" style="margin-top:0">ご本人（撮影対象者）のお名前<span class="req">*</span></label><input id="p-name" autocomplete="name" placeholder="例：名古屋 太郎">
       <label>ご本人のサイン<span class="req">*</span></label>${padHtml("me")}
-      <label class="check"><input type="checkbox" id="p-g" onchange="App.toggleG(this.checked)"><span>保護者の方も署名する（未成年の方など）</span></label>
+      <label style="margin-top:14px">ご本人は15歳以下（中学生以下）ですか<span class="req">*</span></label>
+      <div class="agebox"><label class="check"><input type="radio" name="p-minor" value="yes" onchange="App.setMinor(true)"><span>はい</span></label><label class="check"><input type="radio" name="p-minor" value="no" onchange="App.setMinor(false)"><span>いいえ</span></label></div>
+      <p class="fine" id="minor-note" hidden style="margin:4px 0 0">15歳以下（中学生以下）の方は、保護者の方の署名が必要です。</p>
+      <label class="check" id="g-opt" hidden><input type="checkbox" id="p-g" onchange="App.toggleG(this.checked)"><span>保護者の方も署名する（未成年の方など）</span></label>
       <div id="g-area" hidden>
         <label for="p-gname">保護者のお名前<span class="req">*</span></label><input id="p-gname" placeholder="例：名古屋 花子">
         <label>保護者のサイン<span class="req">*</span></label>${padHtml("g")}
@@ -822,15 +831,18 @@ function fsClose(ok) {
   FS.el?.remove(); FS.el = null; document.documentElement.classList.remove("fs-on");
 }
 async function signPublic() {
-  const name = val("p-name").trim(), g = document.getElementById("p-g").checked, gname = val("p-gname").trim();
+  const mv = document.querySelector('input[name="p-minor"]:checked')?.value;
+  const minor = mv === "yes", g = minor || document.getElementById("p-g").checked, gname = val("p-gname").trim();
+  const name = val("p-name").trim();
   if (!name) return toast("お名前を入力してください");
   const sign = padData("me"); if (!sign) return toast("ご本人のサインをお願いします");
   let gsign = "";
+  if (!mv) return toast("15歳以下（中学生以下）かどうかを選んでください");
   if (g) { if (!gname) return toast("保護者のお名前を入力してください"); gsign = padData("g"); if (!gsign) return toast("保護者のサインをお願いします"); }
   if (!document.getElementById("p-agree").checked) return toast("同意事項を確認し、チェックを入れてください");
   busy("送信しています…");
   try {
-    const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "sign", payload: { code: P.code, name, sign, guardianName: g ? gname : "", guardianSign: gsign, agree: true, ua: navigator.userAgent } }) });
+    const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "sign", payload: { code: P.code, name, sign, guardianName: g ? gname : "", guardianSign: gsign, minor, agree: true, ua: navigator.userAgent } }) });
     const j = await res.json();
     if (!j.ok) throw new Error(j.error === "NOT_FOUND" ? "ページが見つかりません" : j.error);
     P.done = j.data; P.signed = { name, sign, guardianName: g ? gname : "", guardianSign: gsign, at: j.data.at, id: j.data.id, seal: j.data.seal || "", status: "valid" };
@@ -1082,6 +1094,7 @@ window.App = {
   backup: safe(async () => { await api("backup"); render(); toast("バックアップしました"); }),
   // 一般の方の画面
   sign: safe(signPublic), clearPad: k => P.pads[k]?.fit(), fsSign: k => fsOpen(k),
+  setMinor: m => { document.getElementById("minor-note").hidden = !m; document.getElementById("g-opt").hidden = m; App.toggleG(m || document.getElementById("p-g").checked); },
   toggleG: on => { document.getElementById("g-area").hidden = !on; if (on) setTimeout(() => P.pads.g?.fit(), 0); },
   receipt: () => openDoc(`撮影許諾書_控え_${P.shoot.title}`, consentPage(P.shoot, P.signed, P.doc.org)),
 };
