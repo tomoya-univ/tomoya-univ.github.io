@@ -987,7 +987,7 @@ Sug.sources.newUser = () => PeopleDir.all().filter(p => !(S.users || []).some(u 
 Sug.sources.members = () => (S.users || []).filter(u => u.type !== "group" && u.name);
 const CLIENT_ID = "751643991085-c1pqpijii6r6lf5pmvkdvttu4s6r8ek5.apps.googleusercontent.com";
 const API_URL   = "https://script.google.com/macros/s/AKfycbx8Y6Bwb2jTqpKlqh_9tFgbb5leBSSIqK_JiONRQMmTyyLpS6Agsok1ZMbjVKJ4xdQmJA/exec";
-const MAX_FILES = 10, MAX_BYTES = 1024 * 1024 * 1024;
+const MAX_FILES = 10, MAX_BYTES = 100 * 1024 * 1024;   // 1ファイル100MBまで（自治会アプリ共通）
 // ================================================
 
 const $app = document.getElementById("app");
@@ -999,7 +999,7 @@ const _fetch = window.fetch.bind(window);
 window.fetch = async (url, opt) => {
   if (url === API_URL && FAST.cached) {
     let a = null; try { a = JSON.parse(opt.body).action; } catch {}
-    if (a === "list") { const j = FAST.cached; FAST.cached = null; return { json: async () => j }; }
+    if (a === "list") { const j = FAST.cached; FAST.cached = null; return { ok: true, json: async () => j }; }
   }
   let act = null; try { act = JSON.parse(opt.body).action; } catch {}
   const res = await _fetch(url, opt);
@@ -1015,7 +1015,7 @@ function fastBoot() {
 async function fastRefresh() {
   FAST.quiet = true;
   const pill = document.createElement("div"); pill.className = "toast"; pill.style.cssText = "top:14px;bottom:auto;opacity:.9"; pill.textContent = "最新の情報を確認中…"; document.body.appendChild(pill);
-  try { FAST.refreshing = api("list"); await FAST.refreshing; } catch (e) { if (e) toast(e.message || String(e)); }
+  try { FAST.refreshing = api("list"); await FAST.refreshing; } catch (e) { if (e && e.message !== NET.busy) toast(jaMsg(e.message, NET.app)); }
   finally { FAST.quiet = false; FAST.refreshing = null; pill.remove(); }
   if (S.me && S.tab !== DRAFT.tab) render();
 }
@@ -1064,10 +1064,37 @@ const val = id => document.getElementById(id)?.value ?? "";
 const isApprover = () => APPROVERS.includes(S.me.role);
 const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + "MB" : Math.ceil(n / 1024) + "KB";
 const jdate = d => d ? `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日` : "";
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };   // 端末の日付（日本時間）
 function toast(m) { document.querySelectorAll(".toast.tmsg").forEach(x => x.remove()); const t = document.createElement("div"); t.className = "toast tmsg"; t.setAttribute("role", "status"); t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3200); }
 function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch { return null; } }
 
 // ---------- 通信 ----------
+// 30秒で打ち切る・応答を確かめる・英語のエラー文をそのまま出さない（自治会アプリ共通の文言）
+const NET = {
+  bad: "サーバーから正しい応答がありませんでした。少し待ってからもう一度お試しください。",
+  net: "通信できませんでした。電波の状態を確かめて、もう一度お試しください。",
+  slow: "時間がかかりすぎたため中断しました。もう一度お試しください。",
+  busy: "処理中です。終わるまでお待ちください",
+  srv: "サーバーで問題が起きたため、処理できませんでした。少し待ってからもう一度お試しください。",
+  app: "うまく処理できませんでした。画面を読み込み直して、もう一度お試しください。"
+};
+function jaMsg(m, alt) { m = String(m || ""); if (/[぀-ヿ一-鿿]/.test(m)) return m; if (m) console.warn(m); return alt || NET.srv; }
+const isRead = a => /^(list|get)|List$/.test(a || "");   // 読み取りだけの操作（失敗したら1回だけ自動でやり直す）
+async function send(action, payload = {}, f = fetch, again = true, pub = false) {
+  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 30000);
+  try {
+    let res, j = null;
+    const body = pub ? { action, payload } : { idToken: S.token, session: localStorage.getItem("jichi_session"), action, payload };
+    try { res = await f(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), signal: ac.signal }); }
+    catch (e) { if (e && e.uxUndo) throw e; throw new Error(ac.signal.aborted ? NET.slow : NET.net); }
+    try { if (res && res.ok) j = await res.json(); } catch (e) { if (ac.signal.aborted) throw new Error(NET.slow); }
+    if (!j || typeof j !== "object") throw new Error(NET.bad);
+    return j;
+  } catch (e) {
+    if (again && isRead(action) && !(e && e.uxUndo)) { clearTimeout(timer); return send(action, payload, f, false, pub); }
+    throw e;
+  } finally { clearTimeout(timer); }
+}
 let busyEl = null;
 function busy(msg) { if (FAST.quiet) return;
   if (!busyEl) { busyEl = document.createElement("div"); busyEl.className = "busy"; document.body.appendChild(busyEl); }
@@ -1077,18 +1104,18 @@ function unbusy() { busyEl?.remove(); busyEl = null; }
 let inFlight = false;
 async function api(action, payload = {}) {
   if (inFlight && FAST.refreshing) { try { await FAST.refreshing; } catch (e) {} }
-  if (inFlight) throw null;
+  if (inFlight) throw new Error(NET.busy);
   inFlight = true; const own = !busyEl; if (own) busy();
   try { return await call(action, payload); } finally { inFlight = false; if (own) unbusy(); }
 }
 async function call(action, payload = {}) {
-  const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action, payload }) });
-  const j = await res.json();
+  const j = await send(action, payload);
   if (j.session) localStorage.setItem("jichi_session", j.session);
   if (!j.ok) {
-    if (j.error.startsWith("AUTH")) { logout(); throw new Error("ログインの有効期限が切れました。もう一度ログインしてください"); }
-    if (j.error === "NOT_MEMBER") { renderDenied(jwt(S.token)?.email || "このアカウント"); throw null; }
-    throw new Error(j.error);
+    const err = String(j.error || "");
+    if (err.startsWith("AUTH")) { logout(); throw new Error("ログインの有効期限が切れました。もう一度ログインしてください"); }
+    if (err === "NOT_MEMBER") { renderDenied(jwt(S.token)?.email || "このアカウント"); throw null; }
+    throw new Error(jaMsg(err));
   }
   if (j.data?.me) {
     PeopleDir.remember(j.data.users); PeopleDir.remember(j.data.people); S.me = j.data.me; S.users = j.data.users; S.doc = j.data.doc || {}; S.audit = j.data.audit || [];
@@ -1107,14 +1134,13 @@ async function ensureYear(y) {
   if (!y || !OLD.years.includes(y) || OLD.loaded[y]) return;
   busy(`${y}年度のデータを読み込み中…`);
   try {
-    const res = await _fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action: "listYear", payload: { year: y } }) });
-    const j = await res.json(); if (!j.ok) throw new Error(j.error);
+    const j = await send("listYear", { year: y }, _fetch); if (!j.ok) throw new Error(jaMsg(j.error));
     OLD.loaded[y] = true;
     const ids = new Set(S.props.map(x => x.id));
     S.props = S.props.concat(j.data.proposals.filter(x => !ids.has(x.id)));
-  } catch (e) { toast(e.message || String(e)); } finally { unbusy(); }
+  } catch (e) { toast(jaMsg(e.message || String(e), NET.app)); } finally { unbusy(); }
 }
-const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e) { console.error(e); toast(e.message || String(e)); } } };
+const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e) { console.error(e); toast(jaMsg(e.message || String(e), NET.app)); } } };
 
 /** 選択されたファイルを管理者のドライブへ直接アップロードし、{fileId, token} の配列を返す */
 async function uploadFiles(inputId) {
@@ -1123,7 +1149,7 @@ async function uploadFiles(inputId) {
   if (list.length > MAX_FILES) throw new Error(`添付は一度に${MAX_FILES}件までです`);
   for (const f of list) {
     if (!f.size) throw new Error(`空のファイルは添付できません（${f.name}）`);
-    if (f.size > MAX_BYTES) throw new Error(`ファイルは1件1GBまでです（${f.name}）`);
+    if (f.size > MAX_BYTES) throw new Error(`ファイルは1件100MBまでです。「${f.name}」（${kb(f.size)}）は大きすぎるため、小さくしてから添付してください`);
   }
   const total = list.reduce((s, f) => s + f.size, 0); let done = 0;
   const out = [];
@@ -1135,7 +1161,11 @@ async function uploadFiles(inputId) {
       const x = new XMLHttpRequest();
       x.open("PUT", st.uploadUrl);
       x.upload.onprogress = e => show(e.loaded);
-      x.onload = () => (x.status === 200 || x.status === 201) ? ok(JSON.parse(x.responseText)) : ng(new Error(`ドライブへの送信に失敗しました（${x.status}）`));
+      x.onload = () => {
+        if (x.status !== 200 && x.status !== 201) return ng(new Error(`ドライブへの送信に失敗しました（${x.status}）。もう一度お試しください`));
+        try { ok(JSON.parse(x.responseText)); } catch (e) { ng(new Error("ドライブからの応答を読み取れませんでした。もう一度お試しください")); }
+      };
+      x.onabort = () => ng(new Error("ドライブへの送信が中断されました。もう一度お試しください"));
       x.onerror = () => ng(new Error("ドライブへの送信に失敗しました。通信状況を確認してもう一度お試しください"));
       x.send(f);
     });
@@ -1164,7 +1194,7 @@ const onToken = safe(async t => {
   render();
 });
 function logout() {
-  localStorage.removeItem("jichi_session");
+  localStorage.removeItem("jichi_session"); clearLocal();
   S.token = null; S.me = null; sessionStorage.removeItem("idt_tane");
   window.google?.accounts?.id?.disableAutoSelect(); closeModal(); renderLogin();
 }
@@ -1173,7 +1203,7 @@ function renderLogin() {
   if (!window.__gisOk) { const a = arguments; $app.innerHTML = `<div class="center muted">読み込み中…</div>`; return (window.__gis || waitGis()).then(() => { window.__gisOk = true; renderLogin.apply(null, a); }); }
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div>
     <h2 class="brandname">TANE</h2><div class="tag">企画書システム</div>
-    <p>登録されたGoogleアカウントでログインしてください</p><div id="gbtn"></div></div></div>`;
+    <p>登録されたGoogleアカウントでログインしてください</p><div id="gbtn"></div><p style="margin:18px 0 0;font-size:12px"><a href="/jichi-privacy.html" target="_blank" rel="noopener">個人情報の取扱い</a></p></div></div>`;
   google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
   google.accounts.id.prompt();
 }
@@ -1183,6 +1213,8 @@ function renderDenied(email) {
     <p>${esc(email)} はこのシステムに登録されていません。管理者に登録を依頼してください。</p>
     <button class="btn" onclick="App.logout()">別のアカウントでログイン</button></div></div>`;
   S.token = null; sessionStorage.removeItem("idt_tane");
+  // このアプリのメンバーではないので、この端末に残した TANE の内容（前回の画面・作成途中）は消す
+  Object.keys(localStorage).filter(k => k === "cache_" + FAST.app || k.startsWith("draft_" + FAST.app + "_")).forEach(k => localStorage.removeItem(k));
 }
 
 // ---------- 状態 ----------
@@ -1258,12 +1290,13 @@ function listView(base, title, withApplicant) {
     </div>${table(list)}</div>`;
 }
 function exportCsv() {
-  const q = v => `"${(typeof v === "string" && /^([=+@\t\r]|-(?!\d))/.test(v) ? "'" + v : String(v ?? "")).replace(/"/g, '""')}"`;
+  const q = v => { let s = String(v ?? ""); if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
   const head = ["番号", "プロジェクト名", "状態", "PM", "学籍番号", "日程", "場所", "必要人数", "予算総額", "提出日", "委員長承認", "副委員長承認"];
   const rows = S.props.filter(r => r.status !== "draft").map(r => [r.no, r.title, STATUS[r.status], r.data.pmName, r.data.pmStudentId, r.data.schedule, r.data.place, r.data.headcount ?? "", r.data.budgetTotal ?? "",
     fmtD(r.submittedAt), r.approvals?.chair ? r.approvals.chair.byName : "", r.approvals?.vice ? r.approvals.vice.byName : ""]);
   const csv = "﻿" + [head, ...rows].map(r => r.map(q).join(",")).join("\r\n");
-  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = `企画書一覧_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = `企画書一覧_${today()}.csv`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 // ---------- 作成フォーム（テンプレートに準拠） ----------
@@ -1314,7 +1347,7 @@ function formView() {
   ${sec("予算・経費", `<label>内訳</label><div class="rows">${d.budget.map((x, i) => `<div class="rowi b bd"><input class="bd-i" aria-label="品目${i + 1}" placeholder="品目" value="${esc(x.item)}"><input class="bd-a" aria-label="金額${i + 1}" type="number" min="0" inputmode="numeric" placeholder="金額（円）" value="${esc(x.amount)}" oninput="App.sum()"><button class="x" title="この行を削除" aria-label="この行を削除" onclick="App.rowDel('budget',${i})">×</button></div>`).join("")}</div>
     <div class="inline" style="justify-content:space-between;margin-top:10px"><button class="btn sm" onclick="App.rowAdd('budget')">＋ 品目を追加</button><div class="total">予算総額 <b id="f-total">${yen(total)}</b></div></div>`)}
   ${sec("添付資料・備考", `${t("attachmentsNote", "添付資料", { area: 1, rows: 3, ph: "別紙1　会場レイアウト図\n別紙2　…" })}
-    <label for="f-files">ファイルを添付（任意・1件1GBまで）</label><input id="f-files" type="file" multiple>
+    <label for="f-files">ファイルを添付（任意・1件100MBまで）</label><input id="f-files" type="file" multiple>
     ${ed?.attachments?.length ? `<div class="files" style="margin-top:8px">${ed.attachments.map(a => `<div class="file"><span class="tag">添付済</span>${esc(a.name)}<span class="muted">${kb(a.size)}</span></div>`).join("")}</div>` : ""}
     ${t("remarks", "備考", { area: 1, rows: 3 })}
     ${ed?.status === "returned" ? `<label for="f-comment">再提出のコメント（任意）</label><textarea id="f-comment" style="min-height:50px"></textarea>` : ""}`)}
@@ -1393,7 +1426,6 @@ function openDetail(id, fresh) {
   closeModal();
   const m = document.createElement("div");
   m.className = "modal-bg"; m.id = "modal";
-  m.onclick = e => { if (e.target === m) m.remove(); };
   m.innerHTML = `<div class="modal">
     <div class="inline" style="justify-content:space-between"><span class="muted" style="font-size:13px">${esc(r.no)}／${r.fiscalYear}年度</span><div class="inline">${badge(r)}<button class="btn sm" onclick="App.close()" aria-label="閉じる">閉じる</button></div></div>
     <h2 class="title">${esc(r.title)}</h2>
@@ -1413,7 +1445,7 @@ function openDetail(id, fresh) {
     ${r.status !== "draft" || mine ? `<label>この企画のまとめ（関連する稟議・出欠・撮影・文書・協賛と収支）</label><div class="rel" id="rel-${rid}"><div class="muted" style="font-size:13px">読み込み中…</div></div>` : ""}
     <label>履歴・コメント</label><div class="hist">${r.history.map(h => `<div><b>${esc(h.action)}</b>　${esc(h.byName)}　<span class="muted">${fmt(h.at)}</span>${h.comment ? `<div class="c">${esc(h.comment)}</div>` : ""}</div>`).join("")}</div>
     ${acts}<div class="actions">${btns.join("")}</div></div>`;
-  document.body.appendChild(m);
+  modalShow(m);
   if (r.status !== "draft" || mine) loadRel(r.id);
 }
 
@@ -1465,7 +1497,54 @@ async function dgDel(id) {
   render(); toast("取り消しました");
 }
 
-function closeModal() { document.getElementById("modal")?.remove(); }
+// ---------- 詳細パネル（ダイアログ）：開いたら中へフォーカス・Tab は中だけ・閉じたら元の場所へ ----------
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),iframe,[tabindex]:not([tabindex="-1"])';
+let modalBack = null;
+function modalShow(m) {
+  const box = m.querySelector(".modal"), h = box.querySelector("h2");
+  if (!modalBack) modalBack = document.activeElement;
+  box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true");
+  if (h) { h.id = "modal-title"; box.setAttribute("aria-labelledby", "modal-title"); }
+  m.onclick = e => { if (e.target === m) modalTryClose(); };
+  m.addEventListener("keydown", e => {
+    if (e.key !== "Tab") return;
+    const f = [...box.querySelectorAll(FOCUSABLE)].filter(x => x.offsetParent !== null);
+    if (!f.length) { e.preventDefault(); return; }
+    const a = f[0], z = f[f.length - 1];
+    if (e.shiftKey && (document.activeElement === a || !box.contains(document.activeElement))) { e.preventDefault(); z.focus(); }
+    else if (!e.shiftKey && (document.activeElement === z || !box.contains(document.activeElement))) { e.preventDefault(); a.focus(); }
+  });
+  document.body.appendChild(m);
+  const first = box.querySelector(FOCUSABLE);
+  if (first) first.focus(); else { box.tabIndex = -1; box.focus(); }
+}
+function closeModal() {
+  const m = document.getElementById("modal"); if (!m) return;
+  m.remove();
+  const b = modalBack; modalBack = null;
+  if (!b || b === document.body) return;
+  // 描き直しで元のボタンが置き換わっていたら、同じ操作のボタンに戻す
+  const oc = b.getAttribute && b.getAttribute("onclick");
+  const t = b.isConnected ? b : (oc ? [...document.querySelectorAll("[onclick]")].find(x => x.getAttribute("onclick") === oc) : null);
+  if (t && t.focus) t.focus();
+}
+// 書きかけ（入力欄の値が開いたときから変わっている）があるか
+const modalDirty = m => [...m.querySelectorAll("input,textarea,select")].some(el => !el.hasAttribute("data-nodirty") && (el.type === "file" ? el.files.length > 0
+  : el.type === "checkbox" || el.type === "radio" ? el.checked !== el.defaultChecked
+  : el.tagName === "SELECT" ? [...el.options].some(o => o.selected !== o.defaultSelected) : el.value !== el.defaultValue));
+function modalTryClose() {
+  const m = document.getElementById("modal"); if (!m) return;
+  if (modalDirty(m) && !confirm("入力中の内容があります。閉じると消えます。閉じてよろしいですか？")) return;
+  closeModal();
+}
+// Esc：入力欄で文字を入れているとき・変換中は閉じない
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || e.isComposing || e.defaultPrevented) return;
+  const t = e.target;
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  if (document.querySelector(".ux-ov, .ux-undo")) return;
+  modalTryClose();
+});
 
 // ---------- 企画のまとめ（関連する稟議・出欠・撮影・文書・協賛・収支） ----------
 // 紐付けは TANE に保存し、中身は各アプリから読み込む（その人が見られるものだけ）。会計（SOROBAN）は企画を選んで記録した分を自動で集計する。
@@ -1536,8 +1615,16 @@ async function relPick(id, app, q) {
   app = app || REL.pick?.app || "hanko"; q = q != null ? q : (REL.pick?.id === id ? REL.pick.q : "");
   REL.pick = { id, app, q };
   box.innerHTML = `<div class="relpk">${Object.entries(REL.apps).map(([k, a]) => `<button class="${k === app ? "on" : ""}" onclick="App.relPick('${jq(id)}','${k}')">${a.name}<small>${a.sub}</small></button>`).join("")}
-    <input id="relq" placeholder="件名で探す" value="${esc(q)}" oninput="App.relQ('${jq(id)}',this.value)"><div class="relc muted">読み込み中…</div></div>`;
+    <input id="relq" placeholder="件名で探す" aria-label="紐付けるものを件名で探す" data-nodirty value="${esc(q)}" oninput="App.relQ('${jq(id)}',this.value,event)" oncompositionend="App.relQ('${jq(id)}',this.value,event)"><div class="relc muted">読み込み中…</div></div>`;
+  await relList(id);
+}
+/** 候補の一覧だけを描き直す（検索欄はそのまま。入力中の文字や変換を消さない） */
+async function relList(id) {
+  const box = document.getElementById("relp-" + id); if (!box || REL.pick?.id !== id) return;
+  const { app, q } = REL.pick;
   const d = await relFetch(app), r = S.props.find(x => x.id === id), a = REL.apps[app], c = box.querySelector(".relc"); if (!c) return;
+  if (REL.pick.app !== app || REL.pick.q !== q) return;   // 読み込み中に条件が変わった
+  c.classList.remove("ux-shim", "inl"); c.removeAttribute("aria-label");
   if (!d) { c.textContent = `${a.name} を読み込めませんでした（メンバーでない場合は使えません）`; return; }
   const linked = new Set((REL.links[id] || []).filter(l => l.app === app).map(l => l.itemId));
   const words = String(r.title || "").split(/[\s　「」『』（）()・、。]+/).filter(w => w.length >= 2);
@@ -1771,13 +1858,12 @@ async function saveDoc() {
   render(); toast("書類の設定を保存しました");
 }
 
-document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
 window.addEventListener("beforeunload", e => { if (S.tab === "new" && document.getElementById("f-title")) { const d = collect(); if (d && (d.title || d.purpose || d.detail)) { e.preventDefault(); e.returnValue = ""; } } });
 
 
 { const r0 = render; render = function () { r0.apply(this, arguments); draftHint(); draftSave(); }; }
-window.App = { bulkPick: (id, on) => { if (on) S.bulk.add(id); else S.bulk.delete(id); render(); }, bulkAll: on => { S.bulk = on ? new Set(S.__inbox || []) : new Set(); render(); }, bulkApprove: () => bulkApprove().catch(e => { if (e) toast(e.message); }),
-  logout: () => { clearLocal(); logout(); }, open: openDetail, close: closeModal, print: printProp, csv: exportCsv, preview: previewForm,
+window.App = { bulkPick: (id, on) => { if (on) S.bulk.add(id); else S.bulk.delete(id); render(); }, bulkAll: on => { S.bulk = on ? new Set(S.__inbox || []) : new Set(); render(); }, bulkApprove: () => bulkApprove().catch(e => { if (e) toast(jaMsg(e.message, NET.app)); }),
+  logout: () => logout(), open: openDetail, close: closeModal, print: printProp, csv: exportCsv, preview: previewForm,
   reload: safe(async () => { if (S.tab === "new") collect(); await api("list"); render(); toast("最新の状態にしました"); }),
   go: k => { if (S.tab === "new") collect(); S.tab = k; closeModal(); render(); window.scrollTo(0, 0); },
   setF: async (k, v) => { S.f[k] = v; if (k === "year") await ensureYear(v); render(); },
@@ -1789,9 +1875,10 @@ window.App = { bulkPick: (id, on) => { if (on) S.bulk.add(id); else S.bulk.delet
   edit: id => { const r = S.props.find(x => x.id === id); S.editId = id; S.form = formFrom(r); S.tab = "new"; closeModal(); render(); window.scrollTo(0, 0); },
   copy: id => { const r = S.props.find(x => x.id === id); S.editId = null; S.form = formFrom(r); S.form.title = r.title + "（コピー）"; S.form.pmName = S.me.name; S.tab = "new"; closeModal(); render(); window.scrollTo(0, 0); toast("内容を複製しました。日程などを直して保存してください"); },
   dgSet, dgDel,
-  relPick: (id, app) => relPick(id, app), relAdd, relDel, relQ: (id, v) => { clearTimeout(relQT); relQT = setTimeout(() => { relPick(id, REL.pick?.app, v); setTimeout(() => { const q = document.getElementById("relq"); if (q) { q.focus(); q.setSelectionRange(v.length, v.length); } }, 0); }, 250); },
+  relPick: (id, app) => relPick(id, app), relAdd, relDel,
+  relQ: (id, v, e) => { if (e && e.isComposing) return; clearTimeout(relQT); relQT = setTimeout(() => { if (REL.pick?.id !== id) return; REL.pick.q = v; relList(id); }, 250); },
   save: safe(save), act: safe(act), comment: safe(comment), dl: safe(download),
-  addUser: safe(addUser), setRole: safe(setRole), delUser: safe(delUser), del: safe(del), saveDoc: safe(saveDoc),
+  addUser: safe(addUser), setRole: safe(async (e, r) => { try { await setRole(e, r); } catch (x) { render(); throw x; } }), delUser: safe(delUser), del: safe(del), saveDoc: safe(saveDoc),
   backup: safe(async () => { await api("backup"); render(); toast("バックアップしました"); }),
 };
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});

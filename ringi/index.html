@@ -277,6 +277,7 @@ html tr.row:hover td,html .btn.warn:hover,html .btn.ng:hover{--ink:#1B2540;--ink
 }
 @media print{body::before{display:none}html{background:#fff}}
 /* /theme-gradient */
+.bulkinfo{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:2px 18px;font-weight:400;font-size:12.5px}
 </style>
 <!-- jichi-motion: 読み込み中の動き・画面切り替えのモーション（自治会アプリ共通） -->
 <link rel="preconnect" href="https://script.google.com" crossorigin>
@@ -952,7 +953,7 @@ document.addEventListener("scroll", e => { if (Sug.box && e.target !== Sug.box) 
 Sug.sources.newUser = () => PeopleDir.all().filter(p => !(S.users || []).some(u => u.email === p.email));
 const CLIENT_ID = "751643991085-c1pqpijii6r6lf5pmvkdvttu4s6r8ek5.apps.googleusercontent.com";
 const API_URL   = "https://script.google.com/macros/s/AKfycbyXCcTBZP_GIiD8mxNKBJIEVyTvVke02gAmV82b6vr5dke1s0ZIK0fHdbGXMeq1rY1H/exec";
-const MAX_FILES = 5, MAX_BYTES = 1024 * 1024 * 1024;
+const MAX_FILES = 5, MAX_BYTES = 100 * 1024 * 1024;   // 1ファイル100MBまで（自治会アプリ共通）
 // ================================================
 
 const $app = document.getElementById("app");
@@ -964,7 +965,7 @@ const _fetch = window.fetch.bind(window);
 window.fetch = async (url, opt) => {
   if (url === API_URL && FAST.cached) {
     let a = null; try { a = JSON.parse(opt.body).action; } catch {}
-    if (a === "list") { const j = FAST.cached; FAST.cached = null; return { json: async () => j }; }
+    if (a === "list") { const j = FAST.cached; FAST.cached = null; return { ok: true, json: async () => j }; }
   }
   let act = null; try { act = JSON.parse(opt.body).action; } catch {}
   const res = await _fetch(url, opt);
@@ -980,7 +981,7 @@ function fastBoot() {
 async function fastRefresh() {
   FAST.quiet = true;
   const pill = document.createElement("div"); pill.className = "toast"; pill.style.cssText = "top:14px;bottom:auto;opacity:.9"; pill.textContent = "最新の情報を確認中…"; document.body.appendChild(pill);
-  try { FAST.refreshing = api("list"); await FAST.refreshing; } catch (e) { if (e) toast(e.message || String(e)); }
+  try { FAST.refreshing = api("list"); await FAST.refreshing; } catch (e) { if (e && e.message !== NET.busy) toast(jaMsg(e.message, NET.app)); }
   finally { FAST.quiet = false; FAST.refreshing = null; pill.remove(); }
   if (S.me && S.tab !== DRAFT.tab) render();
 }
@@ -1027,6 +1028,7 @@ const jq = s => esc(String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"))
 const yen = n => (n === null || n === undefined || n === "") ? "—" : "¥" + Number(n).toLocaleString("ja-JP");
 const fmt = ms => ms ? new Date(ms).toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 const fmtD = ms => ms ? new Date(ms).toLocaleDateString("ja-JP") : "";
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };   // 端末の日付（日本時間）
 const val = id => document.getElementById(id)?.value ?? "";
 const fyOf = ms => { const d = new Date(ms || Date.now()); return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; };
 const isApprover = () => APPROVERS.includes(S.me.role);
@@ -1037,6 +1039,32 @@ function toast(m) { document.querySelectorAll(".toast.tmsg").forEach(x => x.remo
 function jwt(t) { try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch { return null; } }
 
 // ---------- 通信 ----------
+// 30秒で打ち切る・応答を確かめる・英語のエラー文をそのまま出さない（自治会アプリ共通の文言）
+const NET = {
+  bad: "サーバーから正しい応答がありませんでした。少し待ってからもう一度お試しください。",
+  net: "通信できませんでした。電波の状態を確かめて、もう一度お試しください。",
+  slow: "時間がかかりすぎたため中断しました。もう一度お試しください。",
+  busy: "処理中です。終わるまでお待ちください",
+  srv: "サーバーで問題が起きたため、処理できませんでした。少し待ってからもう一度お試しください。",
+  app: "うまく処理できませんでした。画面を読み込み直して、もう一度お試しください。"
+};
+function jaMsg(m, alt) { m = String(m || ""); if (/[぀-ヿ一-鿿]/.test(m)) return m; if (m) console.warn(m); return alt || NET.srv; }
+const isRead = a => /^(list|get)|List$/.test(a || "");   // 読み取りだけの操作（失敗したら1回だけ自動でやり直す）
+async function send(action, payload = {}, f = fetch, again = true, pub = false) {
+  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 30000);
+  try {
+    let res, j = null;
+    const body = pub ? { action, payload } : { idToken: S.token, session: localStorage.getItem("jichi_session"), action, payload };
+    try { res = await f(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), signal: ac.signal }); }
+    catch (e) { if (e && e.uxUndo) throw e; throw new Error(ac.signal.aborted ? NET.slow : NET.net); }
+    try { if (res && res.ok) j = await res.json(); } catch (e) { if (ac.signal.aborted) throw new Error(NET.slow); }
+    if (!j || typeof j !== "object") throw new Error(NET.bad);
+    return j;
+  } catch (e) {
+    if (again && isRead(action) && !(e && e.uxUndo)) { clearTimeout(timer); return send(action, payload, f, false, pub); }
+    throw e;
+  } finally { clearTimeout(timer); }
+}
 let busyEl = null;
 function busy(msg) { if (FAST.quiet) return;
   if (!busyEl) { busyEl = document.createElement("div"); busyEl.className = "busy"; document.body.appendChild(busyEl); }
@@ -1046,19 +1074,19 @@ function unbusy() { busyEl?.remove(); busyEl = null; }
 let inFlight = false;
 async function api(action, payload = {}) {
   if (inFlight && FAST.refreshing) { try { await FAST.refreshing; } catch (e) {} }
-  if (inFlight) throw null;
+  if (inFlight) throw new Error(NET.busy);
   inFlight = true; const own = !busyEl; if (own) busy();
   try { return await call(action, payload); } finally { inFlight = false; if (own) unbusy(); }
 }
 async function call(action, payload = {}) {
   {
-    const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action, payload }) });
-    const j = await res.json();
+    const j = await send(action, payload);
     if (j.session) localStorage.setItem("jichi_session", j.session);
     if (!j.ok) {
-      if (j.error.startsWith("AUTH")) { logout(); throw new Error("ログインの有効期限が切れました。もう一度ログインしてください"); }
-      if (j.error === "NOT_MEMBER") { renderDenied(jwt(S.token)?.email || "このアカウント"); throw null; }
-      throw new Error(j.error);
+      const err = String(j.error || "");
+      if (err.startsWith("AUTH")) { logout(); throw new Error("ログインの有効期限が切れました。もう一度ログインしてください"); }
+      if (err === "NOT_MEMBER") { renderDenied(jwt(S.token)?.email || "このアカウント"); throw null; }
+      throw new Error(jaMsg(err));
     }
     if (j.data?.me) {
       PeopleDir.remember(j.data.users); PeopleDir.remember(j.data.people); S.me = j.data.me; S.users = j.data.users; S.budgets = j.data.budgets || []; S.categories = j.data.categories || [];
@@ -1079,43 +1107,59 @@ async function ensureYear(y) {
   if (!y || !OLD.years.includes(y) || OLD.loaded[y]) return;
   busy(`${y}年度のデータを読み込み中…`);
   try {
-    const res = await _fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken: S.token, session: localStorage.getItem("jichi_session"), action: "listYear", payload: { year: y } }) });
-    const j = await res.json(); if (!j.ok) throw new Error(j.error);
+    const j = await send("listYear", { year: y }, _fetch); if (!j.ok) throw new Error(jaMsg(j.error));
     OLD.loaded[y] = true;
     const ids = new Set(S.reqs.map(x => x.id));
     S.reqs = S.reqs.concat(j.data.requests.filter(x => !ids.has(x.id)));
-  } catch (e) { toast(e.message || String(e)); } finally { unbusy(); }
+  } catch (e) { toast(jaMsg(e.message || String(e), NET.app)); } finally { unbusy(); }
 }
-const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e) { console.error(e); toast(e.message || String(e)); } } };
+const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e) { console.error(e); toast(jaMsg(e.message || String(e), NET.app)); } } };
 
-/** 選択されたファイルを管理者のドライブへ直接アップロードし、{fileId, token} の配列を返す */
-async function uploadFiles(inputId) {
+/** 選択されたファイルを管理者のドライブへ直接アップロードし、{fileId, token} の配列を返す
+ *  上げ終わったファイルは UP に覚えておき、申請の送信に失敗してやり直すときは上げ直さずに使い回す（scope＝どの申請・報告の分か） */
+const UP = new Map();
+const upKey = (scope, f) => [scope, f.name, f.size, f.lastModified].join("|");
+const upDone = scope => [...UP.keys()].forEach(k => { if (k.startsWith(scope + "|")) UP.delete(k); });
+async function uploadFiles(inputId, scope) {
   const el = document.getElementById(inputId);
   const list = el ? [...el.files] : [];
   if (list.length > MAX_FILES) throw new Error(`添付は一度に${MAX_FILES}件までです`);
   for (const f of list) {
     if (!f.size) throw new Error(`空のファイルは添付できません（${f.name}）`);
-    if (f.size > MAX_BYTES) throw new Error(`ファイルは1件1GBまでです（${f.name}）`);
+    if (f.size > MAX_BYTES) throw new Error(`ファイルは1件100MBまでです。「${f.name}」（${kb(f.size)}）は大きすぎるため、小さくしてから添付してください`);
   }
-  const total = list.reduce((s, f) => s + f.size, 0); let done = 0;
+  const need = list.filter(f => !UP.has(upKey(scope, f)));
+  const total = need.reduce((s, f) => s + f.size, 0) || 1; let done = 0, n = 0;
   const out = [];
-  for (const [i, f] of list.entries()) {
-    const show = n => busy(`ドライブへ送信中…（${i + 1}/${list.length}件目　${Math.floor((done + n) / total * 100)}%）`);
+  for (const f of list) {
+    const k = upKey(scope, f);
+    if (UP.has(k)) { out.push(UP.get(k)); continue; }
+    n++;
+    const show = x => busy(`ドライブへ送信中…（${n}/${need.length}件目　${Math.floor((done + x) / total * 100)}%）`);
     show(0);
     const st = await call("uploadStart", { name: f.name, mime: f.type || "application/octet-stream", size: f.size });
     const res = await new Promise((ok, ng) => {
       const x = new XMLHttpRequest();
       x.open("PUT", st.uploadUrl);
       x.upload.onprogress = e => show(e.loaded);
-      x.onload = () => (x.status === 200 || x.status === 201) ? ok(JSON.parse(x.responseText)) : ng(new Error(`ドライブへの送信に失敗しました（${x.status}）`));
+      x.onload = () => {
+        if (x.status !== 200 && x.status !== 201) return ng(new Error(`ドライブへの送信に失敗しました（${x.status}）。もう一度お試しください`));
+        try { ok(JSON.parse(x.responseText)); } catch (e) { ng(new Error("ドライブからの応答を読み取れませんでした。もう一度お試しください")); }
+      };
       x.onerror = () => ng(new Error("ドライブへの送信に失敗しました。通信状況を確認してもう一度お試しください"));
+      x.onabort = () => ng(new Error("ドライブへの送信が中断されました。もう一度お試しください"));
       x.send(f);
     });
+    if (!res || !res.id) throw new Error("ドライブからの応答を読み取れませんでした。もう一度お試しください");
     done += f.size;
-    out.push({ fileId: res.id, token: st.token });
+    const u = { fileId: res.id, token: st.token };
+    UP.set(k, u); out.push(u);
   }
   return out;
 }
+// 送信中は同じボタンを押せないようにする（Enter の連打などで二重に送らないため）
+let sending = false;
+const lockBtns = (fn, on) => document.querySelectorAll(`button[onclick^="${fn}("]`).forEach(b => { b.disabled = on; });
 
 // ---------- ログイン ----------
 function waitGis() { return new Promise(r => { const t = setInterval(() => { if (window.google?.accounts?.id) { clearInterval(t); r(); } }, 50); }); }
@@ -1136,7 +1180,7 @@ const onToken = safe(async t => {
   render();
 });
 function logout() {
-  localStorage.removeItem("jichi_session");
+  localStorage.removeItem("jichi_session"); clearLocal();
   S.token = null; S.me = null; sessionStorage.removeItem("idt");
   window.google?.accounts?.id?.disableAutoSelect(); closeModal(); renderLogin();
 }
@@ -1144,7 +1188,7 @@ function renderLogin() {
   if (!window.__gisOk) { const a = arguments; $app.innerHTML = `<div class="center muted">読み込み中…</div>`; return (window.__gis || waitGis()).then(() => { window.__gisOk = true; renderLogin.apply(null, a); }); }
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.6" y="9.2" width="17" height="12" rx="1.2"/><path d="M5.4 15.2h5.2M5.4 18.2h3.6"/><rect x="12.7" y="1.4" width="5.6" height="5.4" rx="2.4" fill="currentColor" fill-opacity=".14"/><rect x="12" y="6.8" width="7" height="2.2" rx=".8" fill="currentColor"/><path d="M10.4 7.6 9 7M20.6 7.6 22 7"/><ellipse cx="15.5" cy="13.4" rx="2.4" ry="1.7" fill="currentColor" fill-opacity=".35" stroke="none"/></svg></div>
     <h2 class="brandname">HANKO</h2><div class="tag">稟議承認システム</div>
-    <p>登録されたGoogleアカウントでログインしてください</p><div id="gbtn"></div></div></div>`;
+    <p>登録されたGoogleアカウントでログインしてください</p><div id="gbtn"></div><p style="margin:18px 0 0;font-size:12px"><a href="/jichi-privacy.html" target="_blank" rel="noopener">個人情報の取扱い</a></p></div></div>`;
   google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
   google.accounts.id.prompt();
 }
@@ -1154,6 +1198,8 @@ function renderDenied(email) {
     <p>${esc(email)} はこのシステムに登録されていません。管理者に登録を依頼してください。</p>
     <button class="btn" onclick="App.logout()">別のアカウントでログイン</button></div></div>`;
   S.token = null; sessionStorage.removeItem("idt");
+  // このアプリのメンバーではないので、この端末に残した HANKO の内容（前回の画面・作成途中）は消す
+  Object.keys(localStorage).filter(k => k === "cache_" + FAST.app || k.startsWith("draft_" + FAST.app + "_")).forEach(k => localStorage.removeItem(k));
 }
 
 // ---------- 希望日 ----------
@@ -1313,10 +1359,11 @@ function exportCsv() {
   const cols = ["申請番号", "年度", "申請日", "件名", "区分", "申請金額", "実際の金額", "状態", "希望日", "支払方法", "購入先", "申請者", "申請者メール", "会計担当承認", "委員長承認", "内容・理由", "最終更新"];
   const ap = (r, k) => r.approvals?.[k] ? `${r.approvals[k].byName}（${fmtD(r.approvals[k].at)}）` : "";
   const rows = list.map(r => [r.no, r.fiscalYear, fmtD(r.createdAt), r.title, r.category, r.amount ?? "", r.actualAmount ?? "", STATUS[r.status], r.neededBy || "", r.payMethod || "", r.vendor || "", r.applicantName, r.applicantEmail, ap(r, "accountant"), ap(r, "chair"), r.reason, fmt(r.updatedAt)]);
-  const csv = [cols, ...rows].map(row => row.map(v => `"${(typeof v === "string" && /^([=+@\t\r]|-(?!\d))/.test(v) ? "'" + v : String(v ?? "")).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+  const q = v => { let s = String(v ?? ""); if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
+  const csv = [cols, ...rows].map(row => row.map(q).join(",")).join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
-  a.download = `稟議一覧_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `稟議一覧_${today()}.csv`;
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
@@ -1331,17 +1378,17 @@ function formView() {
     ${tplBar()}
     <label>件名 *</label><input id="f-title" maxlength="100" value="${esc(p.title)}">
     <div class="grid2">
-      <div><label>区分</label><select id="f-cat" onchange="App.keep()">${S.categories.map(c => `<option ${cat === c ? "selected" : ""}>${c}</option>`).join("")}</select></div>
+      <div><label>区分</label><select id="f-cat" onchange="App.keep()">${S.categories.map(c => `<option value="${esc(c)}" ${cat === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
       <div><label>金額（円）</label><input id="f-amount" type="number" min="0" step="1" value="${esc(p.amount ?? "")}"></div>
     </div>
     ${bi && bi.budget != null ? `<div class="muted" style="font-size:12px;margin-top:4px">${fy}年度「${esc(cat)}」予算残：${yen(bi.remain)}（申請中 ${yen(bi.pending)}）</div>` : ""}
     <div class="grid2">
       <div><label>希望日（いつまでに必要か）</label><input id="f-due" type="date" value="${esc(p.neededBy || "")}"></div>
-      <div><label>支払方法</label><select id="f-pay"><option value="">選択してください</option>${S.payMethods.map(m => `<option ${p.payMethod === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></div>
+      <div><label>支払方法</label><select id="f-pay"><option value="">選択してください</option>${S.payMethods.map(m => `<option value="${esc(m)}" ${p.payMethod === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></div>
     </div>
     <label>購入先（店名・業者名など）</label><input id="f-vendor" maxlength="100" value="${esc(p.vendor)}" placeholder="例：〇〇レンタル名古屋店／Amazon">
     <label>内容・理由</label><textarea id="f-reason" maxlength="5000">${esc(p.reason)}</textarea>
-    <label>添付ファイル（任意・見積書など／1件1GBまで・最大${MAX_FILES}件）</label><input id="f-files" type="file" multiple>
+    <label>添付ファイル（任意・見積書など／1件100MBまで・最大${MAX_FILES}件）</label><input id="f-files" type="file" multiple>
     ${editing?.attachments?.length ? `<div class="muted" style="font-size:12px">既存の添付 ${editing.attachments.length}件はそのまま残ります。</div>` : ""}
     ${editing ? `<label>再申請コメント（任意）</label><textarea id="f-comment" style="min-height:60px" placeholder="修正した点など"></textarea>` : ""}
     <div class="actions"><button class="btn primary" onclick="App.submit()">${editing ? "再申請する" : "申請する"}</button>
@@ -1513,7 +1560,7 @@ function openDetail(id, fresh) {
     <button class="btn ng" onclick="App.act('${rid}','rejected')">却下</button></div></div>`;
   if (!locked && r.status === "approved" && (mine || me.role === "accountant")) acts += `<div class="section"><h3 style="font-size:14px;margin:8px 0 0">購入済みの報告</h3>
     <div class="grid2"><div><label>実際の金額（円） *</label><input id="p-amount" type="number" min="0" value="${r.amount ?? ""}"></div>
-    <div><label>領収書 *（1件1GBまで）</label><input id="p-files" type="file" multiple accept="image/*,application/pdf"></div></div>
+    <div><label>領収書 *（1件100MBまで）</label><input id="p-files" type="file" multiple accept="image/*,application/pdf"></div></div>
     <label>コメント（任意）</label><textarea id="p-comment" style="min-height:50px"></textarea>
     <div class="actions"><button class="btn primary" onclick="App.purchase('${rid}')">購入済みにする</button></div></div>`;
   if (needsSettle(r)) acts += `<div class="section"><label>精算コメント（任意）</label><textarea id="s-comment" style="min-height:50px"></textarea>
@@ -1530,7 +1577,6 @@ function openDetail(id, fresh) {
   closeModal();
   const m = document.createElement("div");
   m.className = "modal-bg"; m.id = "modal";
-  m.onclick = e => { if (e.target === m) m.remove(); };
   m.innerHTML = `<div class="modal">
     <div class="inline" style="justify-content:space-between"><span class="muted" style="font-size:13px">${esc(r.no)}／${r.fiscalYear}年度${isClosed(r.fiscalYear) ? `<span class="lock">締め済</span>` : ""}</span><div class="inline">${badge(r)}<button class="btn sm" onclick="App.close()" aria-label="閉じる">閉じる</button></div></div>
     <h2 class="title">${esc(r.title)}</h2>
@@ -1545,9 +1591,56 @@ function openDetail(id, fresh) {
     <label>添付ファイル</label>${files ? `<div class="files">${files}</div>` : `<div class="muted" style="font-size:13px">なし</div>`}
     <label>履歴・コメント</label><div class="hist">${r.history.map(h => `<div><b>${esc(h.action)}</b>　${esc(h.byName)}　<span class="muted">${fmt(h.at)}</span>${h.comment ? `<div class="c">${esc(h.comment)}</div>` : ""}</div>`).join("")}</div>
     ${acts}<div class="actions">${btns.join("")}</div></div>`;
-  document.body.appendChild(m);
+  modalShow(m);
 }
-function closeModal() { document.getElementById("modal")?.remove(); }
+// ---------- 詳細パネル（ダイアログ）：開いたら中へフォーカス・Tab は中だけ・閉じたら元の場所へ ----------
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),iframe,[tabindex]:not([tabindex="-1"])';
+let modalBack = null;
+function modalShow(m) {
+  const box = m.querySelector(".modal"), h = box.querySelector("h2");
+  if (!modalBack) modalBack = document.activeElement;
+  box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true");
+  if (h) { h.id = "modal-title"; box.setAttribute("aria-labelledby", "modal-title"); }
+  m.onclick = e => { if (e.target === m) modalTryClose(); };
+  m.addEventListener("keydown", e => {
+    if (e.key !== "Tab") return;
+    const f = [...box.querySelectorAll(FOCUSABLE)].filter(x => x.offsetParent !== null);
+    if (!f.length) { e.preventDefault(); return; }
+    const a = f[0], z = f[f.length - 1];
+    if (e.shiftKey && (document.activeElement === a || !box.contains(document.activeElement))) { e.preventDefault(); z.focus(); }
+    else if (!e.shiftKey && (document.activeElement === z || !box.contains(document.activeElement))) { e.preventDefault(); a.focus(); }
+  });
+  document.body.appendChild(m);
+  const first = box.querySelector(FOCUSABLE);
+  if (first) first.focus(); else { box.tabIndex = -1; box.focus(); }
+}
+function closeModal() {
+  const m = document.getElementById("modal"); if (!m) return;
+  m.remove();
+  const b = modalBack; modalBack = null;
+  if (!b || b === document.body) return;
+  // 描き直しで元のボタンが置き換わっていたら、同じ操作のボタンに戻す
+  const oc = b.getAttribute && b.getAttribute("onclick");
+  const t = b.isConnected ? b : (oc ? [...document.querySelectorAll("[onclick]")].find(x => x.getAttribute("onclick") === oc) : null);
+  if (t && t.focus) t.focus();
+}
+// 書きかけ（入力欄の値が開いたときから変わっている）があるか
+const modalDirty = m => [...m.querySelectorAll("input,textarea,select")].some(el => !el.hasAttribute("data-nodirty") && (el.type === "file" ? el.files.length > 0
+  : el.type === "checkbox" || el.type === "radio" ? el.checked !== el.defaultChecked
+  : el.tagName === "SELECT" ? [...el.options].some(o => o.selected !== o.defaultSelected) : el.value !== el.defaultValue));
+function modalTryClose() {
+  const m = document.getElementById("modal"); if (!m) return;
+  if (modalDirty(m) && !confirm("入力中の内容があります。閉じると消えます。閉じてよろしいですか？")) return;
+  closeModal();
+}
+// Esc：入力欄で文字を入れているとき・変換中は閉じない
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || e.isComposing || e.defaultPrevented) return;
+  const t = e.target;
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  if (document.querySelector(".ux-ov, .ux-undo")) return;
+  modalTryClose();
+});
 
 // ---------- 書類（印刷 / PDF） ----------
 const DOC_CSS = `@import url("https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&display=swap");
@@ -1679,13 +1772,24 @@ function annualReport(y) {
 
 // ---------- 操作 ----------
 // ---------- まとめて承認（承認待ちの一覧で、選んだものを続けて承認する） ----------
+// 選んだ申請の合計と、費目ごとの「承認したあとの予算残」（1件ずつ開いたときの判定と同じ：残＝予算−執行済）
+function bulkSum(ids) {
+  const rs = ids.map(id => S.reqs.find(r => r.id === id)).filter(Boolean), g = {};
+  rs.forEach(r => { const k = r.fiscalYear + "|" + r.category; (g[k] = g[k] || { y: r.fiscalYear, c: r.category, sum: 0 }).sum += r.amount || 0; });
+  const lines = Object.values(g).map(x => { const b = budgetOf(x.y, x.c); return Object.assign(x, { budget: b.budget, remain: b.remain, after: b.budget == null ? null : b.remain - x.sum }); });
+  return { total: rs.reduce((t, r) => t + (r.amount || 0), 0), lines, over: lines.filter(x => x.after != null && x.after < 0) };
+}
 function bulkBar(list) {
-  const n = list.filter(r => S.bulk.has(r.id)).length;
-  return `<div class="bulkbar ${n ? "on" : ""}"><span>${n ? `${n}件を選んでいます` : "左のチェックで選ぶと、まとめて承認できます"}</span>${n ? `<button class="btn sm" onclick="App.bulkAll(false)">選択をやめる</button><button class="btn primary sm" onclick="App.bulkApprove()">選んだ${n}件を承認</button>` : ""}</div>`;
+  const sel = list.filter(r => S.bulk.has(r.id)), n = sel.length, bs = n ? bulkSum(sel.map(r => r.id)) : null;
+  const many = bs && new Set(bs.lines.map(x => x.y)).size > 1;
+  const info = bs ? `<div class="bulkinfo">${bs.lines.map(x => `<div>${many ? x.y + "年度" : ""}「${esc(x.c)}」${yen(x.sum)}：${x.budget == null ? "予算は未設定" : `予算残 ${yen(x.remain)} → 承認後 <b class="${x.after < 0 ? "over-t" : ""}">${yen(x.after)}</b>${x.after < 0 ? "（予算超過）" : ""}`}</div>`).join("")}</div>` : "";
+  return `<div class="bulkbar ${n ? "on" : ""}"><span>${n ? `${n}件を選んでいます（合計 ${yen(bs.total)}）` : "左のチェックで選ぶと、まとめて承認できます"}</span>${n ? `<button class="btn sm" onclick="App.bulkAll(false)">選択をやめる</button><button class="btn primary sm" onclick="App.bulkApprove()">選んだ${n}件を承認</button>` : ""}${info}</div>`;
 }
 async function bulkApprove() {
   const ids = [...S.bulk]; if (!ids.length) return;
-  if (!confirm(`選んだ${ids.length}件を、コメントなしでまとめて承認します。よろしいですか？\n（差戻し・却下は1件ずつ開いて行ってください）`)) return;
+  const bs = bulkSum(ids);
+  const over = bs.over.length ? `\n\n※予算を超える費目があります：\n${bs.over.map(x => `・${x.y}年度「${x.c}」承認後の残 ${yen(x.after)}（予算超過）`).join("\n")}` : "";
+  if (!confirm(`選んだ${ids.length}件（合計 ${yen(bs.total)}）を、コメントなしでまとめて承認します。よろしいですか？${over}\n（差戻し・却下は1件ずつ開いて行ってください）`)) return;
   let done = 0;
   try { for (const id of ids) { await api("act", { id, kind: "approve", comment: "" }); S.bulk.delete(id); done++; } }
   finally { render(); toast(done === ids.length ? `${done}件を承認しました` : `${done}件を承認しました（${ids.length - done}件はできませんでした）`); }
@@ -1700,13 +1804,17 @@ async function act(id, kind) {
   if (kind === "approve") openDetail(id, true);
 }
 async function submit() {
+  if (sending) return toast(NET.busy);
   const p = { title: val("f-title").trim(), category: val("f-cat"), amount: val("f-amount").trim(), reason: val("f-reason").trim(), comment: val("f-comment").trim(), neededBy: val("f-due"), payMethod: val("f-pay"), vendor: val("f-vendor").trim() };
   if (!p.title) return toast("件名を入力してください");
+  const scope = S.editId || "new";
+  sending = true; lockBtns("App.submit", true);
   try {
-    busy(); p.files = await uploadFiles("f-files");
+    busy(); p.files = await uploadFiles("f-files", scope);
     busy("申請を送信中…");
     if (S.editId) await api("resubmit", { ...p, id: S.editId }); else await api("create", p);
-  } finally { unbusy(); }
+  } finally { sending = false; unbusy(); lockBtns("App.submit", false); }
+  upDone(scope);
   toast(S.editId ? "再申請しました" : "申請しました");
   draftClear(); S.draft = null; S.editId = null; S.tab = "mine"; render();
 }
@@ -1714,12 +1822,16 @@ async function purchase(id) {
   const amount = val("p-amount").trim();
   if (amount === "") return toast("実際の金額を入力してください");
   if (!document.getElementById("p-files")?.files.length) return toast("領収書を添付してください");
+  if (sending) return toast(NET.busy);
   if (!confirm("購入済みとして報告します。よろしいですか？")) return;
+  const scope = "p:" + id;
+  sending = true; lockBtns("App.purchase", true);
   try {
-    busy(); const files = await uploadFiles("p-files");
+    busy(); const files = await uploadFiles("p-files", scope);
     busy("報告を送信中…");
     await api("purchase", { id, actualAmount: amount, files, comment: val("p-comment").trim() });
-  } finally { unbusy(); }
+  } finally { sending = false; unbusy(); lockBtns("App.purchase", false); }
+  upDone(scope);
   closeModal(); render(); toast("購入済みにしました");
 }
 async function settle(id) {
@@ -1786,14 +1898,15 @@ document.addEventListener("mouseover", e => {
   if (!el) { tip.style.display = "none"; return; }
   tip.textContent = el.dataset.tip; tip.style.display = "block";
 });
-document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+// 作成中・送信中にページを閉じようとしたら確かめる
+window.addEventListener("beforeunload", e => { if (sending || (S.tab === "new" && document.getElementById("f-title"))) { keepForm(); const d = S.draft; if (sending || (d && (d.title || d.reason || d.amount || d.vendor))) { e.preventDefault(); e.returnValue = ""; } } });
 document.addEventListener("mousemove", e => { const t = document.getElementById("tip"); if (t && t.style.display === "block") { t.style.left = (e.clientX + 12) + "px"; t.style.top = (e.clientY + 12) + "px"; } });
 
 
 { const r0 = render; render = function () { r0.apply(this, arguments); draftHint(); draftSave(); }; }
-window.App = { bulkPick: (id, on) => { if (on) S.bulk.add(id); else S.bulk.delete(id); render(); }, bulkAll: on => { S.bulk = on ? new Set(S.__inbox || []) : new Set(); render(); }, bulkApprove: () => bulkApprove().catch(e => { if (e) toast(e.message); }),
+window.App = { bulkPick: (id, on) => { if (on) S.bulk.add(id); else S.bulk.delete(id); render(); }, bulkAll: on => { S.bulk = on ? new Set(S.__inbox || []) : new Set(); render(); }, bulkApprove: () => bulkApprove().catch(e => { if (e) toast(jaMsg(e.message, NET.app)); }),
   dgSet, dgDel, tplUse, tplSave, tplDel, tplManage: on => { TPL.manage = on; const b = document.getElementById("tplbar"); if (b) b.outerHTML = tplBar(); },
-  logout: () => { clearLocal(); logout(); }, open: openDetail, close: closeModal, print: printReq, csv: exportCsv,
+  logout: () => logout(), open: openDetail, close: closeModal, print: printReq, csv: exportCsv,
   reload: safe(async () => { await api("list"); render(); }),
   go: t => { keepForm(); closeModal(); S.tab = t; render(); },
   keep: () => { keepForm(); render(); },
