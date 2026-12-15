@@ -1138,6 +1138,13 @@ async function onToken(t) {
     } else await loadAll();
   } else await loadAll();
   { const m = APPS.map(a => S.data[a.key]?.me).find(Boolean); if (m) S.me = { email: m.email, name: m.name }; }
+  if (!S.me.email) S.me = { email: (sessInfo() || {}).e || "", name: S.me.name };
+  if (!APPS.some(a => isAdminIn(a.key)) && APPS.every(a => S.err[a.key])) {
+    // どのアプリにもつながらなかったときは「管理者ではありません」と出さず、やり直せるようにする
+    const m = S.err[APPS[0].key];
+    $app.innerHTML = `<div class="center"><div class="login" role="alert"><h1>読み込めませんでした</h1><p>${esc(m)}</p><button class="btn" onclick="App.retry()">もう一度読み込む</button> <button class="btn" onclick="App.logout()">別のアカウントでログイン</button></div></div>`;
+    return;
+  }
   if (!APPS.some(a => isAdminIn(a.key))) {
     $app.innerHTML = `<div class="center"><div class="login"><div class="seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="12" r="4.5" fill="currentColor" fill-opacity=".14"/><circle cx="7.5" cy="12" r="1.5"/><path d="M12 12h9.5"/><path d="M17.5 12v3.2M20.5 12v2.4"/></svg></div><h2>管理者ではありません</h2>
       <p>${esc(S.me.email)} は、どのアプリの管理者でもありません。</p><button class="btn" onclick="App.logout()">別のアカウントでログイン</button></div></div>`;
@@ -1639,7 +1646,7 @@ async function revokeAll(email) {
 }
 
 let qTimer = null;
-window.App = { usReload: () => { US.rows = null; render(); }, yearSel: v => { S.yearSel = Number(v); render(); }, yearCheck: (i, on) => { const st = yGet(); if (on) st[i] = Date.now(); else delete st[i]; try { localStorage.setItem(yKey(), JSON.stringify(st)); } catch (e) {} render(); }, view: v => { S.view = v; render(); window.scrollTo(0, 0); }, auSearch: () => auSearch().catch(e => { unbusy(); toast(e.message); }), auCsv, toggleGroup, memberRole, csvTemplate, csvFile, csvRun, csvClear: () => { S.csv = null; render(); },
+window.App = { retry: () => onToken(S.token), usReload: () => { US.rows = null; render(); }, yearSel: v => { S.yearSel = Number(v); render(); }, yearCheck: (i, on) => { const st = yGet(); if (on) st[i] = Date.now(); else delete st[i]; try { localStorage.setItem(yKey(), JSON.stringify(st)); } catch (e) {} render(); }, view: v => { S.view = v; render(); window.scrollTo(0, 0); }, auSearch: () => auSearch().catch(e => { unbusy(); toast(e.message); }), auCsv, toggleGroup, memberRole, csvTemplate, csvFile, csvRun, csvClear: () => { S.csv = null; render(); },
   logout, change, add: () => add().catch(e => { unbusy(); toast(e.message); }), removeAll, revokeAll,
   reload: async () => { await loadAll(); render(); toast("最新の状態にしました"); },
   // 日本語の変換中は描き直さず、確定したとき（compositionend）に描き直す

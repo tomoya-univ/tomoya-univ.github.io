@@ -1223,7 +1223,7 @@ const onToken = safe(async t => {
 // どの経路（手動・期限切れ・未登録からの切り替え）でも、この端末に残した一覧の控えと下書きを消す
 function logout() { localStorage.removeItem("jichi_session"); clearLocal(); S.token = null; S.me = null; S.draft = {}; window.__noAuto = true; window.google?.accounts?.id?.disableAutoSelect(); clearTimeout(CK.t); closeModal(); renderLogin(); }
 function renderLogin() {
-  if (!window.__gisOk) { const a = arguments; $app.innerHTML = `<div class="center muted">読み込み中…</div>`; return gisReady().then(() => renderLogin.apply(null, a)); }
+  if (!window.__gisOk) { const a = arguments; $app.innerHTML = `<div class="center muted">読み込み中…</div>`; return gisReady().then(() => { window.__gisOk = true; renderLogin.apply(null, a); }); }
   $app.innerHTML = `<div class="center"><div class="login"><div class="seal">${SEAL}</div><h2 class="brandname">TSUDOI</h2><div class="tag">出欠・日程調整</div>
     <p>登録されたGoogleアカウントでログインしてください</p><div id="gbtn"></div><p class="pubfoot">${PRIVACY}</p></div></div>`;
   google.accounts.id.renderButton(document.getElementById("gbtn"), { theme: "outline", size: "large", text: "signin_with", locale: "ja" });
