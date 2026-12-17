@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Works — Tomoya Ogikubo</title>
-<meta name="description" content="考えたことを動く形に。制作したサービス「はじめのいっぽ」などの紹介。">
+<meta name="description" content="考えたことを動く形に。「はじめのいっぽ」、このサイト、学生自治会アプリなど、制作物の紹介。">
 <meta property="og:title" content="Works — Tomoya Ogikubo">
-<meta property="og:description" content="考えたことを動く形に。制作したサービス「はじめのいっぽ」などの紹介。">
+<meta property="og:description" content="考えたことを動く形に。「はじめのいっぽ」、このサイト、学生自治会アプリなど、制作物の紹介。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://tomoya-univ.github.io/works.html">
 <meta property="og:site_name" content="Tomoya Ogikubo">
@@ -24,7 +24,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Noto+Sans+JP:wght@300;400;500&family=JetBrains+Mono:wght@400;500&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("theme")||"dark"}catch(e){}</script>
 </head>
 <body data-title-ja="Works — Tomoya Ogikubo" data-title-en="Works — Tomoya Ogikubo">
@@ -64,12 +64,85 @@
 <section id="works">
   <h2 class="rv" data-en="From ideas to working form.">考えたことを、動くかたちに。</h2>
   <div class="works">
-    <a class="work featured rv" href="https://tomoya-univ.github.io/the-first-step-japan/" target="_blank" rel="noopener">
-      <div class="no">/01</div>
-      <h3><span data-en="The First Step">はじめのいっぽ</span><span class="badge">LIVE</span><small>THE FIRST STEP — WEB SERVICE</small></h3>
-      <div class="desc"><p data-en="A web service for kindergartens, designing the “first step” that connects children, parents, and schools.">幼稚園向けのWebサービス。子どもと保護者、園をつなぐ“最初の一歩”をデザイン。</p><div class="tags"><span>Web</span><span>Service Design</span><span>GitHub Pages</span></div></div>
-      <div class="arr">→</div>
-    </a>
+
+    <!-- 01 はじめのいっぽ -->
+    <article class="work-item">
+      <a class="work featured rv" href="https://tomoya-univ.github.io/the-first-step-japan/" target="_blank" rel="noopener">
+        <div class="no">/01</div>
+        <h3><span data-en="The First Step">はじめのいっぽ</span><span class="badge">LIVE</span><small>THE FIRST STEP — WEB SERVICE</small></h3>
+        <div class="desc"><p data-en="A web service for kindergartens that reaches the itchy spots — connecting children, parents, and schools through a “first step.”">かゆいところに手の届く、幼稚園向けのWebサービス。子どもと保護者、園をつなぐ“最初の一歩”をデザイン。</p><div class="tags"><span>Web</span><span>Service Design</span><span>GitHub Pages</span></div></div>
+        <div class="arr">→</div>
+      </a>
+      <dl class="wd rv">
+        <dt>OVERVIEW</dt>
+        <dd data-en="A parent-and-child activity for kindergartens: children draw on a tablet, and the picture is delivered to a parent’s smartphone by QR code. Each drawing becomes a starting point for families to talk about how they use the internet.">親子で参加する、幼稚園・保育施設向けの体験サービスです。こどもがタブレットで描いた絵を、QRコードで保護者のスマートフォンに届けます。その絵をきっかけに、家庭で「インターネットとの付き合い方」を話し合えるようにしました。</dd>
+        <dt>CONCEPT</dt>
+        <dd data-en="“A service that reaches the itchy spots.” Separate pages for children (in hiragana), parents, and facilities, so each reader finds what they need.">「かゆいところに手の届くサービス」。こども（ひらがな）・保護者・園や施設と、読む人ごとにページを分けて、それぞれが必要なことにすぐたどり着けるようにしました。</dd>
+        <dt>ROLE</dt>
+        <dd data-en="Planning, design, and implementation — all done by me together with AI, through vibe coding.">企画・デザイン・実装のすべてを、私とAIの二人三脚で担当。AIと対話しながら作る「バイブコーディング」で開発しています。</dd>
+        <dt>FEATURES</dt>
+        <dd><ul>
+          <li data-en="Drawing app “Oekaki Hiroba” with selectable backgrounds">背景を選んで自由に描けるお絵かきアプリ「おえかきひろば」</li>
+          <li data-en="Add movement to the picture">描いた絵に動きをつける</li>
+          <li data-en="Parents check the picture before it is sent">保護者が確認してから送信</li>
+          <li data-en="Receive and save it on a smartphone via QR code">QRコードで保護者のスマートフォンに受け取り・保存</li>
+        </ul></dd>
+        <dt>STACK</dt>
+        <dd><div class="tags"><span>HTML</span><span>CSS</span><span>JavaScript</span><span>SVG</span><span>Zen Maru Gothic（Subset）</span><span>Python / fontTools</span><span>Google Forms</span><span>GitHub Pages</span><span>Claude（AI）</span></div></dd>
+      </dl>
+    </article>
+
+    <!-- 02 このサイト -->
+    <article class="work-item">
+      <a class="work rv" href="index.html">
+        <div class="no">/02</div>
+        <h3><span data-en="This Website">自己紹介サイト</span><span class="badge">LIVE</span><small>TOMOYA OGIKUBO — PORTFOLIO</small></h3>
+        <div class="desc"><p data-en="The site you are viewing now. A personal website with its own booking and contact system, built from scratch.">いまご覧のこのサイト。予約・お問い合わせの仕組みまで自作した、個人サイトです。</p><div class="tags"><span>Web</span><span>Design</span><span>Booking System</span></div></div>
+        <div class="arr">→</div>
+      </a>
+      <dl class="wd rv">
+        <dt>OVERVIEW</dt>
+        <dd data-en="Moved from Google Sites and rebuilt from the ground up for a calm, intellectual look. Booking (Google Meet or in person) and the contact form are built in, designed to match the rest of the site.">Google Sitesから移行し、落ち着いた知的な印象を目指して一から作り直しました。面談・打合せの予約（Google Meet／対面を選択）とお問い合わせフォームも、サイトのデザインに合わせて自作しています。</dd>
+        <dt>ROLE</dt>
+        <dd data-en="Planning, design, and implementation — all done by me together with AI, through vibe coding.">企画・デザイン・実装のすべてを、私とAIの二人三脚で担当（バイブコーディング）。</dd>
+        <dt>FEATURES</dt>
+        <dd><ul>
+          <li data-en="Japanese / English switching">日本語／英語の切り替え</li>
+          <li data-en="Dark / light theme">ダーク／ライトテーマ</li>
+          <li data-en="Booking with Google sign-in, three categories">Googleログインで本人確認する予約機能（3区分）</li>
+          <li data-en="Contact form with bot protection">ロボット対策つきのお問い合わせフォーム</li>
+        </ul></dd>
+        <dt>STACK</dt>
+        <dd><div class="tags"><span>HTML</span><span>CSS</span><span>JavaScript</span><span>Google Apps Script</span><span>Google Identity Services</span><span>Cloudflare Turnstile</span><span>Cloudflare Web Analytics</span><span>GitHub Pages</span><span>Claude（AI）</span></div></dd>
+      </dl>
+    </article>
+
+    <!-- 03 自治会アプリ -->
+    <article class="work-item">
+      <div class="work rv">
+        <div class="no">/03</div>
+        <h3><span data-en="Student Council Apps">学生自治会アプリ</span><span class="badge">MEMBERS ONLY</span><small>TOBIRA — STUDENT COUNCIL PORTAL</small></h3>
+        <div class="desc"><p data-en="A suite of web apps that takes the student council’s paperwork and coordination online, gathered in the portal “TOBIRA.”">学生自治会の紙の手続きや連絡をWebに置き換えるアプリ群。ポータル「TOBIRA」にまとめています。</p><div class="tags"><span>Web App</span><span>DX</span><span>PWA</span></div></div>
+        <div class="arr"></div>
+      </div>
+      <dl class="wd rv">
+        <dt>OVERVIEW</dt>
+        <dd data-en="Approvals, proposals, filming consent, accounting and more were handled on paper or by hand. I turned them into web apps that only permitted Google accounts can use. (For members only, so there is no public link.)">稟議・企画書・撮影許諾・会計など、紙や手作業で行っていた自治会の業務をWebアプリにしました。許可したGoogleアカウントだけが使える仕組みです（関係者専用のため、公開リンクはありません）。</dd>
+        <dt>ROLE</dt>
+        <dd data-en="Planning, design, and implementation — all done by me together with AI, through vibe coding. I also run them as administrator.">企画・デザイン・実装のすべてを、私とAIの二人三脚で担当（バイブコーディング）。管理者として運用も行っています。</dd>
+        <dt>APPS</dt>
+        <dd><ul>
+          <li data-en="TOBIRA — portal (room presence and key holder)">TOBIRA — ポータル（自治会室の在室・鍵の所在表示）</li>
+          <li data-en="HANKO — approvals / TANE — proposals / FUMI — official documents">HANKO — 稟議／TANE — 企画書／FUMI — ビジネス文書</li>
+          <li data-en="UTSUSU — filming consent, signed on the visitor’s own phone via QR">UTSUSU — 撮影許諾書（QRで本人のスマホから署名）</li>
+          <li data-en="SOROBAN — accounting / TSUDOI — attendance &amp; scheduling / SHIRASE — notices">SOROBAN — 会計／TSUDOI — 出欠・日程調整／SHIRASE — 通知</li>
+          <li data-en="SHIORI — handover notes / TSUNAGU — partners / KAGI — access control">SHIORI — 引き継ぎ資料／TSUNAGU — 連携先管理／KAGI — 権限管理</li>
+        </ul></dd>
+        <dt>STACK</dt>
+        <dd><div class="tags"><span>HTML</span><span>CSS</span><span>JavaScript</span><span>Google Apps Script</span><span>Google Sheets</span><span>Google Identity Services</span><span>PWA（Service Worker）</span><span>QR Code</span><span>GitHub Pages</span><span>Claude（AI）</span></div></dd>
+      </dl>
+    </article>
+
   </div>
 </section>
 
