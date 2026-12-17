@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Works — Tomoya Ogikubo</title>
-<meta name="description" content="考えたことを動く形に。「はじめのいっぽ」、このサイト、学生自治会アプリなど、制作物の紹介。">
+<meta name="description" content="考えたことを動く形に。「はじめのいっぽ」、このサイト、学生自治会アプリ、予約サイト、Windowsランチャーなど、制作物の紹介。">
 <meta property="og:title" content="Works — Tomoya Ogikubo">
-<meta property="og:description" content="考えたことを動く形に。「はじめのいっぽ」、このサイト、学生自治会アプリなど、制作物の紹介。">
+<meta property="og:description" content="考えたことを動く形に。「はじめのいっぽ」、このサイト、学生自治会アプリ、予約サイト、Windowsランチャーなど、制作物の紹介。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://tomoya-univ.github.io/works.html">
 <meta property="og:site_name" content="Tomoya Ogikubo">
@@ -140,6 +140,49 @@
         </ul></dd>
         <dt>STACK</dt>
         <dd><div class="tags"><span>HTML</span><span>CSS</span><span>JavaScript</span><span>Google Apps Script</span><span>Google Sheets</span><span>Google Identity Services</span><span>PWA（Service Worker）</span><span>QR Code</span><span>GitHub Pages</span><span>Claude（AI）</span></div></dd>
+      </dl>
+    </article>
+
+    <!-- 04 予約サイト -->
+    <article class="work-item">
+      <a class="work rv" href="https://tomoya-univ.github.io/to-booking/" target="_blank" rel="noopener">
+        <div class="no">/04</div>
+        <h3><span data-en="Booking Site">予約専用サイト</span><span class="badge">LIVE</span><small>TO-BOOKING — BOOKING SYSTEM</small></h3>
+        <div class="desc"><p data-en="A standalone site that takes only the booking feature out of this website.">このサイトの予約機能だけを独立させた、予約専用のサイトです。</p><div class="tags"><span>Web</span><span>Booking System</span><span>GitHub Pages</span></div></div>
+        <div class="arr">→</div>
+      </a>
+      <dl class="wd rv">
+        <dt>OVERVIEW</dt>
+        <dd data-en="Meetings can be booked in three categories (within Nagoya, outside Nagoya, on campus), each with a choice of Google Meet or in person. It runs on my own back end, “Tomoya Booking API.”">名古屋市内・名古屋市外・学内の3区分で、Google Meetか対面かを選んで面談・打合せを予約できます。裏側は自作のAPI「Tomoya Booking API」で動いています。</dd>
+        <dt>ROLE</dt>
+        <dd data-en="Planning, design, and implementation — all done by me together with AI, through vibe coding.">企画・デザイン・実装のすべてを、私とAIの二人三脚で担当（バイブコーディング）。</dd>
+        <dt>STACK</dt>
+        <dd><div class="tags"><span>HTML</span><span>CSS</span><span>JavaScript</span><span>Google Apps Script</span><span>Google Identity Services</span><span>Cloudflare Turnstile</span><span>GitHub Pages</span><span>Claude（AI）</span></div></dd>
+      </dl>
+    </article>
+
+    <!-- 05 Windowsランチャー -->
+    <article class="work-item">
+      <div class="work rv">
+        <div class="no">/05</div>
+        <h3><span data-en="Windows Launcher">Windowsランチャー</span><span class="badge">DESKTOP</span><small>WINDOWS LAUNCHER — DESKTOP APP</small></h3>
+        <div class="desc"><p data-en="A Windows desktop app where each launcher runs in its own independent window.">ランチャーごとに独立したウィンドウで動く、Windows用のデスクトップアプリです。</p><div class="tags"><span>Desktop App</span><span>Windows</span><span>Python</span></div></div>
+        <div class="arr"></div>
+      </div>
+      <dl class="wd rv">
+        <dt>OVERVIEW</dt>
+        <dd data-en="Refined step by step: from a simple drag-and-drop launcher, to tabs, to fully independent windows per launcher, each with its own desktop shortcut. I chose OS-level separation over in-app tabs to fit how it is actually used.">ドラッグ＆ドロップで登録するシンプルな形から始め、タブ方式を経て、ランチャーごとに完全に独立したウィンドウとデスクトップのショートカットを持つ形へと、少しずつ作り込みました。使い勝手に合わせ、アプリ内のタブではなくOSのレベルで分ける設計を選んでいます。</dd>
+        <dt>ROLE</dt>
+        <dd data-en="Planning, design, and implementation — all done by me together with AI, through vibe coding.">企画・デザイン・実装のすべてを、私とAIの二人三脚で担当（バイブコーディング）。</dd>
+        <dt>FEATURES</dt>
+        <dd><ul>
+          <li data-en="Register apps and files by drag and drop">ドラッグ＆ドロップでアプリやファイルを登録</li>
+          <li data-en="Independent window for each launcher">ランチャーごとに独立したウィンドウ</li>
+          <li data-en="Auto-generated desktop shortcuts (.lnk)">デスクトップのショートカット（.lnk）を自動作成</li>
+          <li data-en="Opens the right launcher via command-line arguments">コマンドライン引数で、開くランチャーを振り分け</li>
+        </ul></dd>
+        <dt>STACK</dt>
+        <dd><div class="tags"><span>Python</span><span>pywin32</span><span>Windows</span><span>Claude（AI）</span></div></dd>
       </dl>
     </article>
 
