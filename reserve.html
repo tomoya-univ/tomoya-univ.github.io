@@ -186,8 +186,12 @@ async function load(){
   try{
     const k0=key();
     await trustReady;
-    const r=await fetch(API+'?action=slots&type='+type+'&dur='+dur,{cache:'no-store'});
-    const j=await r.json(); if(!j.ok) throw j;
+    let r;
+    try{ r=await fetch(API+'?action=slots&type='+type+'&dur='+dur,{cache:'no-store'}); }
+    catch(e){ location.href='/error.html?code='+(navigator.onLine===false?503:502); return; } // 通信できなかったときはエラー画面へ
+    if(r.status>=500){ location.href='/error.html?code='+r.status; return; }
+    let j; try{ j=await r.json(); }catch(e){ location.href='/error.html?code=500'; return; }
+    if(!j.ok) throw j;
     if(j.paused){$('pick').classList.add('off');$('days').innerHTML='';$('monthLabel').textContent='—';$('slots').innerHTML='<p class="empty">'+T('現在、予約の受付を一時停止しています。','Bookings are currently paused.')+'</p>';$('pick').classList.remove('off');return}
     const by={}; j.slots.forEach(s=>{const d=new Date(s),k=ymd(d);(by[k]=by[k]||[]).push(d)});
     data[k0]={by,dur:j.durationMin||dur};
