@@ -3,15 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <script>
-// 学生自治会アプリ（/tobira/ など）のアドレスで見つからなかったときは、自己紹介サイトではなくアプリ用の案内ページを出す
+// 学生自治会アプリ（/tobira/ など）のアドレスは、移転先の jichi.ogitomo.com へ送る
 (function(){var a=["ringi","tane","utsusu","kagi","tobira","fumi","shirase","tsudoi","tsunagu","soroban","shiori"],p=location.pathname,s=(p.split("/")[1]||"").toLowerCase();
-if(a.indexOf(s)>=0){document.documentElement.style.display="none";location.replace("/tobira/404.html?from="+encodeURIComponent(p+location.search));}})();
+if(a.indexOf(s)>=0){document.documentElement.style.display="none";location.replace("https://jichi.ogitomo.com"+p+location.search+location.hash);}})();
 </script>
 <meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>404 — Tomoya Ogikubo</title>
 <meta name="description" content="荻窪倫也（Tomoya Ogikubo）の自己紹介サイト。法・都市・情報の視点を行き来しながら、考えたことを使えるかたちにする。">
-<meta property="og:title" content="Works — Tomoya Ogikubo">
+<meta property="og:title" content="Error — Tomoya Ogikubo">
 <meta property="og:description" content="荻窪倫也（Tomoya Ogikubo）の自己紹介サイト。法・都市・情報の視点を行き来しながら、考えたことを使えるかたちにする。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ogitomo.com/404.html">
@@ -32,7 +32,7 @@ if(a.indexOf(s)>=0){document.documentElement.style.display="none";location.repla
 <link rel="stylesheet" href="/style.css?v=14">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("theme")||"dark"}catch(e){}</script>
 </head>
-<body data-title-ja="404 — Tomoya Ogikubo" data-title-en="404 — Tomoya Ogikubo">
+<body data-code="404" data-title-ja="404 — Tomoya Ogikubo" data-title-en="404 — Tomoya Ogikubo">
 <div class="bg"></div>
 <div id="cursor"></div>
 
@@ -60,10 +60,12 @@ if(a.indexOf(s)>=0){document.documentElement.style.display="none";location.repla
 </div>
 
 <header class="phead" style="max-width:1280px;margin:0 auto;padding-left:clamp(20px,5vw,64px);padding-right:clamp(20px,5vw,64px);min-height:70vh">
-  <div class="crumb rv"><a href="/index.html">HOME</a> / <b>ERROR 404</b></div>
-  <h1 class="rv">404<small data-en="Page not found">ページが見つかりません</small></h1>
-  <p class="rv" style="margin-top:40px;color:var(--tx2);max-width:560px" data-en="The page you are looking for may have been moved or no longer exists. Please return to the home page.">お探しのページは移動したか、存在しない可能性があります。トップページからお探しください。</p>
-  <div class="typed rv" style="margin-top:28px;font-family:var(--mono);color:var(--acc2);font-size:14px">&gt; page.find() → null</div>
+  <div class="crumb rv"><a href="/index.html">HOME</a> / <b id="e-crumb">ERROR</b></div>
+  <h1 class="rv"><span id="e-code">—</span><small id="e-title">エラー</small></h1>
+  <p class="rv" style="margin-top:36px;font-family:var(--mono);font-size:12px;letter-spacing:.14em;color:var(--acc)"><span id="e-kind"></span></p>
+  <p class="rv" style="margin-top:14px;color:var(--tx2);max-width:600px" id="e-desc"></p>
+  <p class="rv" style="margin-top:10px;color:var(--tx2);max-width:600px;font-size:13px;opacity:.8" id="e-kind-note"></p>
+  <p class="rv" style="margin-top:36px"><a href="/index.html" style="display:inline-block;padding:12px 22px;border:1px solid var(--acc);color:var(--acc);text-decoration:none;letter-spacing:.08em" data-en="Back to the home page →">トップページへ戻る →</a></p>
 </header>
 
 <section class="next-wrap"><a class="next rv" href="/index.html"><div><span class="k">BACK TO</span><b>Home</b></div><span class="arr">↺</span></a></section>
@@ -72,6 +74,7 @@ if(a.indexOf(s)>=0){document.documentElement.style.display="none";location.repla
   <span>© 2026 TOMOYA OGIKUBO. ALL RIGHTS RESERVED.</span>
   <span>NAGOYA, JAPAN — <span id="clock"></span> JST</span>
 </footer>
+<script src="/error.js?v=1"></script>
 <script src="/main.js?v=3"></script>
 <!-- Cloudflare Web Analytics --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "f81fd8d30ae948d6ae78dea09ddb84f5"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
