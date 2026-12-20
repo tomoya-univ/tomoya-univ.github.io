@@ -26,8 +26,32 @@
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Noto+Sans+JP:wght@300;400;500&family=JetBrains+Mono:wght@400;500&family=Inter:wght@300;400;600&family=Pinyon+Script&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css?v=14">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("theme")||"dark"}catch(e){}</script>
+<style>
+#loader{position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;cursor:pointer;transition:opacity .5s ease,visibility .5s}
+#loader.done{opacity:0;visibility:hidden}
+#loader .ld-name{font-family:var(--mono);font-size:13px;letter-spacing:.3em;color:var(--tx)}
+#loader .ld-name b{color:var(--acc)}
+#loader .ld-bar{width:min(260px,60vw);height:1px;background:var(--line2);position:relative;overflow:hidden}
+#loader .ld-fill{position:absolute;inset:0;background:var(--acc);transform-origin:left;transform:scaleX(0)}
+#loader .ld-pct{font-family:var(--mono);font-size:11px;letter-spacing:.2em;color:var(--mut);font-variant-numeric:tabular-nums}
+html.no-loader #loader{display:none}
+</style>
+<script>try{if(sessionStorage.getItem("ld")||matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("no-loader")}catch(e){}</script>
 </head>
 <body data-title-ja="Tomoya Ogikubo — 荻窪倫也" data-title-en="Tomoya Ogikubo — Portfolio">
+<div id="loader" aria-hidden="true"><div class="ld-name">TOMOYA<b>.</b>OGIKUBO</div><div class="ld-bar"><div class="ld-fill"></div></div><div class="ld-pct">0%</div></div>
+<script>(function(){var L=document.getElementById("loader");if(document.documentElement.classList.contains("no-loader")){L.remove();return}
+try{sessionStorage.setItem("ld","1")}catch(e){}
+var f=L.querySelector(".ld-fill"),t=L.querySelector(".ld-pct"),t0=performance.now(),loaded=false,end=false,v=0;
+addEventListener("load",function(){loaded=true});
+function close(){if(end)return;end=true;L.classList.add("done");setTimeout(function(){L.remove()},600)}
+L.addEventListener("click",close);
+function step(n){var e=n-t0,goal=loaded||e>3000?100:Math.min(90,e/1100*90);
+if(loaded&&e<900)goal=Math.min(100,e/900*100);
+v+=(goal-v)*.18;if(goal-v<.5)v=goal;var p=Math.floor(v);
+f.style.transform="scaleX("+v/100+")";t.textContent=p+"%";
+if(p>=100){setTimeout(close,250);return}if(!end)requestAnimationFrame(step)}
+requestAnimationFrame(step)})();</script>
 <div class="bg"></div>
 <div id="cursor"></div>
 
